@@ -3358,7 +3358,9 @@ body.tw-open .toast{z-index:90}
       gorillas = m.createGorillaWorld({ scene, camera, T, WATER_LEVEL });
       gorillas.onSnapshot(lastGor);
     })
-    .catch((err) => { console.error('고릴라 로드 실패:', err); toast('고릴라 파일(gorilla.mjs)을 불러오지 못했어요. gorilla.mjs 와 gorilla-ai.mjs 가 public/js 에 있는지 확인해 주세요'); });
+    .catch((err) => { console.error('고릴라 로드 실패:', err); toast('고릴라 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });   // 원인 글(404·export 이름 없음·문법 오류 등)을 그대로 보여줘요
+  let gorMap = [];   // 지도에 찍을 고릴라 위치 [id, x, z, 쓰러짐] (서버가 1초마다 알려줘요)
+  socket.on('gormap', (list) => { gorMap = Array.isArray(list) ? list : []; });
   socket.on('gor', (list) => {
     lastGor = Array.isArray(list) ? list : [];
     if (gorillas) gorillas.onSnapshot(lastGor);
@@ -3398,6 +3400,7 @@ body.tw-open .toast{z-index:90}
       },
       getBoss: () => (boss && boss.state ? boss.state() : null),
       getCave: () => (cave && cave.entrance ? cave.entrance : null),
+      getGorillas: () => gorMap,
     }))
     .catch((err) => console.error('지도 로드 실패:', err));
 
