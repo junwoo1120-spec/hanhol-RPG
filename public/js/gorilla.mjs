@@ -172,9 +172,9 @@ export const newPose = () => ({ H: 0, bodyZ: 0, th: 0, headX: 0, headY: 0, jaw: 
 
 // ================= 모델 =================
 const COL = {
-  fur: 0x2c2825, furDark: 0x1c1917, furLight: 0x403a36,
-  silver: 0x9c9a95, silverDark: 0x7b7974,
-  skin: 0x191614, skinLight: 0x2d2622, brow: 0x0f0d0c,
+  fur: 0x453d38, furDark: 0x2f2a27, furLight: 0x5d534b,
+  silver: 0xb6b3ad, silverDark: 0x8f8c86,
+  skin: 0x28211e, skinLight: 0x40352f, brow: 0x16120f,
   teeth: 0xece4cc, eye: 0x6b3a0e, pupil: 0x030303, gum: 0x5c1f26, nail: 0x0d0b0a,
 };
 
@@ -226,11 +226,13 @@ class BoneDef {
       list.push(g);
     });
     this.geo = mergeGeometries(list, false);
+    if (!this.geo) throw new Error('고릴라 모델 부품 합치기 실패(' + this.name + ')');
     return this;
   }
 }
 
-let TEMPLATE = null, MAT = null, MAT_HIT = null;
+let TEMPLATE = null, MAT = null, MAT_HIT = null, TEMPLATE_ERR = null;
+export let lastGorillaError = null;   // 모델 만들기에 실패했을 때 그 오류 (화면에 알려주려고)
 
 function template() {
   if (TEMPLATE) return TEMPLATE;
@@ -334,14 +336,34 @@ function template() {
 
   defs.forEach((d) => d.bake());
   TEMPLATE = defs;
-  MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: 0x161412 });
+  MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: 0x242018 });
   MAT_HIT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: 0xff2a14, emissiveIntensity: 0.9 });
   return TEMPLATE;
 }
 
+// 모델을 못 만들었을 때 보여줄 단순한 고릴라 (구·상자 몇 개). 움직임 없이 서 있어요
+let MAT_FALLBACK = null;
+function buildFallbackGorilla() {
+  if (!MAT_FALLBACK) MAT_FALLBACK = new THREE.MeshLambertMaterial({ color: 0x5d534b, emissive: 0x241f19 });
+  const root = new THREE.Group(), meshes = [];
+  const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, MAT_FALLBACK); m.position.set(x, y, z); root.add(m); meshes.push(m); };
+  const ball = (r, sx, sy, sz) => { const g = new THREE.SphereGeometry(r, 10, 8); g.scale(sx, sy, sz); return g; };
+  add(ball(1, 0.8, 0.95, 0.7), 0, 1.9, 0);          // 몸통
+  add(ball(0.42, 1, 0.95, 1.05), 0, 2.85, 0.35);    // 머리
+  add(new THREE.BoxGeometry(0.55, 1.9, 0.55), 0.95, 1.4, 0.1);    // 팔
+  add(new THREE.BoxGeometry(0.55, 1.9, 0.55), -0.95, 1.4, 0.1);
+  add(new THREE.BoxGeometry(0.6, 1.0, 0.6), 0.4, 0.5, 0);         // 다리
+  add(new THREE.BoxGeometry(0.6, 1.0, 0.6), -0.4, 0.5, 0);
+  root.userData.rig = { fallback: true, meshes, t: 0, atkT: -1, ht: -1, flash: 0, hit: false, mode: 0 };
+  return root;
+}
+
 // 고릴라 한 마리 만들기 (원점 = 발바닥, 앞쪽 = +z). 크기는 GORILLA.STAND_H 에 맞춰요
 export function buildGorilla() {
-  const defs = template();
+  if (TEMPLATE_ERR) return buildFallbackGorilla();
+  let defs;
+  try { defs = template(); }
+  catch (err) { TEMPLATE_ERR = err; lastGorillaError = err; console.error('고릴라 모델 만들기 실패 (단순한 모양으로 대신 보여줘요):', err); return buildFallbackGorilla(); }
   const root = new THREE.Group();
   const bones = {}, meshes = [];
   for (const d of defs) {
@@ -366,6 +388,7 @@ export function buildGorilla() {
 // speed: 지금 이동 속도(m/s). mode: 서버가 알려준 상태 (0 배회, 1 추적, 2 공격, 4 드러밍)
 export function animateGorilla(g, dt, speed, mode, scale) {
   const r = g.userData.rig, b = r.b, o = r.pose;
+  if (r.fallback) { r.t += dt; return; }   // 단순 모양은 움직이지 않아요
   r.t += dt;
   const sp = speed / scale;
   r.w += (Math.min(1, sp / 0.6) - r.w) * (1 - Math.exp(-9 * dt));            // 움직이는 중인 정도
@@ -419,6 +442,7 @@ function applyPose(b, o) {
 // 죽는 모션: 옆으로 털썩 쓰러져 눕고 팔다리는 축 늘어짐. f = 쓰러진 정도 (0 = 서 있음, 1 = 완전히 누움)
 function deathPose(g, f, side) {
   const r = g.userData.rig, b = r.b;
+  if (r.fallback) return;
   r.atkT = -1; r.ht = -1;
   b.body.position.set(0, lerp(1.12, 1.0, f), 0);
   b.torso.rotation.set(lerp(0.85, 0.35, f), 0, 0);
