@@ -3351,10 +3351,15 @@ body.tw-open .toast{z-index:90}
 
   // ---------- 고릴라 (정글, 사람을 보면 가슴을 두드린 뒤 네 발로 달려옴) ----------
   // gorilla.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
-  let gorillas = null;
+  let gorillas = null, gorMod = null, gorErrShown = false;
   let lastGor = [];
+  const gorError = (what, err) => {   // 고릴라 쪽에서 오류가 나면 화면에 한 번만 알려줘요 (원인 글 그대로)
+    console.error(what, err);
+    if (!gorErrShown) { gorErrShown = true; toast(what + ' → ' + String((err && err.message) || err).slice(0, 140)); }
+  };
   import('./gorilla.mjs')
     .then((m) => {
+      gorMod = m;
       gorillas = m.createGorillaWorld({ scene, camera, T, WATER_LEVEL });
       gorillas.onSnapshot(lastGor);
     })
@@ -3392,7 +3397,10 @@ body.tw-open .toast{z-index:90}
   }
   socket.on('gor', (list) => {
     lastGor = Array.isArray(list) ? list : [];
-    if (gorillas) gorillas.onSnapshot(lastGor);
+    if (gorillas) {
+      try { gorillas.onSnapshot(lastGor); } catch (err) { gorError('고릴라를 만들다 오류', err); }
+      if (gorMod && gorMod.lastGorillaError) gorError('고릴라 모델 오류 (대신 단순한 모양으로 보여요)', gorMod.lastGorillaError);
+    }
   });
 
   // ---------- 보스 오크 대전사 + 보스 터(어두운 흙, 뼈) + 화면 위 체력바 ----------
@@ -3987,7 +3995,7 @@ body.tw-open .toast{z-index:90}
       try { slimes.update(dt); } catch (err) { console.error('슬라임 오류 (슬라임만 끕니다):', err); slimes = null; }
     }
     if (gorillas) {
-      try { gorillas.update(dt); } catch (err) { console.error('고릴라 오류 (고릴라만 끕니다):', err); gorillas = null; }
+      try { gorillas.update(dt); } catch (err) { gorError('고릴라 그리기 오류 (고릴라만 끕니다)', err); gorillas = null; }
     }
     try { updateGorArrow(); } catch (err) { console.error('고릴라 화살표 오류:', err); }
     if (boss) {
