@@ -6,7 +6,6 @@
 // - 크기·체력·속도 같은 설정값은 gorilla-ai.mjs 맨 위 GORILLA 에 있어요. (키는 GORILLA.HEIGHT_MUL)
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // 기본 설정값: gorilla-ai.mjs 가 있으면 그 값으로 덮어써요. (그 파일이나 거기서 불러오는 파일에 문제가 있어도 고릴라는 이 값으로 보이게)
 const GORILLA = { STAND_H: 3.6, HP: 938, ATTACK_WINDUP: 0.5, DEATH_FALL: 1.3 };
@@ -201,12 +200,33 @@ function spike(base, dir, len, r, sides = 5) {
   return geo;
 }
 
+// 부품들을 한 덩어리 지오메트리로 직접 합침 (모두 인덱스 없는 position·normal·color). 라이브러리 합치기 함수가 까다롭게 거절하는 일이 없게 직접 이어 붙여요
+function mergeSimple(list) {
+  let n = 0;
+  for (const g of list) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of list) {
+    pos.set(g.attributes.position.array, o * 3);
+    nor.set(g.attributes.normal.array, o * 3);
+    col.set(g.attributes.color.array, o * 3);
+    o += g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+
 class BoneDef {
   constructor(name, parent, pivot) { this.name = name; this.parent = parent; this.pivot = pivot; this.parts = []; this.geo = null; }
   add(geo, color, jit = 0.012) { this.parts.push({ geo, color, jit }); return this; }
   bake() {
     const list = [];
-    this.parts.forEach(({ geo, color, jit }) => {
+    this.parts.forEach(({ geo, color, jit }, idx) => {
+     try {
       const g = geo.index ? geo.toNonIndexed() : geo;
       if (jit > 0) {
         const p = g.attributes.position;
@@ -224,9 +244,9 @@ class BoneDef {
       g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
       g.deleteAttribute('uv');
       list.push(g);
+     } catch (err) { throw new Error('부위 ' + this.name + ' 의 ' + idx + '번 부품: ' + (err && err.message)); }
     });
-    this.geo = mergeGeometries(list, false);
-    if (!this.geo) throw new Error('고릴라 모델 부품 합치기 실패(' + this.name + ')');
+    this.geo = mergeSimple(list);
     return this;
   }
 }
