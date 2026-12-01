@@ -3371,37 +3371,8 @@ body.tw-open .toast{z-index:90}
       gorillas.onSnapshot(lastGor);
     })
     .catch((err) => { console.error('고릴라 로드 실패:', err); toast('고릴라 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });   // 원인 글(404·export 이름 없음·문법 오류 등)을 그대로 보여줘요
-  let gorMap = [];   // 지도에 찍을 고릴라 위치 [id, x, z, 쓰러짐] (서버가 1초마다 알려줘요)
-  socket.on('gormap', (list) => { gorMap = Array.isArray(list) ? list : []; });
-  // ---------- 고릴라 방향 화살표 (화면 위 가운데) ----------
-  // 살아 있는 고릴라 중 하나를 무작위로 골라서, 그쪽 방향(카메라가 보는 방향 기준)과 거리를 알려줘요.
-  // 그 고릴라가 쓰러지면 다른 고릴라로 바뀌고, 화살표를 누르면 다른 고릴라로 바꿔요. 동굴·방 안에서는 숨겨요.
-  const gorArrow = document.createElement('div');
-  gorArrow.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:8px;padding:5px 16px 5px 10px;border-radius:32px;background:rgba(20,16,12,.74);border:2px solid #c9a24e;color:#ffe9a8;font:700 18px sans-serif;text-shadow:0 1px 3px #000;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent';
-  gorArrow.innerHTML = '<svg viewBox="-20 -20 40 40" width="40" height="40"><g class="ga-rot"><path d="M0 -16 L12 13 L0 6 L-12 13 Z" fill="#ffd96a" stroke="#3a2a10" stroke-width="2.5" stroke-linejoin="round"/></g></svg><span>🦍 <b class="ga-d"></b></span>';
-  document.body.appendChild(gorArrow);
-  const gaRot = gorArrow.querySelector('.ga-rot'), gaDist = gorArrow.querySelector('.ga-d');
-  let gorTarget = -1;
-  gorArrow.addEventListener('click', (e) => { e.stopPropagation(); gorTarget = -1; gorTarget = pickGorilla(gorTarget); });
-  function pickGorilla(avoid) {   // 살아 있는 고릴라 중 무작위 (가능하면 avoid 는 빼고)
-    const alive = gorMap.filter((g) => !g[3]);
-    if (!alive.length) return -1;
-    const pool = alive.length > 1 ? alive.filter((g) => g[0] !== avoid) : alive;
-    return pool[Math.floor(Math.random() * pool.length)][0];
-  }
-  const gaDir = new THREE.Vector3();
-  function updateGorArrow() {
-    const alive = gorMap.filter((g) => !g[3]);
-    if (!alive.length || curCave || curRoom >= 0) { gorArrow.style.display = 'none'; return; }
-    let t = alive.find((g) => g[0] === gorTarget);
-    if (!t) { gorTarget = pickGorilla(gorTarget); t = alive.find((g) => g[0] === gorTarget) || alive[0]; }
-    const dx = t[1] - me.x, dz = t[2] - me.z, dist = Math.hypot(dx, dz);
-    camera.getWorldDirection(gaDir);
-    const camYaw = Math.atan2(gaDir.x, gaDir.z), bearing = Math.atan2(dx, dz);   // 둘 다 +z 쪽이 0, +x 쪽이 +
-    gaRot.setAttribute('transform', 'rotate(' + ((camYaw - bearing) * 180 / Math.PI).toFixed(1) + ')');   // +z 를 볼 때 +x 는 왼쪽 → 화살표를 반시계로
-    gaDist.textContent = dist < 25 ? '바로 근처!' : Math.round(dist) + 'm';
-    gorArrow.style.display = 'flex';
-  }
+  let gorZone = null;   // 지도에 칠할 고릴라 구역 { poly: [[x, z], ...], label: [x, z] } (서버가 알려줘요. 고릴라 개별 위치는 안 알려줘요)
+  socket.on('gorzone', (z) => { gorZone = z && Array.isArray(z.poly) && z.poly.length ? z : null; });
   socket.on('gor', (list) => {
     lastGor = Array.isArray(list) ? list : [];
     if (gorillas) {
@@ -3444,7 +3415,7 @@ body.tw-open .toast{z-index:90}
       },
       getBoss: () => (boss && boss.state ? boss.state() : null),
       getCave: () => (cave && cave.entrance ? cave.entrance : null),
-      getGorillas: () => gorMap,
+      getGorZone: () => gorZone,
     }))
     .catch((err) => console.error('지도 로드 실패:', err));
 
@@ -4004,7 +3975,6 @@ body.tw-open .toast{z-index:90}
     if (gorillas) {
       try { gorillas.update(dt); } catch (err) { gorError('고릴라 그리기 오류 (고릴라만 끕니다)', err); gorillas = null; }
     }
-    try { updateGorArrow(); } catch (err) { console.error('고릴라 화살표 오류:', err); }
     if (boss) {
       try { boss.update(dt, me); } catch (err) { console.error('보스 오류 (보스만 끕니다):', err); boss = null; }
     }
