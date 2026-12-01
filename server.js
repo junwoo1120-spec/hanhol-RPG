@@ -86,7 +86,7 @@ let sliSim = null;
 // ---------- 고릴라 (정글 몬스터: 가운데를 조금 비운 정글을 3구역으로 나눠 구역마다 한 마리) ----------
 // 계산 코드는 public/js/gorilla-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
 let gorillaSim = null;
-let lastGorMap = 0;   // 지도에 보내는 고릴라 위치를 마지막으로 보낸 시각
+let lastGorZone = 0;   // 고릴라 구역 모양(지도용)을 마지막으로 보낸 시각
 (async () => {
   try {
     const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
@@ -645,6 +645,7 @@ io.on('connection', (socket) => {
     me.hpMax = calcHpMax(me); me.hp = me.hpMax;   // 장비·체력 스탯으로 늘어난 최대 체력 포함
     const spawn = sv && sv.pos && Number.isFinite(sv.pos.x) && Number.isFinite(sv.pos.z) ? { x: sv.pos.x, z: sv.pos.z } : undefined;   // 마지막으로 있던 땅 위 위치
     socket.emit('init', { id: socket.id, seed: SEED, spawn, level: me.level, exp: me.exp, expMax: expNeed(me.level), gold: me.gold });
+    if (gorillaSim) socket.emit('gorzone', gorillaSim.zone);   // 지도에 칠할 고릴라 구역
     socket.emit('hp', { hp: me.hp, max: me.hpMax });
     sendInv(me); sendSkills(me); sendGear(me); sendStats(me); sendCraft(me); sendQuests(me);
     if (caveEnt) socket.emit('cave', caveEnt);   // 동굴 입구 위치 (아직 계산 전이면 계산이 끝났을 때 전체에게 보냄)
@@ -1063,9 +1064,9 @@ setInterval(() => {
       for (const p of players.values()) {
         if (p.spawned && p.y >= UNDER_Y) io.to(p.id).emit('gor', gorillaSim.snapshot(p.x, p.z));
       }
-      if (now - lastGorMap >= 1000) {   // 지도용: 모든 고릴라의 위치를 1초마다 모두에게 [id, x, z, 쓰러짐(1)/살아있음(0)]
-        lastGorMap = now;
-        io.emit('gormap', gorillaSim.gorillas.map((g) => [g.id, Math.round(g.x), Math.round(g.z), g.dead ? 1 : 0]));
+      if (now - lastGorZone >= 10000) {   // 지도에 칠할 고릴라 구역 모양 (고릴라 위치는 알려주지 않아요). 10초마다 모두에게
+        lastGorZone = now;
+        io.emit('gorzone', gorillaSim.zone);
       }
     } catch (e) {
       console.error('고릴라 업데이트 오류:', e);
