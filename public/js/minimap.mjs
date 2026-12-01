@@ -1,6 +1,6 @@
 // 지도 (화면 왼쪽 위 작은 지도 + 누르면 화면 가득 커지는 큰 지도)
 //  - 그림은 /ui/world_map.webp (둥근 테두리가 있는 대륙 그림). 월드 좌표(x, z) 를 그림 위 위치로 바꿔서 그 위에 표시를 그려요.
-//  - 표시: 내 위치(흰 화살표, 보는 방향) · 다른 플레이어(주황 점) · 시작마을 · 동굴 입구 · 보스 터와 오크 대전사(💀, 싸우는 중이면 깜빡임) · 정글 고릴라(🦍, 쓰러져 있으면 ✖)
+//  - 표시: 내 위치(흰 화살표, 보는 방향) · 다른 플레이어(주황 점) · 시작마을 · 동굴 입구 · 보스 터와 오크 대전사(💀, 싸우는 중이면 깜빡임) · 고릴라 구역(정글 3분의 1, 붉게 칠함)
 //          · 몬스터 구역(🐇 토끼 평원 · 🟢 슬라임 고원 · 👺 고블린 서식지, 점선은 구역 경계) · 지형 이름(바다·정글·화산·설원·사막)
 //  - 위쪽이 북쪽(-z), 오른쪽이 동쪽(+x). 지도를 누르거나 M 키로 큰 지도를 열고 닫아요 (PC 는 ESC 로 마우스 고정을 푼 뒤 눌러야 해요)
 //  - 그림을 다른 것으로 바꾸려면: 파일을 같은 이름으로 덮어쓰고, 아래 IMG_W/IMG_H(그림 크기)와 ART(월드→그림 위치 맞춤값)만 고치면 돼요.
@@ -20,7 +20,7 @@ const ZONE_NAME = { rabbit: '토끼 평원', goblin: '고블린 서식지', slim
 const ZONE_ICON = { rabbit: '🐇', goblin: '👺', slime: '🟢' };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorillas }) {
+export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZone }) {
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const SMALL_W = touch ? 120 : 190, SMALL_H = Math.round(SMALL_W * AR);
   const dpr = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
@@ -180,15 +180,22 @@ export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorill
       if (big) outlined(ctx, '오크 대전사' + (live && bs.engaged ? ' (전투 중)' : ''), bx, bz + S(34, 0), S(17, 11), '#ffb0a0');
     }
 
-    // 정글 고릴라: 서버가 1초마다 알려주는 위치 (쓰러져 있으면 흐린 ✖, 다시 나타나면 🦍)
-    for (const g of (getGorillas ? getGorillas() : [])) {
-      const [gx, gz] = toPx(...circleClamp(g[1], g[2]));
-      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = Math.round(S(38, 13)) + 'px sans-serif'; ctx.globalAlpha = g[3] ? 0.5 : 1;
-      ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = S(6, 3);
-      ctx.fillText(g[3] ? '✖' : '🦍', gx, gz);
+    // 고릴라 구역 (정글의 3분의 1): 붉은 영역 + 이름. 고릴라 개별 위치는 표시하지 않아요
+    const gz = getGorZone ? getGorZone() : null;
+    if (gz && gz.poly && gz.poly.length > 2) {
+      ctx.save();
+      ctx.beginPath();
+      gz.poly.forEach((p, i) => { const [px, py] = toPx(...circleClamp(p[0], p[1])); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(210,40,30,0.30)'; ctx.fill();
+      ctx.lineWidth = S(3, 1.5); ctx.strokeStyle = 'rgba(255,90,70,0.9)'; ctx.setLineDash([S(10, 5), S(6, 3)]); ctx.stroke();
       ctx.restore();
-      if (big) outlined(ctx, g[3] ? '고릴라 (쓰러짐)' : '고릴라', gx, gz + S(30, 0), S(17, 11), '#ffd9a0');
+      if (gz.label) {
+        const [lx, ly] = toPx(...circleClamp(gz.label[0], gz.label[1]));
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = Math.round(S(34, 13)) + 'px sans-serif'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = S(6, 3);
+        ctx.fillText('🦍', lx, ly); ctx.restore();
+        if (big) outlined(ctx, '고릴라 구역', lx, ly + S(30, 0), S(17, 11), '#ffb3a8');
+      }
     }
 
     // 다른 플레이어 (주황 점)
