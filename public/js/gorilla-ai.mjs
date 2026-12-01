@@ -2,8 +2,8 @@
 // THREE 를 쓰지 않는 순수 계산 파일이라 서버(Node)와 브라우저가 같은 설정(GORILLA)을 공유해요.
 // 거리·속도의 단위는 게임 좌표 단위(플레이어 걷기 속도 = 7 × 1.05 = 7.35 /초, 플레이어 키 약 2.4m)예요.
 //
-// 정글 배치: 정글(지형 'forest')의 한가운데는 조금 비워 두고, 그 바깥을 3구역(120°씩)으로 나눠서
-//           한 구역에 고릴라 PER_ZONE 마리씩 살아요. (구역 수·마리 수는 아래 GORILLA 에서 바꿔요)
+// 정글 배치: 정글(지형 'forest')의 한가운데는 조금 비워 두고, 정글을 3등분(120°씩)한 뒤
+//           그중 한 구역(ZONE_START_DEG ~ +120°)에만 고릴라 COUNT 마리가 살아요. (구역·마리 수는 아래 GORILLA 에서 바꿔요)
 // 행동: 평소엔 천천히 배회 → 사람이 인식거리 안에 들어오면 서서 가슴을 두드리며(드러밍) DRUM_SEC 초 동안 위협
 //       → 네 발로 달려와서 → 팔을 번쩍 들었다가 내려찍어요 (ATTACK_WINDUP 초 뒤에 피해, 그 안에 대쉬로 피할 수 있어요)
 
@@ -16,10 +16,11 @@ const PLAYER_H = 2.4;   // 플레이어 키(m)
 
 export const GORILLA = {
   NAME: '고릴라',
-  ZONES: 3,                // 정글을 몇 구역으로 나눌지
-  PER_ZONE: 1,             // 한 구역에 사는 고릴라 수
+  COUNT: 13,               // 고릴라 수 (고릴라 구역 한 곳에만 삼)
+  ZONE_START_DEG: 210,     // 정글을 3등분한 한 구역의 시작 각도 (정글 중심 기준, 0=북 90=동 180=남 270=서). 210~330° = 정글의 서쪽 3분의 1 (마을에서 가장 먼 쪽)
+  ZONE_SPAN_DEG: 120,      // 구역의 각도 크기 (360 ÷ 3)
   CENTER_KEEP: 0.22,       // 정글 한가운데 비워 두는 크기 (정글 반지름 × 이 값 안쪽에는 안 살아요)
-  SPACING: 70,             // 같은 구역 고릴라끼리 최소 간격
+  SPACING: 30,             // 고릴라끼리 최소 간격 (자리가 모자라면 자동으로 조금씩 줄여요)
   HEIGHT_MUL: 1.5,         // 키 = 사람의 1.5배 (바꾸면 모델 크기도 같이 바뀌어요)
   STAND_H: PLAYER_H * 1.5, // 두 발로 섰을 때 키(m) = 3.6m
   HIT_RADIUS: 1.1,         // 몸통 반지름 (플레이어 검이 닿는 거리에 더해짐)
@@ -47,9 +48,9 @@ const TURN = 1.1;
 const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 
-// ---------- 배치: 정글 가운데를 조금 비우고 3구역으로 나눠서, 구역마다 PER_ZONE 마리 ----------
-// 반환: [{ x, z, zone }]. 정글을 못 찾으면 빈 목록
-export function makeSpawns(T, seed, WATER_LEVEL, PLAY_RADIUS) {
+// ---------- 배치: 정글을 3등분해서 그중 한 구역에만 COUNT 마리 ----------
+// 반환: { spawns: [{ x, z, zone }], poly: [[x, z], ...] (지도에 칠할 구역 테두리), label: [x, z] }. 정글을 못 찾으면 { spawns: [], poly: [], label: null }
+export function makeZone(T, seed, WATER_LEVEL, PLAY_RADIUS) {
   const sd = (Number(seed) | 0) || 1;
   const STEP = 20, R = PLAY_RADIUS;
   const okLand = (x, z) => {
@@ -58,53 +59,58 @@ export function makeSpawns(T, seed, WATER_LEVEL, PLAY_RADIUS) {
     const s = Math.max(Math.abs(T.height(x + 5, z) - h), Math.abs(T.height(x, z + 5) - h));
     return s < 3.2;   // 너무 가파른 비탈은 제외
   };
+  const none = { spawns: [], poly: [], label: null };
 
-  // 1) 정글 땅 훑기 → 무게중심(c) 과 대략적인 반지름(Rj)
+  // 1) 정글 땅 훑기 → 무게중심(c) 과 같은 넓이의 원 반지름(Rj)
   const pts = [];
   for (let x = -R; x <= R; x += STEP) for (let z = -R; z <= R; z += STEP) {
     if (Math.hypot(x, z) > R) continue;
     if (T.biome(x, z) === 'forest' && T.height(x, z) > WATER_LEVEL + 1) pts.push([x, z]);
   }
-  if (pts.length < 40) return [];
+  if (pts.length < 40) return none;
   let cx = 0, cz = 0;
   for (const p of pts) { cx += p[0]; cz += p[1]; }
   cx /= pts.length; cz /= pts.length;
-  const Rj = Math.sqrt(pts.length * STEP * STEP / Math.PI);   // 같은 넓이의 원 반지름
+  const Rj = Math.sqrt(pts.length * STEP * STEP / Math.PI);
   const hole = Rj * GORILLA.CENTER_KEEP;
-  const off = h32(sd, 17, 5) * 360;   // 구역을 나누는 시작 각도 (시드마다 달라요)
-  const zoneOf = (x, z) => {
-    let a = Math.atan2(x - cx, -(z - cz)) * 180 / Math.PI;
-    a = ((a - off) % 360 + 360) % 360;
-    return Math.min(GORILLA.ZONES - 1, Math.floor(a / (360 / GORILLA.ZONES)));
-  };
+  const A0 = GORILLA.ZONE_START_DEG, A1 = A0 + GORILLA.ZONE_SPAN_DEG;
+  const bearing = (x, z) => ((Math.atan2(x - cx, -(z - cz)) * 180 / Math.PI) % 360 + 360) % 360;   // 0=북, 90=동
+  const inWedge = (x, z) => { const a = bearing(x, z); return A0 < 360 ? (a >= A0 && a < A1) : (a >= A0 || a < A1 - 360); };
   const isHome = (x, z) => T.biome(x, z) === 'forest' && okLand(x, z);
+  const pointAt = (deg, r) => [cx + Math.sin(deg * Math.PI / 180) * r, cz - Math.cos(deg * Math.PI / 180) * r];
 
-  // 2) 구역마다: 가운데 구멍 바깥의 정글 땅 중, 배회 범위 사방도 정글인 곳 → 구역의 중심에 가까운 곳부터 PER_ZONE 곳
-  const out = [];
-  for (let zone = 0; zone < GORILLA.ZONES; zone++) {
-    const cand = [];
-    for (const [x, z] of pts) {
-      if (zoneOf(x, z) !== zone) continue;
-      const d = Math.hypot(x - cx, z - cz);
-      if (d < hole + GORILLA.LEASH + 6) continue;
-      if (!isHome(x, z)) continue;
-      let ok = true;
-      for (let a = 0; a < 4 && ok; a++) ok = isHome(x + Math.cos(a * Math.PI / 2) * GORILLA.LEASH, z + Math.sin(a * Math.PI / 2) * GORILLA.LEASH);
-      if (ok) cand.push([x, z]);
+  // 2) 구역 테두리(지도용): 각도마다 가운데 구멍에서 시작해 정글이 끝나는 곳까지
+  const outer = [], inner = [];
+  for (let d = A0; d <= A1 + 0.01; d += 6) {
+    let rEnd = hole, gap = 0;
+    for (let r = hole; r <= 700; r += 10) {
+      const [x, z] = pointAt(d, r);
+      if (T.biome(x, z) === 'forest') { rEnd = r; gap = 0; } else if (++gap > 4) break;   // 40m 넘게 정글이 아니면 끝
     }
-    if (!cand.length) continue;
-    let mx = 0, mz = 0;
-    for (const p of cand) { mx += p[0]; mz += p[1]; }
-    mx /= cand.length; mz /= cand.length;
-    cand.sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz));
-    const picked = [];
-    for (const c of cand) {
-      if (picked.length >= GORILLA.PER_ZONE) break;
-      if (picked.every((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) >= GORILLA.SPACING)) picked.push(c);
-    }
-    for (const p of picked) out.push({ x: p[0], z: p[1], zone });
+    outer.push(pointAt(d, rEnd).map(Math.round)); inner.push(pointAt(d, hole).map(Math.round));
   }
-  return out;
+  const poly = outer.concat(inner.reverse());
+  const mid = (A0 + A1) / 2;
+  const label = pointAt(mid, (hole + Math.hypot(outer[Math.floor(outer.length / 2)][0] - cx, outer[Math.floor(outer.length / 2)][1] - cz)) / 2).map(Math.round);
+
+  // 3) 구역 안의 후보 땅 (배회 범위 사방도 정글) → 시드로 섞은 순서대로 간격을 지키며 COUNT 곳
+  const cand = [];
+  for (const [x, z] of pts) {
+    if (!inWedge(x, z)) continue;
+    if (Math.hypot(x - cx, z - cz) < hole + GORILLA.LEASH + 6) continue;
+    if (!isHome(x, z)) continue;
+    let ok = true;
+    for (let a = 0; a < 4 && ok; a++) ok = isHome(x + Math.cos(a * Math.PI / 2) * GORILLA.LEASH, z + Math.sin(a * Math.PI / 2) * GORILLA.LEASH);
+    if (ok) cand.push([x, z]);
+  }
+  cand.sort((a, b) => h32(Math.round(a[0]), Math.round(a[1]), sd) - h32(Math.round(b[0]), Math.round(b[1]), sd));
+  let picked = [];
+  for (let sp = GORILLA.SPACING; sp >= 8; sp -= 4) {   // 자리가 모자라면 간격을 조금씩 줄여서라도 COUNT 마리를 채워요
+    picked = [];
+    for (const c of cand) { if (picked.length >= GORILLA.COUNT) break; if (picked.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) >= sp)) picked.push(c); }
+    if (picked.length >= GORILLA.COUNT) break;
+  }
+  return { spawns: picked.map((p) => ({ x: p[0], z: p[1], zone: 0 })), poly, label };
 }
 
 // ---------- 평소 배회 (시계로 위치 계산, 고블린과 같은 방식) ----------
@@ -153,7 +159,8 @@ function makeWander(T, WATER_LEVEL) {
 export function createGorillaSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
   const sd = (Number(seed) | 0) || 1;
   const pose = makeWander(T, WATER_LEVEL);
-  const gorillas = makeSpawns(T, sd, WATER_LEVEL, PLAY_RADIUS).map((c, id) => ({
+  const zoneInfo = makeZone(T, sd, WATER_LEVEL, PLAY_RADIUS);   // { spawns, poly, label } — poly/label 은 서버가 지도용으로 모두에게 알려줘요
+  const gorillas = zoneInfo.spawns.map((c, id) => ({
     id, seed: sd, zone: c.zone, hx: c.x, hz: c.z, off: h32(id, sd, 61) * GORILLA.SEGMENT * 9,
     x: c.x, z: c.z, ry: h32(id, sd, 71) * TAU, hp: GORILLA.HP, mode: 0, target: null,
     drumUntil: 0, atkReady: 0, atkN: 0, winding: false, hitAt: 0,
@@ -304,5 +311,5 @@ export function createGorillaSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
     return out;
   }
 
-  return { gorillas, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot };
+  return { gorillas, zone: { poly: zoneInfo.poly, label: zoneInfo.label }, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot };
 }
