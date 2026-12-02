@@ -17,7 +17,7 @@ export { SKILLS };
 export const RAFFLESIA = {
   NAME: '라플레시아',
   LEVEL: 42,               // 몬스터 레벨 (server.js 의 MOB_LV 와 같아야 해요)
-  COUNT: 7,                // 라플레시아 수
+  COUNT: 14,               // 라플레시아 수
   ZONE_START_DEG: 330,     // 구역 시작 각도 (정글 중심 기준, 0=북 90=동 180=남 270=서). 330~450(=90)° = 정글의 북쪽~북동쪽 3분의 1
   ZONE_SPAN_DEG: 120,      // 구역의 각도 크기 (360 ÷ 3)
   CENTER_KEEP: GORILLA.CENTER_KEEP,   // 정글 한가운데 비워 두는 크기 (고릴라와 같음)
