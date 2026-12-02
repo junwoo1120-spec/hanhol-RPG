@@ -1089,6 +1089,9 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let jumpHeld = false;
   // 죽음: 서버가 'dead' 를 보내면 쓰러지고(입력 막힘), 몇 초 뒤 'alive' 와 함께 시작 마을에서 일어나요 (안내 메시지 없음)
   let dead = false, deadT = 0, deadSide = 1;
+  let held = null;   // 파리지옥에 붙잡혀 있는 동안 { px, pz, ang, t } (파리지옥 중심, 사람 쪽 방향, 붙잡힌 지 몇 초). 이동·공격·스킬이 막히고 몸이 입에 매달려 흔들려요
+  let ftMod = null;  // flytrap-ai.mjs: 붙잡힌 동안의 높이 곡선(grabHeight)·입 위치(grabMouth)를 서버·파리지옥 머리와 똑같이 쓰려고
+  import('./flytrap-ai.mjs').then((m) => { ftMod = m; }).catch((err) => console.warn('flytrap-ai.mjs 로드 실패 (붙잡힘 연출만 빠져요):', err));
   const DEATH_FALL = 0.7;   // 쓰러지는 데 걸리는 시간(초). 몬스터(고블린)와 같게
   const fallCurve = (k) => k >= 1 ? 1 : k < 0.8 ? (k / 0.8) ** 2 : 1 - 0.06 * Math.sin(Math.PI * (k - 0.8) / 0.2);   // 점점 빨라지며 쓰러지고 땅에 닿을 때 살짝 튕김
 
@@ -1109,7 +1112,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   // ---------- 나무검 (테스트): Q 장착/해제, 마우스 왼쪽 또는 J 공격 ----------
   const myRig = myAvatar.userData.rig;
   // 정글 모기떼 + 상태이상(출혈) 아이콘. 피해·출혈 판정은 서버, 여기는 모양과 아이콘만
-  const statusUI = createStatusUI({ toast });
+  const statusUI = createStatusUI({ toast, wobbleEl: renderer.domElement });   // 멀미에 걸리면 3D 화면이 일렁거려요
   let mosqFx = null;
   try { mosqFx = createMosquitoFx({ scene, T, avatar: myAvatar }); } catch (err) { console.error('모기 로드 오류 (모기만 끕니다):', err); }
   setWeaponHandlers(myRig, {
@@ -1117,13 +1120,13 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     onHit: null                          // 시각상 타격 프레임. 피해는 나중에 서버 판정(server.js resolveAttack)으로 확정
   });
   function toggleWeapon() {   // 1번 키: 장착 ↔ 해제
-    if (uiOpen || dead) return;
+    if (uiOpen || dead || held) return;
     const eq = requestToggleWeapon(myRig);   // 모션 중이면 null (중복 입력 무시)
     if (eq === null) return;
     socket.emit('weapon', { eq });
   }
   function doAttack() {
-    if (uiOpen || dead || !isWeaponEquipped(myRig)) return;
+    if (uiOpen || dead || held || !isWeaponEquipped(myRig)) return;
     startWeaponAttack(myRig);
   }
 
@@ -1147,7 +1150,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -3199,7 +3202,7 @@ body.tw-open .toast{z-index:90}
 
   function startDash() {
     const now = performance.now();
-    if (uiOpen || dead || dashT > 0 || now < (skillReadyAt.dash || 0)) return;
+    if (uiOpen || dead || held || dashT > 0 || now < (skillReadyAt.dash || 0)) return;
     let dx, dz;
     if (dashInLen > 0.01) { dx = dashInX / dashInLen; dz = dashInZ / dashInLen; }
     else { dx = Math.sin(me.ry); dz = Math.cos(me.ry); }
@@ -3223,7 +3226,7 @@ body.tw-open .toast{z-index:90}
   function useSkill(key) {
     const def = SKILL_SLOTS.find((s) => s.key === key);
     if (!def) return;
-    if (uiOpen || dead) return;
+    if (uiOpen || dead || held) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
     if (!isWeaponEquipped(myRig)) return;   // 검을 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
@@ -3381,6 +3384,40 @@ body.tw-open .toast{z-index:90}
     }
   });
 
+  // ---------- 라플레시아 (정글 식인 식물: 닫힌 봉오리 → 사람이 다가오면 활짝 → 노란 꽃가루로 중독 + 멀미) ----------
+  // rafflesia.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요. 중독·멀미 아이콘/화면 일렁임은 status-ui.js 가 해요.
+  let rafflesias = null;
+  let lastRaf = [];
+  import('./rafflesia.mjs')
+    .then((m) => {
+      rafflesias = m.createRafflesiaWorld({ scene, camera, T, WATER_LEVEL });
+      rafflesias.onSnapshot(lastRaf);
+    })
+    .catch((err) => { console.error('라플레시아 로드 실패:', err); toast('라플레시아 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });
+  socket.on('raf', (list) => {
+    lastRaf = Array.isArray(list) ? list : [];
+    if (rafflesias) {
+      try { rafflesias.onSnapshot(lastRaf); } catch (err) { console.error('라플레시아를 만들다 오류 (라플레시아만 끕니다):', err); rafflesias = null; }
+    }
+  });
+
+  // ---------- 파리지옥 (정글 식인 식물: 머리 4개가 번갈아 물어뜯고, 5% 확률로 사람을 입에 넣고 땅에 5번 박음) ----------
+  // flytrap.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요. 붙잡힌 본인의 화면 연출은 위쪽 held 코드가 해요.
+  let flytraps = null;
+  let lastFly = [];
+  import('./flytrap.mjs')
+    .then((m) => {
+      flytraps = m.createFlytrapWorld({ scene, camera, T, WATER_LEVEL });
+      flytraps.onSnapshot(lastFly);
+    })
+    .catch((err) => { console.error('파리지옥 로드 실패:', err); toast('파리지옥 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });
+  socket.on('fly', (list) => {
+    lastFly = Array.isArray(list) ? list : [];
+    if (flytraps) {
+      try { flytraps.onSnapshot(lastFly); } catch (err) { console.error('파리지옥을 만들다 오류 (파리지옥만 끕니다):', err); flytraps = null; }
+    }
+  });
+
   // ---------- 보스 오크 대전사 + 보스 터(어두운 흙, 뼈) + 화면 위 체력바 ----------
   // boss.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
   let boss = null;
@@ -3451,7 +3488,11 @@ body.tw-open .toast{z-index:90}
     for (const k in keys) keys[k] = false;
     if (uiOpen) closeWin();
   });
-  socket.on('alive', () => { dead = false; deadT = 0; dashT = 0; vy = 0; });
+  socket.on('alive', () => { dead = false; deadT = 0; dashT = 0; vy = 0; held = null; });
+  socket.on('grab', (d) => {   // 파리지옥에 붙잡힘(on:1) / 풀려남(on:0). 풀려나면 서버가 'correct' 로 입 자리에 내려놓아요
+    if (d && d.on && Number.isFinite(d.px) && Number.isFinite(d.pz) && Number.isFinite(d.ang)) { held = { px: d.px, pz: d.pz, ang: d.ang, t: 0 }; dashT = 0; vy = 0; }
+    else { held = null; myAvatar.rotation.x = 0; myAvatar.rotation.z = 0; }
+  });
   socket.on('mosq', (d) => { if (mosqFx) mosqFx.bite(d); });   // 모기 한 마리가 팔에 앉아 피를 빪
   socket.on('status', (d) => { if (d && typeof d.id === 'string') statusUI.set(d.id, Number(d.ms) || 0); });   // 상태이상 아이콘 (ms 동안 표시, 0 이면 치움)
   // 동굴 안에서 쓰러지면 서버가 땅 위 시작 마을로 보내줘요
@@ -3642,7 +3683,7 @@ body.tw-open .toast{z-index:90}
       inR = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     }
 
-    if (uiOpen || dead) { inF = 0; inR = 0; }
+    if (uiOpen || dead || held) { inF = 0; inR = 0; }
     const mag = Math.min(1, Math.hypot(inF, inR));
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
@@ -3752,7 +3793,7 @@ body.tw-open .toast{z-index:90}
     // 점프 / 중력
     if (keys.Space || jumpHeld) jumpBuffer = Math.max(jumpBuffer, 0.1);
     jumpBuffer = Math.max(0, jumpBuffer - dt);
-    if (dead) jumpBuffer = 0;
+    if (dead || held) jumpBuffer = 0;
 
     // 서 있는 바닥: 방 안 = 방 바닥, 여관 안 = 1층/계단/2층, 그 밖 = 땅
     let ground;
@@ -3805,6 +3846,15 @@ body.tw-open .toast{z-index:90}
       }
     }
 
+    if (held && ftMod && !dead) {   // 파리지옥 입에 매달려 번쩍 들렸다가 땅에 쾅 (머리 모션과 같은 곡선)
+      held.t += dt;
+      const hh = ftMod.grabHeight(held.t), mo = ftMod.grabMouth(hh), gy = T.height(me.x, me.z);
+      me.x = held.px + Math.sin(held.ang) * mo.dist;
+      me.z = held.pz + Math.cos(held.ang) * mo.dist;
+      me.y = gy + Math.max(0, mo.y - 0.3);
+      held.avY = gy + mo.y + 0.9;   // 거꾸로 매달린 몸의 발 위치 (몸 한가운데가 입에 오게)
+      vy = 0; grounded = false; dashT = 0;
+    }
     const inHouse = updateHouses(dt, me.x, me.y, me.z, curRoom);   // 문 열림 애니메이션 + 방 보이기 + 실내 조명
     zoneBanner.update(me.x, me.z, curCave && !!cave, curRoom >= 0);   // 지형 이름 알림
     myAvatar.position.set(me.x, me.y, me.z);
@@ -3819,6 +3869,11 @@ body.tw-open .toast{z-index:90}
       myAvatar.rotation.x = -(Math.PI / 2) * 0.97 * f;
       myAvatar.rotation.z = deadSide * 0.25 * f;
       myAvatar.position.y = me.y + 0.12 * f;
+    }
+    if (held && ftMod && !dead && held.avY !== undefined) {   // 입에 물린 몸: 머리를 아래로 거꾸로 매달리고 흔들림에 따라 좌우로 흔들려요
+      myAvatar.rotation.x = 2.5;
+      myAvatar.rotation.z = Math.sin(held.t * 22) * 0.18;
+      myAvatar.position.y = held.avY;
     }
     animateHumanoid(myAvatar, dt, dead ? 0 : dashFrame ? 13 : moved / Math.max(dt, 1e-4), swimming ? true : grounded, swimming ? 0 : vy,
       swimming ? { sp: moved / Math.max(dt, 1e-4), vy: swimVy } : null);
@@ -3974,6 +4029,12 @@ body.tw-open .toast{z-index:90}
     }
     if (gorillas) {
       try { gorillas.update(dt); } catch (err) { gorError('고릴라 그리기 오류 (고릴라만 끕니다)', err); gorillas = null; }
+    }
+    if (rafflesias) {
+      try { rafflesias.update(dt); } catch (err) { console.error('라플레시아 그리기 오류 (라플레시아만 끕니다):', err); rafflesias = null; }
+    }
+    if (flytraps) {
+      try { flytraps.update(dt); } catch (err) { console.error('파리지옥 그리기 오류 (파리지옥만 끕니다):', err); flytraps = null; }
     }
     if (boss) {
       try { boss.update(dt, me); } catch (err) { console.error('보스 오류 (보스만 끕니다):', err); boss = null; }
