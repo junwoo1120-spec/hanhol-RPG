@@ -176,8 +176,8 @@ const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.ex
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
 const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_LIKE = { rafflesia: ['gorilla', 1.2], flytrap: ['gorilla', 1.2] };   // 파리지옥은 경험치를 따로 안 정하셔서 같은 레벨인 라플레시아와 같게(고릴라의 1.2배)                      // 라플레시아: 고릴라가 주는 경험치(같은 레벨일 때)의 1.2배
-const mobBaseExp = (type) => { const l = MOB_EXP_LIKE[type]; return l ? Math.round(mobBaseExp(l[0]) * l[1]) : (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1); };   // 같은 레벨일 때 주는 경험치
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
 //  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라 → 라플레시아)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
