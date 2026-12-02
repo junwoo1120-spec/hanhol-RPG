@@ -15,7 +15,7 @@ export { SKILLS };
 export const FLYTRAP = {
   NAME: '파리지옥',
   LEVEL: 42,               // 몬스터 레벨 = 라플레시아와 같음 (server.js 의 MOB_LV 와 같아야 해요)
-  COUNT: 8,                // 파리지옥 수
+  COUNT: 16,               // 파리지옥 수
   ZONE_START_DEG: 90,      // 구역 시작 각도 (정글 중심 기준, 0=북 90=동 180=남 270=서). 90~210° = 정글의 동쪽~남쪽 3분의 1
   ZONE_SPAN_DEG: 120,      // 구역의 각도 크기 (360 ÷ 3)
   CENTER_KEEP: GORILLA.CENTER_KEEP,   // 정글 한가운데 비워 두는 크기 (고릴라와 같음)
@@ -25,7 +25,7 @@ export const FLYTRAP = {
   HIT_RADIUS: 1.9,         // 몸통(가운데 잎 뭉치) 반지름: 플레이어 검이 닿는 거리에 더해짐
 
   HP: Math.round(GORILLA.HP * 0.7),   // 체력 = 고릴라의 0.7배
-  DAMAGE: GORILLA.DAMAGE * 1.4,       // 한 번 물 때 피해 = 고릴라의 1.4배 (= 84)
+  DAMAGE: GORILLA.DAMAGE * 1.4 * 0.8, // 한 번 물 때 피해 = 고릴라의 1.4배의 0.8배 (= 고릴라의 1.12배 = 67.2)
   AGGRO_DIST: GORILLA.AGGRO_DIST,     // 인식거리 = 고릴라와 같음 (※ 따로 정해 주신 값이 없어서 맞췄어요). 이 안에선 머리들이 사람을 따라 돌아봐요
   BITE_RANGE: 5.0,         // 실제로 물 수 있는 거리 (파리지옥 중심에서) = 목이 닿는 거리 (※ 따로 정해 주신 값이 없어서 정했어요)
   BITE_SLACK: 1.0,         // 무는 순간엔 이만큼 더 봐줘요
@@ -41,7 +41,7 @@ export const FLYTRAP = {
   GRAB_MOUTH_UP_DIST: 1.45,   // 높이 들어올렸을 때 입 위치 (중심에서 이 거리, 머리가 안쪽으로 젖혀지니까 가까워져요)
   GRAB_MOUTH_Y0: 0.26,     // 땅에 박힐 때 입의 땅에서 높이
   GRAB_MOUTH_Y1: 2.1,      // 높이 들어올렸을 때 입의 땅에서 높이
-  GRAB_DAMAGE_MUL: 0.007,  // 박을 때마다 피해 = 파리지옥 평타 피해의 이 배율 (0.7% = 0.007). ※ "0.7프로"를 글자 그대로 0.7% 로 넣었어요. 0.7배라면 0.7 로 바꾸세요
+  GRAB_DAMAGE_MUL: 0.7,    // 박을 때마다 피해 = 파리지옥 평타 피해의 0.7배 (= 약 47, 5번이면 약 235)
 
   REGEN_IDLE_SEC: 10,      // 사람이 인식거리 밖에 이 시간(초) 동안 없으면 체력 가득 회복
   DEATH_FALL: 1.4,         // 죽으면 시들어 쓰러지는 데 걸리는 시간(초)
