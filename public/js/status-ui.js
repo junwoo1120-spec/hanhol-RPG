@@ -1,14 +1,18 @@
-// 상태이상 아이콘 (화면 왼쪽 위, 미니맵 오른쪽). 지금은 출혈 하나 — 나중에 독·화상 같은 걸 DEFS 에 한 줄 더하면 됨
+// 상태이상 아이콘 (화면 왼쪽 위, 미니맵 오른쪽). 출혈 · 중독 · 멀미 — 나중에 화상 같은 걸 DEFS 에 한 줄 더하면 됨
 // 서버가 { id, ms } 를 보내면 그 시간만큼 아이콘이 떠 있고, 끝나기 BLINK_LAST 초 전부터 반투명하게 깜박이다가 사라져요.
 // 걸리면 "상태이상 ○○에 걸렸습니다!" 메시지가 뜨고, tint 가 있는 상태이상(출혈)은 화면 가장자리가 약하게 붉어져요.
+// 멀미(dizzy)에 걸려 있는 동안엔 3D 화면(wobbleEl)이 부드럽게 일렁거려요. (걸릴 때 서서히 시작, 끝나면 서서히 멈춤)
+// 여러 상태이상에 동시에 걸리면 메시지가 하나씩 차례로 떠요.
 // ms = 0 이면 바로 치움 (죽었을 때 등). 이미 걸려 있는데 다시 걸리면 시간만 새로 시작해요.
 import { MOSQ } from './mosquito.mjs';
 
 const DEFS = {
-  bleed: { img: '/ui/status_bleed.png', name: '출혈', tint: 'rgba(170,10,10,.34)' }   // tint: 화면 가장자리에 깔리는 색 (약하게)
+  bleed: { img: '/ui/status_bleed.png', name: '출혈', tint: 'rgba(170,10,10,.34)' },   // tint: 화면 가장자리에 깔리는 색 (약하게)
+  poison: { img: '/ui/status_poison.png', name: '중독' },   // 라플레시아 꽃가루: 1초마다 체력 -7 (피해는 서버가 줘요)
+  dizzy: { img: '/ui/status_dizzy.png', name: '멀미', wobble: true }   // 라플레시아 꽃가루: 화면 일렁거림
 };
 
-export function createStatusUI({ toast } = {}) {
+export function createStatusUI({ toast, wobbleEl } = {}) {
   const css = document.createElement('style');
   css.textContent = `
 .stfx{position:fixed;left:calc(var(--minimap-h, 120px) + 18px);top:10px;z-index:9;display:flex;gap:8px;pointer-events:none;user-select:none;-webkit-user-select:none;transition:left .2s}
@@ -36,6 +40,40 @@ export function createStatusUI({ toast } = {}) {
   const act = new Map();   // id -> { el, end }
   let timer = 0;
 
+  // ---- 상태 메시지: 동시에 여러 개가 걸리면 1.3초 간격으로 차례로 ----
+  let toastAt = 0;
+  function say(msg) {
+    if (!toast) return;
+    const now = performance.now(), wait = Math.max(0, toastAt - now);
+    toastAt = now + wait + 1300;
+    if (wait > 0) setTimeout(() => toast(msg), wait); else toast(msg);
+  }
+
+  // ---- 멀미: 3D 화면이 일렁거려요 (이동·회전·기울임을 여러 박자로 섞고, 가장자리가 안 보이게 살짝 키워요) ----
+  let wobAmp = 0, wobOn = false, wobRaf = 0, wobLast = 0;
+  function wobFrame(ts) {
+    const dt = Math.min(0.1, (ts - wobLast) / 1000 || 0.016);
+    wobLast = ts;
+    wobAmp += ((wobOn ? 1 : 0) - wobAmp) * (1 - Math.exp(-(wobOn ? 3 : 4) * dt));   // 서서히 시작 · 서서히 멈춤
+    if (!wobOn && wobAmp < 0.003) { wobAmp = 0; wobRaf = 0; if (wobbleEl) { wobbleEl.style.transform = ''; wobbleEl.style.willChange = ''; } return; }
+    if (wobbleEl) {
+      const t = ts / 1000, u = Math.min(innerWidth, innerHeight) / 900, a = wobAmp;
+      const x = (Math.sin(t * 1.7) * 9 + Math.sin(t * 2.9 + 1.3) * 5) * a * u;
+      const y = (Math.sin(t * 1.3 + 0.7) * 7 + Math.sin(t * 3.3) * 3) * a * u;
+      const r = (Math.sin(t * 1.1 + 2) * 1.1 + Math.sin(t * 2.3) * 0.5) * a;
+      const sk = Math.sin(t * 1.5 + 0.4) * 1.4 * a;
+      const sc = 1 + 0.085 * a + 0.012 * Math.sin(t * 1.9) * a;
+      wobbleEl.style.transform = 'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) rotate(' + r.toFixed(3) + 'deg) skew(' + sk.toFixed(3) + 'deg,' + (-sk * 0.5).toFixed(3) + 'deg) scale(' + sc.toFixed(4) + ')';
+    }
+    wobRaf = requestAnimationFrame(wobFrame);
+  }
+  function refreshWobble() {
+    let on = false;
+    for (const id of act.keys()) if (DEFS[id].wobble) on = true;
+    wobOn = on;
+    if (on && wobbleEl && !wobRaf) { wobbleEl.style.willChange = 'transform'; wobLast = performance.now(); wobRaf = requestAnimationFrame(wobFrame); }
+  }
+
   function refreshTint() {
     let color = '';
     for (const id of act.keys()) if (DEFS[id].tint) color = DEFS[id].tint;
@@ -59,6 +97,7 @@ export function createStatusUI({ toast } = {}) {
     a.el.classList.add('out');
     setTimeout(() => a.el.remove(), 280);
     refreshTint();
+    refreshWobble();
   }
   function set(id, ms) {
     const d = DEFS[id];
@@ -79,7 +118,8 @@ export function createStatusUI({ toast } = {}) {
       root.appendChild(el);
       act.set(id, { el, end });
       refreshTint();
-      if (toast) toast('상태이상 ' + d.name + '에 걸렸습니다!');   // 상태 메시지
+      refreshWobble();
+      say('상태이상 ' + d.name + '에 걸렸습니다!');   // 상태 메시지
     }
     if (!timer) timer = setInterval(tick, 100);
   }
