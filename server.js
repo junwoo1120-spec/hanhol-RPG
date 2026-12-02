@@ -99,6 +99,38 @@ let lastGorZone = 0;   // 고릴라 구역 모양(지도용)을 마지막으로 
   }
 })();
 
+// ---------- 라플레시아 (정글 식인 식물: 정글 나머지 3분의 1 구역, 가만히 있다가 사람이 다가오면 노란 꽃가루로 중독 + 멀미) ----------
+// 계산 코드는 public/js/rafflesia-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
+let rafflesiaSim = null, RAFF_CFG = null;
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/rafflesia-ai.mjs')).href);
+    RAFF_CFG = ai.RAFFLESIA;
+    rafflesiaSim = ai.createRafflesiaSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, PLAY_RADIUS: terr.PLAY_RADIUS });
+    console.log('라플레시아 ' + rafflesiaSim.plants.length + '마리 배치 완료');
+  } catch (e) {
+    console.error('라플레시아 시스템 로드 실패 (라플레시아 없이 계속 진행):', e);
+  }
+})();
+
+// ---------- 파리지옥 (정글 식인 식물: 정글 마지막 3분의 1 구역, 머리 4개가 번갈아 물어뜯고 5% 확률로 입에 넣고 땅에 5번 박음) ----------
+// 계산 코드는 public/js/flytrap-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
+let flytrapSim = null, FLY_CFG = null;
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/flytrap-ai.mjs')).href);
+    FLY_CFG = ai.FLYTRAP;
+    flytrapSim = ai.createFlytrapSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, PLAY_RADIUS: terr.PLAY_RADIUS });
+    console.log('파리지옥 ' + flytrapSim.plants.length + '마리 배치 완료');
+  } catch (e) {
+    console.error('파리지옥 시스템 로드 실패 (파리지옥 없이 계속 진행):', e);
+  }
+})();
+
 // ---------- 아이템 · 스킬북 (인벤토리 / 배우기 / 장착) ----------
 // 목록·설명·확률·수치는 public/js/items.mjs. 로드에 실패해도 게임은 그대로 돌아가요(아이템만 못 얻음).
 // 플레이어 정보: p.inv = [{ id, n }] (인벤토리), p.learned = ['slam'] (배운 스킬), p.slotR = 'slam' | null (R 칸에 장착한 스킬)
@@ -142,16 +174,18 @@ const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, e
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
-const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35 };   // boss = 오크 대전사, gorilla = 정글 고릴라
+const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const mobBaseExp = (type) => (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
+const MOB_EXP_LIKE = { rafflesia: ['gorilla', 1.2], flytrap: ['gorilla', 1.2] };   // 파리지옥은 경험치를 따로 안 정하셔서 같은 레벨인 라플레시아와 같게(고릴라의 1.2배)                      // 라플레시아: 고릴라가 주는 경험치(같은 레벨일 때)의 1.2배
+const mobBaseExp = (type) => { const l = MOB_EXP_LIKE[type]; return l ? Math.round(mobBaseExp(l[0]) * l[1]) : (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1); };   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
-//  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
+//  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라 → 라플레시아)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
 //    (내 단계 = 내 레벨 이하인 몬스터 중 가장 강한 몬스터. 예: 1레벨은 토끼 단계라서 고블린까지만 보상, 슬라임은 0)
-const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla'];
+const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia'];
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
-const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
+const MOB_TIER_OF = { flytrap: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
+const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
 const expReward = (plv, type) => {
   const mlv = MOB_LV[type];
   if (!mlv || !canReward(plv, type)) return 0;
@@ -373,6 +407,8 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (bossSim) bossSim.dropTarget(pid);
   if (golSim) golSim.dropTarget(pid);
   if (gorillaSim) gorillaSim.dropTarget(pid);
+  if (rafflesiaSim) rafflesiaSim.dropTarget(pid);
+  if (flytrapSim) flytrapSim.dropTarget(pid);
   io.to(pid).emit('dead');
   setTimeout(() => respawnPlayer(p), PLAYER_DEATH_MS);
 }
@@ -407,6 +443,9 @@ let jungleT = null, MOSQ = null;
 })();
 function clearStatus(p) {   // 상태이상 전부 끝 (죽었을 때)
   if (p.bleedTicksLeft) { p.bleedTicksLeft = 0; io.to(p.id).emit('status', { id: 'bleed', ms: 0 }); }
+  if (p.poisonTicksLeft) { p.poisonTicksLeft = 0; io.to(p.id).emit('status', { id: 'poison', ms: 0 }); }
+  if (p.dizzyUntil) { p.dizzyUntil = 0; io.to(p.id).emit('status', { id: 'dizzy', ms: 0 }); }
+  if (p.grabbed) { p.grabbed = false; io.to(p.id).emit('grab', { on: 0 }); }   // 파리지옥에 붙잡혀 있었으면 풀림
   p.biteAt = 0; p.mosqT = 0;
 }
 function applyBleed(p) {   // 출혈: 이미 걸려 있으면 시간만 새로 시작
@@ -414,6 +453,33 @@ function applyBleed(p) {   // 출혈: 이미 걸려 있으면 시간만 새로 �
   p.bleedTicksLeft = Math.max(1, Math.round(MOSQ.BLEED_TIME / MOSQ.BLEED_TICK));
   p.bleedAcc = 0;
   io.to(p.id).emit('status', { id: 'bleed', ms: MOSQ.BLEED_TIME * 1000 });
+}
+// 라플레시아 꽃가루: 중독(1초마다 체력 -7, 5초) + 멀미(화면이 일렁거림, 5초). 이미 걸려 있으면 시간만 새로 시작해요
+function applyPoison(p) {
+  if (!RAFF_CFG || p.dead) return;
+  p.poisonTicksLeft = Math.max(1, Math.round(RAFF_CFG.POISON_TIME / RAFF_CFG.POISON_TICK));
+  p.poisonAcc = 0;
+  io.to(p.id).emit('status', { id: 'poison', ms: RAFF_CFG.POISON_TIME * 1000 });
+}
+function applyDizzy(p) {
+  if (!RAFF_CFG || p.dead) return;
+  p.dizzyUntil = Date.now() + RAFF_CFG.DIZZY_TIME * 1000;
+  io.to(p.id).emit('status', { id: 'dizzy', ms: RAFF_CFG.DIZZY_TIME * 1000 });   // 멀미는 화면 효과만이라 서버가 따로 깎는 체력은 없어요
+}
+function plantStatusTick(dt, now) {   // 중독 피해 (정글 밖으로 나가도 끝날 때까지 계속)
+  if (!RAFF_CFG) return;
+  for (const p of players.values()) {
+    if (!p.spawned || p.dead) continue;
+    if (p.poisonTicksLeft > 0) {
+      p.poisonAcc = (p.poisonAcc || 0) + dt;
+      while (p.poisonAcc >= RAFF_CFG.POISON_TICK && p.poisonTicksLeft > 0 && !p.dead) {
+        p.poisonAcc -= RAFF_CFG.POISON_TICK;
+        p.poisonTicksLeft--;
+        hurtPlayer(p.id, RAFF_CFG.POISON_DAMAGE, true);
+      }
+    }
+    if (p.dizzyUntil && now >= p.dizzyUntil) p.dizzyUntil = 0;
+  }
 }
 function startBite(p, now) {   // 모기 한 마리가 팔에 내려앉기 시작. 체력은 내려앉는 순간(LAND_TIME 뒤)에 깎여요
   p.biteAt = now + MOSQ.LAND_TIME * 1000;
@@ -462,6 +528,8 @@ function resolveAttack(attacker, now) {
   if (bossSim) bossSim.playerAttack(attacker, now);
   if (golSim) golSim.playerAttack(attacker, now);
   if (gorillaSim) gorillaSim.playerAttack(attacker, now);
+  if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
+  if (flytrapSim) flytrapSim.playerAttack(attacker, now);
 }
 
 // ---------- 거래 ----------
@@ -838,7 +906,7 @@ io.on('connection', (socket) => {
 
   socket.on('move', (m) => {
     const p = players.get(socket.id);
-    if (!p || p.dead || !m || ![m.x, m.y, m.z, m.ry].every(Number.isFinite)) return;   // 쓰러져 있으면 이동 무시
+    if (!p || p.dead || p.grabbed || !m || ![m.x, m.y, m.z, m.ry].every(Number.isFinite)) return;   // 쓰러져 있거나 파리지옥에 붙잡혀 있으면 이동 무시
     const now = Date.now();
     if (p.spawned) {
       const dt = Math.max((now - p.t) / 1000, 0.016);
@@ -896,7 +964,7 @@ io.on('connection', (socket) => {
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam')) return;
-    if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim) return;
+    if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
     if (d.id === 'sweep') {
@@ -909,6 +977,8 @@ io.on('connection', (socket) => {
       if (bossSim) bossSim.playerSkill(p, 'sweep', now);
       if (golSim) golSim.playerSkill(p, 'sweep', now);
       if (gorillaSim) gorillaSim.playerSkill(p, 'sweep', now);
+      if (rafflesiaSim) rafflesiaSim.playerSkill(p, 'sweep', now);
+      if (flytrapSim) flytrapSim.playerSkill(p, 'sweep', now);
       return;
     }
     // 내려찍기: 배우고 R 칸에 장착해야 씀. 내 둘레 정사각형 범위(쓴 순간 위치·방향으로 고정)에 DELAY 뒤 피해
@@ -924,6 +994,8 @@ io.on('connection', (socket) => {
     if (bossSim) bossSim.playerSquare(p, now, sq);
     if (golSim) golSim.playerSquare(p, now, sq);
     if (gorillaSim) gorillaSim.playerSquare(p, now, sq);
+    if (rafflesiaSim) rafflesiaSim.playerSquare(p, now, sq);
+    if (flytrapSim) flytrapSim.playerSquare(p, now, sq);
   });
 
   // 대쉬 (Q): 이동 자체는 클라이언트가 하고(5m), 서버는 쿨타임(1초)만 확인해서 다른 플레이어에게 이펙트를 알려줌
@@ -1011,6 +1083,7 @@ setInterval(() => {
   lastTick = now;
   regenPlayers(dt);
   mosquitoTick(dt, now);
+  plantStatusTick(dt, now);   // 라플레시아 중독 피해
   craftTick(now);   // 무기 제작이 끝난 사람에게 알림
   if (sim) {
     try {
@@ -1070,6 +1143,49 @@ setInterval(() => {
       }
     } catch (e) {
       console.error('고릴라 업데이트 오류:', e);
+    }
+  }
+  if (rafflesiaSim) {
+    try {
+      rafflesiaSim.update(dt, now, players, {
+        hit: hitCb('rafflesia'),
+        poison: (pid) => { const p = players.get(pid); if (p) { applyPoison(p); applyDizzy(p); } },   // 꽃가루를 맞은 사람: 중독 + 멀미
+        kill: (pid) => { io.to(pid).emit('kill', { msg: '라플레시아를 처치했습니다!' }); giveLoot(pid, 'rafflesia'); giveExp(pid, 'rafflesia'); }   // 드랍템은 나중에 (items.mjs LOOT 에 rafflesia 를 넣으면 돼요)
+      });
+      for (const p of players.values()) {
+        if (p.spawned && p.y >= UNDER_Y) io.to(p.id).emit('raf', rafflesiaSim.snapshot(p.x, p.z));
+      }
+    } catch (e) {
+      console.error('라플레시아 업데이트 오류:', e);
+    }
+  }
+  if (flytrapSim) {
+    try {
+      flytrapSim.update(dt, now, players, {
+        hurt: (pid, dmg) => hurtPlayer(pid, dmg),   // 물어뜯기
+        hit: hitCb('flytrap'),
+        grab: (pid, g, info) => {   // 입에 물림: 움직일 수 없고, 화면은 입에 매달려 흔들려요 (이동 입력은 서버가 무시)
+          const p = players.get(pid);
+          if (!p) return;
+          p.grabbed = true;
+          io.to(pid).emit('grab', { on: 1, px: g.x, pz: g.z, ang: g.grabAng });   // 파리지옥 중심 위치와 사람 쪽 방향 (붙잡힌 화면 연출에 써요)
+        },
+        slam: (pid, dmg) => hurtPlayer(pid, dmg),   // 땅에 박힐 때마다 (평타의 0.7%)
+        release: (pid, g, x, z) => {   // 뱉어냄: 입 자리에 내려놓음
+          const p = players.get(pid);
+          if (!p || !p.grabbed) return;
+          p.grabbed = false;
+          p.x = x; p.z = z;
+          io.to(pid).emit('grab', { on: 0 });
+          if (!p.dead) io.to(pid).emit('correct', { x, z });
+        },
+        kill: (pid) => { io.to(pid).emit('kill', { msg: '파리지옥을 처치했습니다!' }); giveLoot(pid, 'flytrap'); giveExp(pid, 'flytrap'); }   // 드랍템은 나중에
+      });
+      for (const p of players.values()) {
+        if (p.spawned && p.y >= UNDER_Y) io.to(p.id).emit('fly', flytrapSim.snapshot(p.x, p.z));
+      }
+    } catch (e) {
+      console.error('파리지옥 업데이트 오류:', e);
     }
   }
   if (bossSim) {
