@@ -3440,6 +3440,13 @@ body.tw-open .toast{z-index:90}
     if (boss) boss.setDmg(lastBossDmg, nick);
   });
 
+  // ---------- 정글 부족지: 족장 '태양의 후예, 우르카툼바' + 졸병 15마리 + 재단 ----------
+  // tribe_boss_client.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
+  let tribe = null;
+  import('./tribe_boss_client.mjs')
+    .then((m) => { tribe = m.createTribeClient({ THREE, scene, camera, socket, T, getLocalPlayerPos: () => me }); })
+    .catch((err) => console.error('부족지 로드 실패:', err));
+
   // ---------- 지도 (왼쪽 위): 지형 전체 + 내 위치 · 다른 플레이어 · 마을 · 동굴 · 보스. 누르거나 M 키로 큰 지도 ----------
   import('./minimap.mjs')
     .then((m) => m.createMinimap({
@@ -4038,6 +4045,9 @@ body.tw-open .toast{z-index:90}
     }
     if (boss) {
       try { boss.update(dt, me); } catch (err) { console.error('보스 오류 (보스만 끕니다):', err); boss = null; }
+    }
+    if (tribe) {
+      try { tribe.update(dt); } catch (err) { console.error('부족지 오류 (부족지만 끕니다):', err); tribe = null; }
     }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
