@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { VILLAGE } from './terrain.js';
+import { buildVillageRoads } from './village-roads.js';
+import { buildGate } from './village-gate.js';
 
-// 시작마을 터를 선으로만 표시
+// 시작마을 터를 선으로만 표시 + 돌길·횃불(village-roads.js) + 큰 푸른 포탈(village-gate.js)
 export function buildVillage(scene) {
   const y = VILLAGE.h + 0.12;
   const mat = new THREE.MeshBasicMaterial({
@@ -43,4 +45,8 @@ export function buildVillage(scene) {
   // 집터 표시 선은 이제 필요 없음: 실제 건물이 buildings.js / village-layout.js 에서 그 자리에 세워짐
 
   scene.add(group);
+
+  // 길·횃불·포탈은 하나가 고장 나도 게임이 멈추지 않게 따로 감쌈
+  try { buildVillageRoads(scene); } catch (err) { console.error('마을 길/횃불 오류 (길·횃불만 끕니다):', err); }
+  try { buildGate(scene); } catch (err) { console.error('포탈 오류 (포탈만 끕니다):', err); }
 }
