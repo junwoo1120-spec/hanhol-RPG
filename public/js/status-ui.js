@@ -1,6 +1,7 @@
 // 상태이상 아이콘 (화면 왼쪽 위, 미니맵 오른쪽). 출혈 · 중독 · 멀미 — 나중에 화상 같은 걸 DEFS 에 한 줄 더하면 됨
 // 서버가 { id, ms } 를 보내면 그 시간만큼 아이콘이 떠 있고, 끝나기 BLINK_LAST 초 전부터 반투명하게 깜박이다가 사라져요.
 // 걸리면 "상태이상 ○○에 걸렸습니다!" 메시지가 뜨고, tint 가 있는 상태이상(출혈)은 화면 가장자리가 약하게 붉어져요.
+// 실명(blind)에 걸려 있는 동안엔 화면이 거의 새까매져요 (아이콘·메시지만 보임).
 // 멀미(dizzy)에 걸려 있는 동안엔 3D 화면(wobbleEl)이 부드럽게 일렁거려요. (걸릴 때 서서히 시작, 끝나면 서서히 멈춤)
 // 여러 상태이상에 동시에 걸리면 메시지가 하나씩 차례로 떠요.
 // ms = 0 이면 바로 치움 (죽었을 때 등). 이미 걸려 있는데 다시 걸리면 시간만 새로 시작해요.
@@ -9,7 +10,8 @@ import { MOSQ } from './mosquito.mjs';
 const DEFS = {
   bleed: { img: '/ui/status_bleed.png', name: '출혈', tint: 'rgba(170,10,10,.34)' },   // tint: 화면 가장자리에 깔리는 색 (약하게)
   poison: { img: '/ui/status_poison.png', name: '중독' },   // 라플레시아 꽃가루: 1초마다 체력 -7 (피해는 서버가 줘요)
-  dizzy: { img: '/ui/status_dizzy.png', name: '멀미', wobble: true }   // 라플레시아 꽃가루: 화면 일렁거림
+  dizzy: { img: '/ui/status_dizzy.png', name: '멀미', wobble: true },   // 라플레시아 꽃가루: 화면 일렁거림
+  blind: { img: '/ui/status_blind.png', name: '실명', blackout: true }   // 부족 족장의 빛: 화면이 까매짐 (피해 없음)
 };
 
 export function createStatusUI({ toast, wobbleEl } = {}) {
@@ -24,6 +26,8 @@ export function createStatusUI({ toast, wobbleEl } = {}) {
 @keyframes stfxBlink{0%,100%{opacity:1}50%{opacity:.3}}
 .stfx-tint{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .5s}
 .stfx-tint.on{opacity:1}
+.stfx-black{position:fixed;inset:0;z-index:7;pointer-events:none;background:#000;opacity:0;transition:opacity .2s}
+.stfx-black.on{opacity:.97}
 .stfx-tint i{position:absolute;inset:0;animation:stfxPulse 2.4s ease-in-out infinite}
 @keyframes stfxPulse{0%,100%{opacity:.7}50%{opacity:1}}
 `;
@@ -36,6 +40,9 @@ export function createStatusUI({ toast, wobbleEl } = {}) {
   const tintIn = document.createElement('i');
   tintEl.appendChild(tintIn);
   document.body.appendChild(tintEl);
+  const blackEl = document.createElement('div');   // 실명: 화면 전체 암전
+  blackEl.className = 'stfx-black';
+  document.body.appendChild(blackEl);
 
   const act = new Map();   // id -> { el, end }
   let timer = 0;
@@ -75,6 +82,9 @@ export function createStatusUI({ toast, wobbleEl } = {}) {
   }
 
   function refreshTint() {
+    let black = false;
+    for (const id of act.keys()) if (DEFS[id].blackout) black = true;
+    blackEl.classList.toggle('on', black);
     let color = '';
     for (const id of act.keys()) if (DEFS[id].tint) color = DEFS[id].tint;
     if (color) tintIn.style.background = 'radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, ' + color + ' 100%)';
