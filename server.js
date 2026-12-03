@@ -174,9 +174,9 @@ const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, e
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
-const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
+const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 45 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 250, tribe: 3000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
@@ -184,7 +184,7 @@ const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (M
 //    (내 단계 = 내 레벨 이하인 몬스터 중 가장 강한 몬스터. 예: 1레벨은 토끼 단계라서 고블린까지만 보상, 슬라임은 0)
 const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia'];
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
-const MOB_TIER_OF = { flytrap: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
+const MOB_TIER_OF = { flytrap: 'rafflesia', tribem: 'rafflesia', tribe: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
 const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
 const expReward = (plv, type) => {
   const mlv = MOB_LV[type];
@@ -347,6 +347,23 @@ let bossSim = null;
   }
 })();
 
+// ---------- 정글 부족지: 졸병 15마리 + 족장 보스 '태양의 후예, 우르카툼바' ----------
+// 계산 코드는 public/js/tribe-ai.mjs, 부족지 자리는 terrain.js 의 T.camp (정글 한가운데). 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
+let tribeSim = null, TRIBE_CFG = null;
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/tribe-ai.mjs')).href);
+    TRIBE_CFG = ai.TRIBE;
+    tribeSim = ai.createTribeSim({ T: terr.makeTerrain(SEED), seed: SEED });
+    if (tribeSim) console.log('정글 부족지 배치 완료 (중심 ' + tribeSim.camp.x + ', ' + tribeSim.camp.z + ', 졸병 ' + tribeSim.minions.length + '마리)');
+    else console.warn('정글에서 부족지로 쓸 평평한 땅을 못 찾아서 부족지 없이 진행해요.');
+  } catch (e) {
+    console.error('정글 부족지 로드 실패 (부족지 없이 계속 진행):', e);
+  }
+})();
+
 // ---------- 지하 동굴 + 골렘 ----------
 // 평원 중반부에 동굴 입구가 있고, 동굴 안(아주 깊은 땅 밑)에 골렘 20마리가 살아요.
 // 지도·충돌은 public/js/cave-layout.mjs, 골렘 두뇌는 public/js/golem-ai.mjs. 입구 위치는 서버가 정해서 접속한 브라우저에 알려줘요.
@@ -405,6 +422,7 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (rabSim) rabSim.dropTarget(pid);
   if (sliSim) sliSim.dropTarget(pid);
   if (bossSim) bossSim.dropTarget(pid);
+  if (tribeSim) tribeSim.dropTarget(pid);
   if (golSim) golSim.dropTarget(pid);
   if (gorillaSim) gorillaSim.dropTarget(pid);
   if (rafflesiaSim) rafflesiaSim.dropTarget(pid);
@@ -445,8 +463,20 @@ function clearStatus(p) {   // 상태이상 전부 끝 (죽었을 때)
   if (p.bleedTicksLeft) { p.bleedTicksLeft = 0; io.to(p.id).emit('status', { id: 'bleed', ms: 0 }); }
   if (p.poisonTicksLeft) { p.poisonTicksLeft = 0; io.to(p.id).emit('status', { id: 'poison', ms: 0 }); }
   if (p.dizzyUntil) { p.dizzyUntil = 0; io.to(p.id).emit('status', { id: 'dizzy', ms: 0 }); }
+  if (p.blindUntil) { p.blindUntil = 0; io.to(p.id).emit('status', { id: 'blind', ms: 0 }); }   // 실명도 죽으면 끝
   if (p.grabbed) { p.grabbed = false; io.to(p.id).emit('grab', { on: 0 }); }   // 파리지옥에 붙잡혀 있었으면 풀림
   p.biteAt = 0; p.mosqT = 0;
+}
+function applyBlind(p, sec) {   // 실명: 화면이 까매져요 (피해 없음). 이미 걸려 있으면 시간만 새로 시작
+  if (p.dead) return;
+  p.blindUntil = Date.now() + sec * 1000;
+  io.to(p.id).emit('status', { id: 'blind', ms: sec * 1000 });
+}
+function setHpTo1(pid) {   // 부족 족장의 마지막 폭발: 무조건 맞고, 피가 1 남아요 (이미 1 이하면 그대로)
+  const p = players.get(pid);
+  if (!p || p.dead || p.hp <= 0) return;
+  p.hp = Math.min(p.hp, 1);
+  io.to(pid).emit('hp', { hp: p.hp, max: p.hpMax });
 }
 function applyBleed(p) {   // 출혈: 이미 걸려 있으면 시간만 새로 시작
   if (!MOSQ || p.dead) return;
@@ -526,6 +556,7 @@ function resolveAttack(attacker, now) {
   if (rabSim) rabSim.playerAttack(attacker, now);
   if (sliSim) sliSim.playerAttack(attacker, now);
   if (bossSim) bossSim.playerAttack(attacker, now);
+  if (tribeSim) tribeSim.playerAttack(attacker, now);
   if (golSim) golSim.playerAttack(attacker, now);
   if (gorillaSim) gorillaSim.playerAttack(attacker, now);
   if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
@@ -964,7 +995,7 @@ io.on('connection', (socket) => {
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam')) return;
-    if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim) return;
+    if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim && !tribeSim) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
     if (d.id === 'sweep') {
@@ -975,6 +1006,7 @@ io.on('connection', (socket) => {
       if (rabSim) rabSim.playerSkill(p, 'sweep', now);
       if (sliSim) sliSim.playerSkill(p, 'sweep', now);
       if (bossSim) bossSim.playerSkill(p, 'sweep', now);
+      if (tribeSim) tribeSim.playerSkill(p, 'sweep', now);
       if (golSim) golSim.playerSkill(p, 'sweep', now);
       if (gorillaSim) gorillaSim.playerSkill(p, 'sweep', now);
       if (rafflesiaSim) rafflesiaSim.playerSkill(p, 'sweep', now);
@@ -992,6 +1024,7 @@ io.on('connection', (socket) => {
     if (rabSim) rabSim.playerSquare(p, now, sq);
     if (sliSim) sliSim.playerSquare(p, now, sq);
     if (bossSim) bossSim.playerSquare(p, now, sq);
+    if (tribeSim) tribeSim.playerSquare(p, now, sq);
     if (golSim) golSim.playerSquare(p, now, sq);
     if (gorillaSim) gorillaSim.playerSquare(p, now, sq);
     if (rafflesiaSim) rafflesiaSim.playerSquare(p, now, sq);
@@ -1225,6 +1258,43 @@ setInterval(() => {
       }
     } catch (e) {
       console.error('보스 업데이트 오류:', e);
+    }
+  }
+  if (tribeSim) {
+    try {
+      tribeSim.update(dt, now, players, {
+        hurt: hurtPlayer,
+        hit: hitCb('goblin'),
+        blind: (pid, sec) => { const q = players.get(pid); if (q) applyBlind(q, sec); },
+        setHp1: setHpTo1,
+        fx: (f) => {   // 부족지 근처(VIEW_DIST) 플레이어에게만 이펙트 전달
+          for (const q of players.values()) {
+            if (!q.spawned || q.y < UNDER_Y) continue;
+            if (Math.hypot(q.x - tribeSim.camp.x, q.z - tribeSim.camp.z) <= TRIBE_CFG.VIEW_DIST) io.to(q.id).emit('tribefx', f);
+          }
+        },
+        kill: (pid, kind, hitters, dmgMap) => {
+          if (kind === 'minion') { io.to(pid).emit('kill', { msg: TRIBE_CFG.MINION_NAME + '을(를) 처치했습니다!' }); giveExp(pid, 'tribem'); return; }
+          const need = tribeSim.hpMax * BOSS_REWARD_FRAC;   // 보스 체력의 7% 이상 깎은 사람만 보상 (마정석·경험치)
+          for (const hid of (hitters && hitters.length ? hitters : [pid])) {
+            const hp = players.get(hid);
+            if (!hp) continue;
+            io.to(hid).emit('kill', { msg: TRIBE_CFG.NAME + '을(를) 처치했습니다!' });
+            if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;
+            if (!canReward(hp.level, 'tribe')) continue;
+            giveLoot(hid, 'boss');
+            giveExp(hid, 'tribe');
+          }
+        }
+      });
+      for (const p of players.values()) {
+        if (!p.spawned || p.y < UNDER_Y) continue;
+        const snap = tribeSim.snapshot(p.x, p.z);
+        if (snap || p.tribeOn) io.to(p.id).emit('tribe', snap);   // 멀어지면 null 을 한 번만 보내서 화면에서 지움
+        p.tribeOn = !!snap;
+      }
+    } catch (e) {
+      console.error('정글 부족지 업데이트 오류:', e);
     }
   }
   if (golSim) {
