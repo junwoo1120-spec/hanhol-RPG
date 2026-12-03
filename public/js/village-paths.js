@@ -89,57 +89,51 @@ function roadClearance(x, z, skip = -1) {
 export function onRoad(x, z, margin = 0) { return roadClearance(x, z) < margin; }
 
 // ---------- 횃불 ----------
+// 적게, 의미 있는 자리에만: 광장 네 모퉁이, 여관 앞, 포탈 양옆, 가게 문 앞, 큰길이 꺾이거나 긴 구간의 한쪽 가장자리.
 function build() {
   const out = [];
   const near = (x, z, d) => out.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < d * d);
-  const inPlaza = (x, z, m = 0) => Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + m;
-  const inPad = (x, z, m = 0) => Math.hypot(x - GATE_PAD.x, z - GATE_PAD.z) < GATE_PAD.r + m;
-  const add = (x, z, s = 1, blue = false, force = false) => {
+  const add = (x, z, s = 1, blue = false, force = false, gap = 11) => {
     if (!force) {
-      if (nearBuilding(x, z, 1.0)) return;
+      if (nearBuilding(x, z, 1.2)) return;
       if (Math.hypot(x - CHIEF.x, z - CHIEF.z) < 2.0) return;
-      if (near(x, z, 4.5)) return;
+      if (roadClearance(x, z) < 0.6) return;   // 길 한복판 금지
+      if (near(x, z, gap)) return;
     }
     out.push({ x, z, s, blue });
   };
 
-  // 1) 광장 둘레: 8개 (큰길 입구 사이사이)
-  for (let i = 0; i < 8; i++) {
-    const a = (i + 0.5) / 8 * Math.PI * 2;
-    out.push({ x: PLAZA.x + Math.cos(a) * (PLAZA.r + 0.9), z: PLAZA.z + Math.sin(a) * (PLAZA.r + 0.9), s: 1.15, blue: false });
+  // 1) 광장: 큰길 4개 사이 모퉁이 4곳
+  for (let i = 0; i < 4; i++) {
+    const a = (i + 0.5) / 4 * Math.PI * 2 + Math.PI / 4 * 0;
+    out.push({ x: PLAZA.x + Math.cos(a) * (PLAZA.r + 0.8), z: PLAZA.z + Math.sin(a) * (PLAZA.r + 0.8), s: 1.15, blue: false });
   }
 
-  // 2) 포탈 둘레: 양옆에 큰 푸른 불꽃 횃불 2개 + 포탈 앞 바닥 둘레 작은 횃불
+  // 2) 포탈: 양옆 푸른 불꽃 횃불 2개만
   {
     const c = Math.cos(GATE.rot), s = Math.sin(GATE.rot), side = GATE.openW / 2 + GATE.band + 1.9;
     for (const sx of [-1, 1]) {
       const lx = sx * side, lz = 1.4;
       out.push({ x: GATE.x + lx * c + lz * s, z: GATE.z - lx * s + lz * c, s: 1.5, blue: true });
     }
-    const a0 = Math.atan2(gn.z, gn.x);
-    for (const da of [-1.15, -0.62, 0.62, 1.15]) {
-      const a = a0 + da, R = GATE_PAD.r + 0.8;
-      add(GATE_PAD.x + Math.cos(a) * R, GATE_PAD.z + Math.sin(a) * R, 1.0, true, true);
-    }
   }
 
-  // 3) 집·여관 문 앞: 문 옆에 하나씩 (문 앞 길을 막지 않게 한쪽 옆으로 비껴서)
+  // 3) 여관 큰길 입구 양옆
+  for (const sx of [-9.5, 9.5]) add(X + sx, Z + INN_DIST - 13.9, 1.2, false, true);
+
+  // 4) 가게(대장간·상점·판매소·술집) 문 앞 한쪽 옆에 하나씩. 일반 집은 생략.
   for (const d of DOORS) {
-    if (d.kind === 'room') continue;
-    if (d.kind === 'inn') {   // 여관: 큰길 입구 양옆 (이장·현관 기둥 바깥)
-      const px = INN_DIST - 14.2;
-      for (const sx of [-9.5, 9.5]) add(X + sx, Z + px + 0.3, 1.2, false, true);
-      continue;
-    }
-    const tx = -d.nz, tz = d.nx;
-    const h = HOUSES[d.house], off = h.type === 'C' ? 2.6 : 2.2;
-    add(d.x + d.nx * 2.3 + tx * off, d.z + d.nz * 2.3 + tz * off, 1.0, false);
+    if (d.kind !== 'house' || !d.name) continue;
+    const tx = -d.nz, tz = d.nx, h = HOUSES[d.house], off = h.type === 'C' ? 2.8 : 2.4;
+    add(d.x + d.nx * 2.4 + tx * off, d.z + d.nz * 2.4 + tz * off, 1.0, false, false, 6);
   }
 
-  // 4) 길 가장자리: 간격을 두고 좌우 번갈아 (너무 가까운 건 자동 생략)
+  // 5) 큰길(너비 4 이상)만: 길이 30칸 가까이마다 한쪽 가장자리에, 좌우 번갈아
+  let side = 1;
   ROADS.forEach((r, ri) => {
-    const sp = r.w >= 4 ? 13 : 16;
-    let acc = sp * 0.5, side = ri % 2 ? 1 : -1;
+    if (r.w < 4) return;
+    const sp = 28;
+    let acc = sp * 0.55;
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i], b = r.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (!L) continue;
@@ -150,9 +144,10 @@ function build() {
         const cx = a[0] + dx * t, cz = a[1] + dz * t, off = r.w / 2 + 1.0;
         const x = cx - dz * off * side, z = cz + dx * off * side;
         side = -side;
-        if (inPlaza(x, z, 2) || inPad(x, z, 1.5)) continue;
-        if (roadClearance(x, z, ri) < 1.0) continue;   // 다른 길 위/바로 옆은 피함
-        add(x, z, 1.0, false);
+        if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 3) continue;
+        if (Math.hypot(x - GATE_PAD.x, z - GATE_PAD.z) < GATE_PAD.r + 2) continue;
+        if (roadClearance(x, z, ri) < 1.0) continue;
+        add(x, z, 1.0, false, false, 14);
       }
       acc -= (L - t);
     }
