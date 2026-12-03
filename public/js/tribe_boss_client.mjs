@@ -1,22 +1,21 @@
 // tribe_boss_client.mjs  (이 .txt 를 public/js/tribe_boss_client.mjs 로 이름만 바꿔서 쓰세요)
 // 부족지 + 재단 + 족장 '태양의 후예, 우르카툼바' + 졸병 15마리 (렌더링/이펙트 담당)
 //
-// 사용:
-//   import { createTribeClient } from './tribe_boss_client.mjs';
-//   const tribe = createTribeClient({ THREE, scene, camera, socket,
-//        getGroundY: (x,z)=>..., 
-//        // 선택: notify(msg), addStatusIcon(key, imgUrl, sec, label), cameraShake(power, sec)
-//   });
-//   // 렌더 루프 안에서:  tribe.update(dt);
+// main.js 에서:  tribe = createTribeClient({ THREE, scene, camera, socket, T, getLocalPlayerPos: () => me });
+//               렌더 루프 안에서  tribe.update(dt)
+// 서버(server.js)가 부족지 근처 플레이어에게 'tribe'(상태) · 'tribefx'(이펙트) 를 보내줘요. 실명은 기존 상태이상(status-ui.js)이 처리해요.
+
+import { TRIBE } from './tribe-ai.mjs';
 
 export function createTribeClient(host) {
-  const { THREE, scene, camera, socket } = host;
-  const gY = (x, z) => (host.getGroundY ? host.getGroundY(x, z) : 0);
-  let cfg = null, camp = null, t = 0, lookT = 0, state = null;
+  const { THREE, scene, camera, socket, T } = host;
+  if (!T || !T.camp) return null;   // 정글에 부족지 자리가 없으면 아무것도 안 만듦
+  const gY = (x, z) => T.height(x, z);
+  const cfg = { ...TRIBE, center: { x: T.camp.x, z: T.camp.z }, campRadius: 22, bossName: TRIBE.NAME, seatHeight: TRIBE.SEAT_H, deathCharge: TRIBE.DEATH_CHARGE };
+  let camp = null, t = 0, state = null;
   const ents = new Map();         // 졸병 id -> entity
   let boss = null;
   const fxList = [];
-  const tmpV = new THREE.Vector3();
 
   // ───────── 재료 / 공용 도구 ─────────
   const COL = { skin: 0xb98a6a, fur: 0x4a3a36, furD: 0x2b211f, bone: 0xe6dcc8, red: 0xa02838, grey: 0xd9d1d5, wood: 0x7a5436, stone: 0x77716f, dark: 0x140d0f };
@@ -187,8 +186,7 @@ export function createTribeClient(host) {
   // ───────── 부족지 + 재단 ─────────
   function buildCamp() {
     const c = cfg, g = new THREE.Group(); g.position.set(c.center.x, gY(c.center.x, c.center.z), c.center.z);
-    const dirt = mesh(new THREE.CircleGeometry(c.campRadius, 40), new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.05; g.add(dirt);
+    const gy0 = g.position.y, rel = (x, z) => gY(c.center.x + x, c.center.z + z) - gy0;   // 비탈이면 말뚝·횃불이 땅을 따라가요
     [[7.2, 0x6a6462], [5.8, 0x777170], [4.4, 0x827c7a]].forEach(([r, col], i) => {           // 재단 3단
       g.add(mesh(new THREE.CylinderGeometry(r, r + 0.5, 0.8, 9), M(col), 0, 0.4 + i * 0.8, 0));
     });
@@ -205,14 +203,16 @@ export function createTribeClient(host) {
     const flames = [];
     for (let i = 0; i < 4; i++) {                                                          // 횃불
       const a = Math.PI / 4 + i * Math.PI / 2, x = Math.sin(a) * 7.8, z = Math.cos(a) * 7.8;
-      g.add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.6, 6), M(COL.wood), x, 1.3, z));
-      const f = glow(0xff9a30, 2.2, 0.9); f.position.set(x, 2.9, z); g.add(f); flames.push(f);
+      const ry0 = rel(x, z);
+      g.add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.6, 6), M(COL.wood), x, ry0 + 1.3, z));
+      const f = glow(0xff9a30, 2.2, 0.9); f.position.set(x, ry0 + 2.9, z); g.add(f); flames.push(f);
     }
     const n = 18, R = c.campRadius - 1.5;                                                  // 뼈 말뚝 울타리
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, x = Math.sin(a) * R, z = Math.cos(a) * R;
-      const st = mesh(new THREE.ConeGeometry(0.22, 2.8, 5), M(COL.bone), x, 1.3, z); st.rotation.set(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12); g.add(st);
-      if (i % 3 === 0) { const s = buildSkull(0.32); s.position.set(x, 2.9, z); s.rotation.y = a; g.add(s); }
+      const ry0 = rel(x, z);
+      const st = mesh(new THREE.ConeGeometry(0.22, 2.8, 5), M(COL.bone), x, ry0 + 1.3, z); st.rotation.set(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12); g.add(st);
+      if (i % 3 === 0) { const s = buildSkull(0.32); s.position.set(x, ry0 + 2.9, z); s.rotation.y = a; g.add(s); }
     }
     g.userData.flames = flames; scene.add(g); return g;
   }
@@ -220,7 +220,7 @@ export function createTribeClient(host) {
   // ───────── 상태 수신 ─────────
   function makeMinion(id) {
     const m = buildTribal({ fat: false, boss: false }); m.root.scale.setScalar(0.95);
-    m.id = id; m.tx = 0; m.tz = 0; m.ty = 0; m.tyaw = 0; m.anim = 'idle'; m.animT = 0; m.deadT = 0; m.init = false;
+    m.id = id; m.tx = 0; m.tz = 0; m.ty = 0; m.tyaw = 0; m.anim = 'idle'; m.animT = 0; m.deadT = 0; m.init = false; m.atkN = -1; m.atkUntil = 0;
     scene.add(m.root); return m;
   }
   function makeBoss() {
@@ -243,20 +243,28 @@ export function createTribeClient(host) {
     return m;
   }
 
+  // 서버가 보내는 상태: { p: 단계, e: 전투중, b: [x, y, z, 방향, 체력, 최대체력, 동작], m: [[번호, x, z, 방향, mode(0 대기·1 이동·2 공격자세·3 쓰러짐), 체력, 공격횟수], ...] }
   function onState(s) {
-    state = s;
-    if (!cfg) return;
+    if (!s) {   // 멀어짐: 화면에서 지움
+      state = null;
+      if (boss) { boss.root.visible = false; boss.label.visible = false; boss.orb.material.opacity = 0; boss.parts.visible = false; boss.init = false; }
+      for (const m of ents.values()) scene.remove(m.root);
+      ents.clear(); updateBar(); return;
+    }
+    state = { phase: s.p, engaged: !!s.e };
     if (!boss) boss = makeBoss();
-    const b = s.boss;
-    boss.tx = b.x; boss.ty = b.y; boss.tz = b.z; boss.tyaw = b.yaw; boss.hp = b.hp; boss.max = b.max;
-    if (b.anim !== boss.anim) { boss.anim = b.anim; boss.animT = 0; }
-    if (!boss.init) { boss.init = true; boss.root.position.set(b.x, b.y, b.z); boss.root.rotation.y = b.yaw; }
+    const [bx, by, bz, bry, bhp, bmax, banim] = s.b;
+    boss.tx = bx; boss.ty = by; boss.tz = bz; boss.tyaw = bry; boss.hp = bhp; boss.max = bmax;
+    if (banim !== boss.anim) { boss.anim = banim; boss.animT = 0; }
+    if (!boss.init) { boss.init = true; boss.root.position.set(bx, by, bz); boss.root.rotation.y = bry; }
     const seen = new Set();
-    for (const [id, x, z, yaw, anim, hp] of s.m) {
+    for (const [id, x, z, yaw, mode, hp, atkN] of s.m) {
       seen.add(id);
       let m = ents.get(id); if (!m) { m = makeMinion(id); ents.set(id, m); }
       m.tx = x; m.tz = z; m.tyaw = yaw;
-      if (anim !== m.anim) { m.anim = anim; m.animT = 0; }
+      if (m.atkN !== atkN) { if (m.atkN !== -1) { m.anim = 'atk'; m.animT = 0; m.atkUntil = t + 0.6; } m.atkN = atkN; }
+      if (mode === 3) { if (m.anim !== 'dead') { m.anim = 'dead'; m.animT = 0; m.deadT = 0; } }
+      else if (!(m.anim === 'atk' && t < m.atkUntil)) { const a = mode === 1 ? 'walk' : 'idle'; if (m.anim !== a) { m.anim = a; m.animT = 0; } }
       if (!m.init) { m.init = true; m.ty = gY(x, z); m.root.position.set(x, m.ty, z); m.root.rotation.y = yaw; }
     }
     for (const [id, m] of ents) if (!seen.has(id)) { scene.remove(m.root); ents.delete(id); }
@@ -269,28 +277,19 @@ export function createTribeClient(host) {
      <div style="height:16px;background:#1a0f12;border:2px solid #6b4a2a;border-radius:3px;overflow:hidden"><div data-f style="height:100%;width:100%;background:linear-gradient(#ffd45a,#d9830e)"></div></div>
      <div data-h style="color:#fff;font-size:12px;text-shadow:0 0 4px #000;margin-top:2px"></div>`);
   function updateBar() {
-    if (!state || !cfg) return;
-    const show = state.engaged && state.phase !== 'dead';
+    if (!state || !boss) { bar.style.display = 'none'; return; }
+    const show = state.engaged && state.phase !== 'dead' && state.phase !== 'dying';
     bar.style.display = show ? 'block' : 'none';
     if (!show) return;
     bar.querySelector('[data-n]').textContent = cfg.bossName;
-    const seated = state.phase === 'minions' || state.phase === 'drop';
+    const seated = state.phase === 'minions' || state.phase === 'drop' || state.phase === 'idle';
     bar.querySelector('[data-f]').style.width = (boss.hp / boss.max * 100) + '%';
     bar.querySelector('[data-h]').textContent = seated ? '졸병들을 먼저 처치하세요!' : `${boss.hp} / ${boss.max}`;
   }
   const warn = el('top:22%;left:50%;transform:translateX(-50%);display:none;z-index:60;font:bold 28px sans-serif;color:#fff2a0;text-shadow:0 0 10px #ff9a00,0 0 4px #000,0 2px 2px #000;text-align:center;', '⚠ 빛을 직시하지 마세요!<br><span style="font-size:20px;color:#fff">등을 돌려 피하세요</span>');
-  const blindOv = el('inset:0;background:#000;opacity:0;transition:opacity .18s;z-index:80;');
   const flashOv = el('inset:0;background:#fff;opacity:0;z-index:90;');
   const toast = el('top:90px;left:50%;transform:translateX(-50%);display:none;z-index:70;font:bold 22px sans-serif;color:#d9a8ff;text-shadow:0 0 6px #000,0 2px 2px #000;');
-  const icon = el('top:70px;left:14px;display:none;z-index:70;width:48px;text-align:center;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;', '<img src="/ui/status_blind.png" style="width:48px;height:48px;border-radius:6px;display:block"><span data-s></span>');
-  let blindLeft = 0, warnLeft = 0, flashT = 0, toastT = 0;
-
-  function blind(sec) {
-    blindLeft = sec; blindOv.style.opacity = '0.97';
-    const msg = '상태이상 실명에 걸렸습니다!';
-    if (host.notify) host.notify(msg); else { toast.textContent = msg; toast.style.display = 'block'; toastT = 2.5; }
-    if (host.addStatusIcon) host.addStatusIcon('blind', '/ui/status_blind.png', sec, '실명'); else icon.style.display = 'block';
-  }
+  let warnLeft = 0, flashT = 0, toastT = 0;
 
   // ───────── 이펙트 ─────────
   const push = (o) => fxList.push(o);
@@ -371,18 +370,13 @@ export function createTribeClient(host) {
   }
 
   // ───────── 소켓 ─────────
-  socket.on('tribe:init', (d) => { if (cfg) return; cfg = d.cfg; camp = buildCamp(); if (state) onState(state); });
-  socket.on('tribe:state', onState);
-  socket.on('tribe:fx', onFx);
-  socket.on('tribe:blind', (d) => blind(d.sec || 5));
+  camp = buildCamp();
+  socket.on('tribe', onState);
+  socket.on('tribefx', onFx);
 
   // ───────── 매 프레임 ─────────
   function update(dt) {
     dt = Math.min(dt, 0.1); t += dt;
-    if (!cfg) return;
-    // 내 시선 방향을 서버에 전송 (전방위 빛의 정면/뒤 판정용)
-    lookT += dt;
-    if (lookT > 0.1 && state && state.engaged) { lookT = 0; camera.getWorldDirection(tmpV); socket.emit('tribe:look', { fx: tmpV.x, fz: tmpV.z }); }
 
     const fk = 1 - Math.exp(-12 * dt);
     for (const f of camp.userData.flames) f.material.opacity = 0.75 + Math.sin(t * 13 + f.position.x) * 0.2;
@@ -398,7 +392,7 @@ export function createTribeClient(host) {
       } else { m.root.rotation.x = 0; applyPose(m, m.anim, t + m.tx, m.animT, dt); }
     }
 
-    if (boss) {
+    if (boss && state) {
       boss.animT += dt;
       const p = boss.root.position, jumping = boss.anim === 'jump';
       if (jumping) { p.set(boss.tx, boss.ty, boss.tz); } else { p.x += (boss.tx - p.x) * fk; p.z += (boss.tz - p.z) * fk; p.y += (boss.ty - p.y) * fk; }
@@ -425,11 +419,6 @@ export function createTribeClient(host) {
 
     // DOM 타이머
     if (warnLeft > 0) { warnLeft -= dt; if (warnLeft <= 0) warn.style.display = 'none'; }
-    if (blindLeft > 0) {
-      blindLeft -= dt; const sp = icon.querySelector('[data-s]'); if (sp) sp.textContent = Math.ceil(Math.max(0, blindLeft)) + 's';
-      if (blindLeft <= 0.5) blindOv.style.opacity = '0';
-      if (blindLeft <= 0) icon.style.display = 'none';
-    }
     if (flashT > 0) { flashT -= dt; flashOv.style.opacity = String(Math.max(0, Math.min(1, flashT / 1.6))); }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.style.display = 'none'; }
   }
