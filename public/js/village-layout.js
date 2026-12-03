@@ -594,6 +594,24 @@ row(VX + 70, VZ - 22, [['C', 1.0, 'roofNavy', 0, 0, 0.0], ['D', 1.0, 'roofRed', 
   ['A', -72, 4, 1.00, 'roofBrown', 0.20],
 ].forEach(([t, x, z, k, roof, yaw], i) => place(t, VX + x, VZ + z, k, 400 + i, roof, yaw));
 
+// ---------- 큰 푸른 포탈 (돌 아치) ----------
+// 여관을 사이에 두고 대장간(동쪽) 반대편(서쪽)에 서 있고, 광장 쪽을 바라본다. 모양은 village-gate.js 가 만든다.
+// 치수(칸): openW = 아치 안쪽 너비, postH = 곧은 기둥 높이(그 위에 반원 아치), band = 돌 띠 두께, depth = 앞뒤 깊이
+// 기둥(받침 포함)만 부딪히고, 가운데 빛나는 면은 그냥 지나갈 수 있다 (기능은 나중에).
+export const GATE = (() => {
+  const x = VX - 52, z = VZ + 24;
+  return { x, z, rot: Math.atan2(VX - x, VZ - z), openW: 6, postH: 4.6, band: 1.5, depth: 2.0 };
+})();
+const GATE_COLS = (() => {
+  const g = GATE, c = Math.cos(g.rot), s = Math.sin(g.rot), px = g.openW / 2 + g.band / 2, out = [];
+  for (const sx of [-1, 1]) {
+    const lx = sx * px;   // 받침(가로 2.2 x 세로 2.6)이 기둥보다 넓음
+    out.push({ cx: g.x + lx * c, cz: g.z - lx * s, hw: 1.1, hd: 1.3, c, s, door: -1 });
+  }
+  OBBS.push({ cx: g.x, cz: g.z, hw: g.openW / 2 + g.band + 0.4, hd: 1.6, c, s });   // 자연 오브젝트·길·횃불 배치에서 비우기용
+  return out;
+})();
+
 
 // ---------- 방(집 안 공간) ----------
 // 장식 건물/객실 문 하나당 방 하나 + 복도 방 하나. 땅 밑에 100칸 간격으로 쌓여 있음 (위로 안 보임).
@@ -838,6 +856,10 @@ export function collideBuildings(x, z, pr = 0.4) {
     const b = HBOUND[i];
     if ((x - b.x) ** 2 + (z - b.z) ** 2 > (b.r + pr + 1) ** 2) continue;
     pushOut(HCOLS[i], pr);
+  }
+  {   // 큰 포탈: 양쪽 돌기둥만 단단함 (가운데는 통과)
+    const dx = x - GATE.x, dz = z - GATE.z;
+    if (dx * dx + dz * dz < (GATE.openW / 2 + GATE.band + pr + 2) ** 2) pushOut(GATE_COLS, pr);
   }
   {   // 마을 이장: 사람이 지나갈 수 없는 작은 원
     const dx = _out.x - CHIEF.x, dz = _out.z - CHIEF.z, rr = CHIEF.r + pr, d2 = dx * dx + dz * dz;
