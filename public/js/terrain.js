@@ -91,6 +91,8 @@ export function coneRatio(x, z) {
 const arenaCache = new Map();
 const ARENA_R = 42, ARENA_BLEND = 11;               // 어두운 흙 터 반지름(가장자리 11은 서서히 풀밭으로)
 const ARENA_COL = [0.16, 0.115, 0.095];             // 터의 어두운 흙색 (텍스처가 없을 때의 기본색)
+const CAMP_R = 32;                                   // 정글 부족지(족장 보스 터) 반지름. 안쪽은 나무·풀 없이 어두운 흙
+const campCache = new Map();
 
 export function makeTerrain(seed) {
   const s = (Number(seed) | 0) || 1;
@@ -267,7 +269,7 @@ export function makeTerrain(seed) {
     c = mix(c, DIRT, 1 - smooth(VILLAGE.r * 0.9, VILLAGE.r + VILLAGE.blend * 0.6, vdist));
 
     // 보스 터: 어두운 흙
-    const am = arenaMask(x, z);
+    const am = Math.max(arenaMask(x, z), campMask(x, z));
     if (am > 0) c = mix(c, ARENA_COL, am);
 
     // 외곽 산맥: 바위색 + 꼭대기 눈
@@ -290,23 +292,29 @@ export function makeTerrain(seed) {
     if (!arena) return 0;
     return 1 - smooth(ARENA_R - ARENA_BLEND, ARENA_R, Math.hypot(x - arena.x, z - arena.z));
   }
+  let camp = null;   // { x, z, r } 정글 부족지 또는 null (아래 findCamp)
+  function campMask(x, z) {   // 부족지 안쪽 1 → 가장자리 0
+    if (!camp) return 0;
+    return 1 - smooth(CAMP_R - ARENA_BLEND, CAMP_R, Math.hypot(x - camp.x, z - camp.z));
+  }
 
   function detail(x, z, h) {
     const u = x * K, v = z * K;
     const w = weights(u, v);
     const land = smooth(2, 5, h);                          // 해안·물속 제외
     const plain = w[0] * land;
-    const jungle = w[2] * land;
+    const ac = campMask(x, z);                              // 부족지 안쪽은 정글 잔디 대신 흙
+    const jungle = w[2] * land * (1 - ac);
     const desert = w[1] * land;
 
     const vdist = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
     const village = 1 - smooth(VILLAGE.r * 0.9, VILLAGE.r + VILLAGE.blend * 0.6, vdist);
 
     const patch = smooth(0.60, 0.70, fbm(x * 0.05 + 300, z * 0.05 - 300, 3)) * 0.85;
-    const ar = arenaMask(x, z);                                    // 보스 터 안쪽은 잔디 없이 흙만
+    const ar = Math.max(arenaMask(x, z), ac);                      // 보스 터·부족지 안쪽은 잔디 없이 흙만
     const dirt0 = Math.min(1, patch * plain) * (1 - village);
-    const dirt = dirt0 + (plain - dirt0) * ar;
-    const grass = plain * (1 - dirt);
+    const dirt = Math.min(1.5, dirt0 + (plain - dirt0) * arenaMask(x, z) + w[2] * land * ac);
+    const grass = plain * Math.max(0, 1 - dirt);
     // vari(잔디 색 변화, 0~1) 가 1 을 넘으면 '보스 터' 표시 (main.js 의 땅 셰이더가 흙을 더 어둡게 칠함)
     const vari = ar > 0.001 ? 1 + ar : fbm(x * 0.02 + 77, z * 0.02 - 77, 2);
 
@@ -389,5 +397,36 @@ export function makeTerrain(seed) {
   if (!arenaCache.has(sKey)) arenaCache.set(sKey, findArena());
   arena = arenaCache.get(sKey);
 
-  return { height, color, detail, biome, arena };
+  // 정글 부족지 자리 찾기: 정글 한가운데(LANDMARKS '정글')에서 가장 가깝고, 반지름 CAMP_R+6 안이 전부 정글 땅이며 비교적 평평한 곳.
+  function findCamp() {
+    const jl = LANDMARKS.find((l) => l.name === '정글') || { x: -956, z: -275 };
+    const cx0 = jl.x, cz0 = jl.z;   // 정글 중심 (지도에 표시된 '정글' 위치)
+    const okPt = (x, z) => {
+      const h = height(x, z);
+      if (h < WATER_LEVEL + 3) return false;
+      const w = weights(x * K, z * K);
+      return w[2] > 0.9;
+    };
+    let best = null;
+    const R = CAMP_R + 6;
+    for (let x = cx0 - 400; x <= cx0 + 400; x += 8) for (let z = cz0 - 400; z <= cz0 + 400; z += 8) {
+      const d0 = Math.hypot(x - cx0, z - cz0);
+      if (best && d0 >= best.d) continue;
+      if (!okPt(x, z)) continue;
+      let good = true, hmin = Infinity, hmax = -Infinity;
+      for (let a = 0; a < 12 && good; a++) for (const rr of [R * 0.5, R]) {
+        const px = x + Math.cos(a * Math.PI / 6) * rr, pz = z + Math.sin(a * Math.PI / 6) * rr;
+        if (!okPt(px, pz)) { good = false; break; }
+        const hh = height(px, pz); if (hh < hmin) hmin = hh; if (hh > hmax) hmax = hh;
+      }
+      if (!good || hmax - hmin > 6) continue;
+      const d = d0 + (hmax - hmin) * 6;
+      if (!best || d < best.d) best = { x: Math.round(x), z: Math.round(z), d };
+    }
+    return best ? { x: best.x, z: best.z, r: CAMP_R } : null;
+  }
+  if (!campCache.has(sKey)) campCache.set(sKey, findCamp());
+  camp = campCache.get(sKey);
+
+  return { height, color, detail, biome, arena, camp };
 }
