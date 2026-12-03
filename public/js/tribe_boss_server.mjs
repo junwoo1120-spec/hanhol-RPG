@@ -1,323 +1,352 @@
-// tribe_boss_server.mjs  (이 .txt 를 tribe_boss_server.mjs 로 이름만 바꿔서 쓰세요)
-// 정글 부족지: 족장 보스 '태양의 후예, 우르카툼바' + 졸병 15마리 (서버 담당)
+// 정글 부족지 두뇌 (서버가 실행하는 부분): 졸병 15마리 + 족장 보스 '태양의 후예, 우르카툼바'
+// THREE 를 쓰지 않는 순수 계산 파일이라 서버(Node)와 브라우저가 같은 설정(TRIBE)을 공유해요.
+// 거리·속도의 단위는 게임 좌표 단위(플레이어 걷기 속도 = 7 × 1.05 = 7.35 /초)예요.
+//
+// 흐름: 평소엔 졸병이 부족지 안에서 어슬렁 → 누가 인식 거리에 들어오면 졸병 전원이 달려와 창으로 공격
+//       (이때 보스는 의자에 앉아 마법만 쓰고 무적) → 졸병을 다 잡으면 보스가 뛰어내려 착지 충격파 한 번
+//       → 땅에서 지팡이로 싸움 (마법은 계속) → 죽으면 빛의 구체가 되어 폭발 (무조건 적중, 맞으면 체력 1)
+// 마법: 5초마다 플레이어 한 명 위치에 빨간 원(0.5초) 뒤 빛 기둥 / 15초마다 전방위 빛(정면으로 보면 실명 5초, 등지면 무효)
 
-export const TRIBE_CONFIG = {
-  center: { x: 0, z: 0 },          // ★ 정글 한가운데 좌표로 수정
-  campRadius: 22,                   // 부족지(흙바닥) 반지름
-  minionCount: 15,
-  minionHp: 150, minionDmg: 15, minionSpeed: 6.2, minionAtkRange: 2.4, minionAtkCd: 1.2,
-  aggroRange: 26,                   // 인식 거리 (졸병/보스 기준)
-  leashRange: 90,                   // 이 거리 밖으로 다 벗어나면 초기화
-  bossName: '태양의 후예, 우르카툼바',
-  bossHp: 3000, bossSpeed: 4.2,
-  bossMeleeDmg: 60, bossMeleeRange: 4.2, bossMeleeCd: 2.4,
-  seatHeight: 3.0,                  // 재단 위 의자 높이
-  pillarCd: 5, pillarWarn: 0.5, pillarRadius: 2.4, pillarDmg: 70,
-  novaCd: 15, novaCharge: 1.6, novaRange: 80, novaBlindSec: 5, novaFrontDeg: 80,
-  landRadius: 14, landDmg: 45,      // 뛰어내려 착지 충격파 (점프 중이면 회피)
-  jumpTime: 1.1,
-  deathCharge: 4.5, explodeRange: 90,
-  respawnSec: 300,
+import { PLAYER_ATK, SKILLS, inSquare, dmgMul, rollHit, h32 } from './goblin-ai.mjs';
+
+export const TRIBE = {
+  NAME: '태양의 후예, 우르카툼바',
+  MINION_NAME: '부족 전사',
+  MINION_COUNT: 15,
+  MINION_HP: 150,            // 졸병 체력
+  MINION_DAMAGE: 30,         // 졸병 창 공격력
+  MINION_HIT_RADIUS: 0.9,    // 몸통 반지름
+  MINION_AGGRO: 26,          // 인식 거리 (한 명이 걸리면 졸병 전원이 달려옴)
+  MINION_SPEED: 6.4,         // 추적 속도 (플레이어 걷기 7.35 보다 약간 느림)
+  MINION_ATK_RANGE: 2.6,     // 창 사정거리
+  MINION_ATK_COOLDOWN: 1.3,
+  MINION_WINDUP: 0.5,        // 창을 뒤로 뺐다가 찌르는 순간까지(초). 이 안에 피하면 안 맞아요
+  MINION_SLACK: 0.8,
+
+  BOSS_HP: 3000,
+  BOSS_HIT_RADIUS: 2.4,
+  BOSS_DAMAGE: 60,           // 지팡이 내려치기
+  BOSS_SPEED: 4.6,
+  BOSS_ATK_RANGE: 4.6,
+  BOSS_ATK_COOLDOWN: 2.4,
+  BOSS_WINDUP: 0.9,
+  SEAT_H: 3.0,               // 재단 위 의자 높이
+
+  PILLAR_CD: 5, PILLAR_WARN: 0.5, PILLAR_RADIUS: 2.4, PILLAR_DAMAGE: 70, PILLAR_RANGE: 70,
+  NOVA_CD: 15, NOVA_CHARGE: 1.6, NOVA_RANGE: 80, NOVA_FRONT_DEG: 80, NOVA_BLIND_SEC: 5,
+  JUMP_SEC: 1.1, LAND_RADIUS: 14, LAND_DAMAGE: 50, LAND_AIR_H: 1.2,   // 착지 순간 땅에서 1.2m 이상 떠 있으면(점프) 안 맞아요
+  DEATH_CHARGE: 4.5,         // 죽은 뒤 빛의 구체가 되어 폭발하기까지(초)
+  EXPLODE_RANGE: 90,         // 폭발은 피할 수 없고, 이 안의 플레이어는 체력이 1이 돼요
+  WANDER_LEASH: 6,
+  LEASH: 95,                 // 부족지에서 이만큼 안에 아무도 없는 채로 RESET_AFTER 초가 지나면 처음 상태로
+  RESET_AFTER: 6,
+  RESPAWN_SEC: 300,          // 폭발한 뒤 다시 나타나는 시간(초)
+  DEATH_LIE: 3.0,            // 졸병이 쓰러진 채 누워 있다가 사라지기까지(초)
+  VIEW_DIST: 260,            // 이 거리 안의 플레이어에게만 전송
 };
 
-const rand = (a, b) => a + Math.random() * (b - a);
-const dist2 = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const TAU = Math.PI * 2;
+const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 
-/*
- host 어댑터 (게임의 기존 코드에 맞춰 5줄만 연결):
-   getPlayers()            -> [{ id, x, y, z, hp, dead }]
-   damagePlayer(id, amt, sourceName)
-   setPlayerHp1(id)        -> 그 플레이어 HP를 1로
-   applyStatus(id, 'blind', sec)   (선택) 기존 상태이상 시스템이 있으면 연결
-   getGroundY(x, z)
-*/
-export class TribeServer {
-  constructor(io, host, config = {}) {
-    this.io = io; this.host = host;
-    this.cfg = { ...TRIBE_CONFIG, ...config };
-    this.looks = new Map();          // playerId -> {fx, fz}
-    this.pending = [];               // 예약된 빛기둥
-    this.acc = 0; this.snapAcc = 0;
-    this.reset();
-  }
+// T.camp = { x, z, r } (terrain.js 가 정글 한가운데 평평한 곳에 정해 둠). 없으면 null
+export function createTribeSim({ T, seed }) {
+  const C = T.camp;
+  if (!C) return null;
+  const sd = (Number(seed) | 0) || 1;
+  const gY = (x, z) => T.height(x, z);
 
-  // ── 소켓 연결 시 호출 ──
-  attachSocket(socket) {
-    socket.emit('tribe:init', { cfg: this.cfg });
-    socket.on('tribe:look', (d) => {
-      if (d && Number.isFinite(d.fx) && Number.isFinite(d.fz)) this.looks.set(socket.id, { fx: d.fx, fz: d.fz, t: Date.now() });
-    });
-    socket.on('disconnect', () => this.looks.delete(socket.id));
-  }
+  let phase = 'idle';   // idle → minions → drop → ground → dying → dead
+  let engaged = false, lastNow = 0, noPlayerMs = 0, deadAt = 0, dyingAt = 0;
+  const swings = [];
+  const pending = [];   // 예약된 빛 기둥 { at, x, z }
+  let fxCb = null;
+  const fx = (o) => { if (fxCb) fxCb(o); };
 
-  reset() {
-    const c = this.cfg;
-    this.phase = 'idle';             // idle → minions → drop → ground → dying → dead
-    this.engaged = false; this.t = 0; this.deadTimer = 0; this.noPlayerT = 0;
-    this.pending.length = 0; this.casting = null;
-    this.pillarT = c.pillarCd; this.novaT = c.novaCd;
-    const gy = this.host.getGroundY(c.center.x, c.center.z);
-    this.boss = {
-      x: c.center.x, z: c.center.z, y: gy + c.seatHeight, yaw: 0,
-      hp: c.bossHp, max: c.bossHp, anim: 'sit', atkCd: 0, atkT: 0,
-      jump: null,
-    };
-    this.minions = [];
-    for (let i = 0; i < c.minionCount; i++) {
-      const a = (i / c.minionCount) * Math.PI * 2 + rand(-0.2, 0.2), r = rand(9, 17);
-      const hx = c.center.x + Math.cos(a) * r, hz = c.center.z + Math.sin(a) * r;
-      this.minions.push({
-        id: 'm' + i, hx, hz, x: hx, z: hz, yaw: rand(0, 6.28), hp: c.minionHp, max: c.minionHp,
-        anim: 'idle', wanderT: rand(0, 4), wx: hx, wz: hz, atkCd: rand(0, 1), atkT: 0, deadT: 0, aggro: false,
+  const boss = {
+    x: C.x, z: C.z, y: gY(C.x, C.z) + TRIBE.SEAT_H, ry: 0, hp: TRIBE.BOSS_HP, anim: 'sit',
+    hitters: new Map(), atkReady: 0, hitAt: 0, castUntil: 0, castKind: '',
+    pillarAt: 0, novaAt: 0, jump: null, landUntil: 0, atkN: 0,
+  };
+  const minions = [];
+  function buildMinions() {
+    minions.length = 0;
+    for (let i = 0; i < TRIBE.MINION_COUNT; i++) {
+      const a = (i / TRIBE.MINION_COUNT) * TAU + (h32(sd, i, 1) - 0.5) * 0.4;
+      const r = 11 + h32(sd, i, 2) * 9;
+      const hx = C.x + Math.sin(a) * r, hz = C.z + Math.cos(a) * r;
+      minions.push({
+        id: i, hx, hz, x: hx, z: hz, ry: h32(sd, i, 3) * TAU, hp: TRIBE.MINION_HP, mode: 0, target: null,
+        atkReady: 0, hitAt: 0, atkN: 0, wanderAt: 0, wx: hx, wz: hz, deadAt: 0,
       });
     }
   }
+  buildMinions();
 
-  // ── 외부(기존 전투 코드)에서 호출하는 데미지 API ──
-  damageEntity(attackerId, entityId, dmg) {
-    if (entityId === 'boss') {
-      if (this.phase !== 'ground') return false;       // 의자에 앉아있는 동안은 무적
-      this.boss.hp = Math.max(0, this.boss.hp - dmg);
-      if (this.boss.hp <= 0) this._startDying();
-      return true;
+  const eligible = (pl) => !!pl && pl.spawned && pl.hp > 0 && pl.y >= -100;
+  const nearest = (players, x, z, maxD = Infinity) => {
+    let best = null, bd = maxD;
+    for (const pl of players.values()) {
+      if (!eligible(pl)) continue;
+      const d = dist(pl.x, pl.z, x, z);
+      if (d < bd) { bd = d; best = pl; }
     }
-    const m = this.minions.find(q => q.id === entityId);
-    if (!m || m.anim === 'dead') return false;
-    m.hp -= dmg; m.aggro = true;
-    if (m.hp <= 0) { m.hp = 0; m.anim = 'dead'; m.deadT = 0; }
-    return true;
+    return best;
+  };
+
+  function reset() {
+    phase = 'idle'; engaged = false; noPlayerMs = 0; swings.length = 0; pending.length = 0;
+    Object.assign(boss, {
+      x: C.x, z: C.z, y: gY(C.x, C.z) + TRIBE.SEAT_H, ry: 0, hp: TRIBE.BOSS_HP, anim: 'sit', atkReady: 0, hitAt: 0,
+      castUntil: 0, castKind: '', pillarAt: 0, novaAt: 0, jump: null, landUntil: 0,
+    });
+    boss.hitters.clear();
+    buildMinions();
   }
-  // 평타/스킬 판정용: 점 (x,z) 기준 range 안의 모든 대상에게 데미지. 맞은 수 반환
-  damageNear(attackerId, x, z, range, dmg, maxTargets = Infinity) {
-    let n = 0;
-    for (const m of this.minions) {
-      if (n >= maxTargets) break;
-      if (m.anim !== 'dead' && dist2(m.x, m.z, x, z) <= range + 0.6) { this.damageEntity(attackerId, m.id, dmg); n++; }
-    }
-    if (n < maxTargets && this.phase === 'ground' && dist2(this.boss.x, this.boss.z, x, z) <= range + 1.8) {
-      this.damageEntity(attackerId, 'boss', dmg); n++;
-    }
-    return n;
+
+  function startFight(now) {
+    if (phase !== 'idle') return;
+    phase = 'minions'; engaged = true;
+    for (const m of minions) if (m.mode !== 3) m.mode = 1;
+    boss.pillarAt = now + TRIBE.PILLAR_CD * 1000;
+    boss.novaAt = now + TRIBE.NOVA_CD * 1000;
   }
-  // 몬스터 레벨/경험치 시스템용: 이 id 가 죽으면 호출할 콜백 연결 지점은 onKill 로 처리
-  // (기존 보상 코드에서 minion/보스 사망을 알고 싶으면 this.onKill = (id, type) => {...})
 
-  _alive() { return this.host.getPlayers().filter(p => !p.dead); }
-  _fx(o) { this.io.emit('tribe:fx', o); }
+  function killBoss(pid, now, cb) {
+    phase = 'dying'; dyingAt = now; boss.anim = 'orb'; boss.hitAt = 0; boss.castUntil = 0; pending.length = 0;
+    for (const m of minions) if (m.mode !== 3) { m.mode = 3; m.deadAt = now; }
+    fx({ t: 'dying', dur: TRIBE.DEATH_CHARGE });
+    if (cb.kill) cb.kill(pid, 'boss', [...boss.hitters.keys()], new Map(boss.hitters));
+  }
 
-  // ── 메인 틱 (setInterval 50ms 로 tick(0.05) 호출) ──
-  tick(dt) {
-    const c = this.cfg, b = this.boss, players = this._alive();
-    this.t += dt;
+  function applySwing(s, now, players, cb) {
+    const pl = players.get(s.pid);
+    if (!eligible(pl)) return;
+    const fx0 = Math.sin(pl.ry), fz0 = Math.cos(pl.ry), cosArc = s.arc ? Math.cos((s.arc / 2) * Math.PI / 180) : 1;
+    const inRange = (e, rad) => {
+      if (s.sq) return inSquare(e.x, e.z, s.sq, rad);
+      const dx = e.x - pl.x, dz = e.z - pl.z, d = Math.hypot(dx, dz);
+      if (d - rad > s.reach) return false;
+      return !(d > 2.0 && (dx * fx0 + dz * fz0) / d < cosArc);
+    };
+    for (const m of minions) {
+      if (m.mode === 3 || !inRange(m, TRIBE.MINION_HIT_RADIUS)) continue;
+      const h = rollHit(pl, s.dmg);
+      m.hp -= h.dmg;
+      if (cb.hit) cb.hit(s.pid, m, h.dmg, h.crit);
+      if (phase === 'idle') startFight(now);
+      if (m.hp <= 0) { m.hp = 0; m.mode = 3; m.deadAt = now; m.hitAt = 0; if (cb.kill) cb.kill(s.pid, 'minion', [s.pid], null); }
+    }
+    if (phase === 'ground' && boss.hp > 0 && inRange(boss, TRIBE.BOSS_HIT_RADIUS)) {   // 의자에 앉아 있는 동안은 무적
+      const h = rollHit(pl, s.dmg);
+      const eff = Math.min(h.dmg, Math.max(0, boss.hp));
+      boss.hp -= h.dmg;
+      if (cb.hit) cb.hit(s.pid, boss, h.dmg, h.crit);
+      boss.hitters.set(s.pid, (boss.hitters.get(s.pid) || 0) + eff);
+      if (boss.hp <= 0) { boss.hp = 0; killBoss(s.pid, now, cb); }
+    }
+  }
 
-    if (this.phase === 'dead') {
-      this.deadTimer += dt;
-      if (this.deadTimer >= c.respawnSec) this.reset();
-      this._snap(dt); return;
+  function tickMinion(m, dt, now, players, cb) {
+    if (m.mode === 3) return;
+    if (m.hitAt && now >= m.hitAt) {   // 창이 찌르는 순간: 아직 사정거리 안이면 피해
+      m.hitAt = 0;
+      const t = players.get(m.target);
+      if (eligible(t) && dist(t.x, t.z, m.x, m.z) <= TRIBE.MINION_ATK_RANGE + TRIBE.MINION_SLACK && cb.hurt) cb.hurt(t.id, TRIBE.MINION_DAMAGE, m);
+    }
+    if (phase === 'idle') {   // 어슬렁
+      m.mode = 0;
+      if (now >= m.wanderAt) {
+        m.wanderAt = now + (2 + h32(sd, m.id, (now / 1000) | 0) * 3) * 1000;
+        const a = h32(sd, m.id, ((now / 1000) | 0) + 7) * TAU, r = h32(sd, m.id, ((now / 1000) | 0) + 13) * TRIBE.WANDER_LEASH;
+        m.wx = m.hx + Math.sin(a) * r; m.wz = m.hz + Math.cos(a) * r;
+      }
+      const d = dist(m.wx, m.wz, m.x, m.z);
+      if (d > 0.6) {
+        m.ry = Math.atan2(m.wx - m.x, m.wz - m.z); m.mode = 1;
+        const step = Math.min(d, 1.7 * dt); m.x += Math.sin(m.ry) * step; m.z += Math.cos(m.ry) * step;
+      }
+      return;
+    }
+    const t = nearest(players, m.x, m.z);
+    if (!t) { m.mode = 0; return; }
+    m.target = t.id;
+    const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz);
+    if (m.hitAt) { m.mode = 2; return; }   // 찌르는 중엔 제자리
+    if (d > 0.01) m.ry = Math.atan2(dx, dz);
+    if (d > TRIBE.MINION_ATK_RANGE) {
+      m.mode = 1;
+      const step = Math.min(d - TRIBE.MINION_ATK_RANGE * 0.8, TRIBE.MINION_SPEED * dt);
+      m.x += (dx / d) * step; m.z += (dz / d) * step;
+      for (const o of minions) {   // 겹치지 않게 살짝 밀어내기
+        if (o === m || o.mode === 3) continue;
+        const ox = m.x - o.x, oz = m.z - o.z, od = Math.hypot(ox, oz);
+        if (od > 0 && od < 1.1) { m.x += (ox / od) * 0.6 * dt * 3; m.z += (oz / od) * 0.6 * dt * 3; }
+      }
+    } else {
+      m.mode = 2;
+      if (now >= m.atkReady) { m.atkReady = now + TRIBE.MINION_ATK_COOLDOWN * 1000; m.atkN = (m.atkN + 1) & 255; m.hitAt = now + TRIBE.MINION_WINDUP * 1000; }
+    }
+  }
+
+  function castMagic(now, players) {
+    if (boss.castUntil && now < boss.castUntil) return;
+    if (boss.castKind === 'nova' && boss.castUntil) {   // 충전이 끝나는 순간 전방위 빛 발사
+      boss.castKind = ''; boss.castUntil = 0;
+      fx({ t: 'nova', x: boss.x, y: boss.y, z: boss.z, range: TRIBE.NOVA_RANGE });
+      const cosLim = Math.cos(TRIBE.NOVA_FRONT_DEG * Math.PI / 180);
+      for (const pl of players.values()) {
+        if (!eligible(pl)) continue;
+        const dx = boss.x - pl.x, dz = boss.z - pl.z, d = Math.hypot(dx, dz);
+        if (d > TRIBE.NOVA_RANGE || d < 0.01) continue;
+        const facing = (Math.sin(pl.ry) * dx + Math.cos(pl.ry) * dz) / d > cosLim;   // 보스 쪽을 보고 있으면 실명
+        if (facing && cb0.blind) cb0.blind(pl.id, TRIBE.NOVA_BLIND_SEC);
+      }
+      return;
+    }
+    if (now >= boss.novaAt) {
+      boss.novaAt = now + TRIBE.NOVA_CD * 1000;
+      boss.castKind = 'nova'; boss.castUntil = now + TRIBE.NOVA_CHARGE * 1000;
+      fx({ t: 'novaCharge', dur: TRIBE.NOVA_CHARGE });
+      return;
+    }
+    if (now >= boss.pillarAt) {
+      boss.pillarAt = now + TRIBE.PILLAR_CD * 1000;
+      const cand = [];
+      for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, boss.x, boss.z) <= TRIBE.PILLAR_RANGE) cand.push(pl);
+      if (!cand.length) return;
+      const pl = cand[Math.floor(Math.random() * cand.length)];
+      pending.push({ at: now + TRIBE.PILLAR_WARN * 1000, x: pl.x, z: pl.z });
+      fx({ t: 'pillarWarn', x: pl.x, z: pl.z, r: TRIBE.PILLAR_RADIUS, dur: TRIBE.PILLAR_WARN });
+    }
+  }
+  let cb0 = {};
+
+  function update(dtIn, now, players, cb) {
+    const dt = Math.min(dtIn, 0.2);
+    lastNow = now; cb0 = cb; fxCb = cb.fx || null;
+
+    for (let i = swings.length - 1; i >= 0; i--) {   // 플레이어 공격이 맞는 순간
+      const s = swings[i];
+      if (now < s.at) continue;
+      swings.splice(i, 1);
+      if (phase !== 'dead' && phase !== 'dying') applySwing(s, now, players, cb);
     }
 
-    // 인식 → 전투 시작
-    if (this.phase === 'idle') {
-      for (const p of players) {
-        if (dist2(p.x, p.z, c.center.x, c.center.z) <= c.aggroRange + 8 ||
-            this.minions.some(m => dist2(p.x, p.z, m.x, m.z) <= c.aggroRange)) {
-          this.phase = 'minions'; this.engaged = true;
-          for (const m of this.minions) m.aggro = true;      // 한 명이 걸리면 졸병 전원 돌진
-          break;
+    if (phase === 'dead') { if (now - deadAt >= TRIBE.RESPAWN_SEC * 1000) { reset(); fx({ t: 'reset' }); } return; }
+
+    if (phase === 'idle') {   // 인식: 부족지 근처이거나 졸병 인식 거리 안
+      for (const pl of players.values()) {
+        if (!eligible(pl)) continue;
+        if (dist(pl.x, pl.z, C.x, C.z) <= C.r + 4 || minions.some((m) => m.mode !== 3 && dist(pl.x, pl.z, m.x, m.z) <= TRIBE.MINION_AGGRO)) { startFight(now); break; }
+      }
+    }
+
+    for (const m of minions) tickMinion(m, dt, now, players, cb);
+
+    // 리쉬: 부족지 근처에 아무도 없으면(전멸 포함) 처음 상태로
+    if (engaged && phase !== 'dying') {
+      let near = false;
+      for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, C.x, C.z) <= TRIBE.LEASH) { near = true; break; }
+      noPlayerMs = near ? 0 : noPlayerMs + dt * 1000;
+      if (noPlayerMs > TRIBE.RESET_AFTER * 1000) { reset(); fx({ t: 'reset' }); return; }
+    }
+
+    // 졸병 전멸 → 보스가 내려옴
+    if (phase === 'minions' && minions.every((m) => m.mode === 3)) {
+      const t = nearest(players, boss.x, boss.z);
+      const ang = t ? Math.atan2(t.x - C.x, t.z - C.z) : 0;
+      const ex = C.x + Math.sin(ang) * 9, ez = C.z + Math.cos(ang) * 9;
+      boss.jump = { at: now, sx: boss.x, sy: boss.y, sz: boss.z, ex, ez, ey: gY(ex, ez) };
+      boss.ry = ang; boss.anim = 'jump'; boss.castKind = ''; boss.castUntil = 0; phase = 'drop';
+      fx({ t: 'jump', ex, ez });
+    }
+
+    if (phase === 'drop') {
+      const j = boss.jump, k = Math.min(1, (now - j.at) / (TRIBE.JUMP_SEC * 1000));
+      boss.x = j.sx + (j.ex - j.sx) * k; boss.z = j.sz + (j.ez - j.sz) * k;
+      boss.y = j.sy + (j.ey - j.sy) * k + Math.sin(k * Math.PI) * 7;
+      if (k >= 1) {   // 착지: 충격파 한 번 (점프하고 있으면 피함)
+        boss.y = j.ey; boss.jump = null; phase = 'ground'; boss.anim = 'land'; boss.landUntil = now + 600; boss.atkReady = now + 1500;
+        fx({ t: 'land', x: boss.x, y: boss.y, z: boss.z, r: TRIBE.LAND_RADIUS });
+        for (const pl of players.values()) {
+          if (!eligible(pl) || dist(pl.x, pl.z, boss.x, boss.z) > TRIBE.LAND_RADIUS) continue;
+          if (pl.y - gY(pl.x, pl.z) > TRIBE.LAND_AIR_H) continue;
+          if (cb.hurt) cb.hurt(pl.id, TRIBE.LAND_DAMAGE, boss);
+        }
+        boss.pillarAt = Math.max(boss.pillarAt, now + 2000); boss.novaAt = Math.max(boss.novaAt, now + 4000);
+      }
+    }
+
+    if (phase === 'minions' || phase === 'ground') {
+      // 빛 기둥이 떨어지는 순간
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const q = pending[i];
+        if (now < q.at) continue;
+        pending.splice(i, 1);
+        fx({ t: 'pillar', x: q.x, z: q.z, r: TRIBE.PILLAR_RADIUS });
+        for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, q.x, q.z) <= TRIBE.PILLAR_RADIUS && cb.hurt) cb.hurt(pl.id, TRIBE.PILLAR_DAMAGE, boss);
+      }
+      castMagic(now, players);
+      const casting = boss.castUntil && now < boss.castUntil;
+
+      if (phase === 'minions') boss.anim = casting ? 'cast' : 'sit';
+      else {   // 땅에서: 쫓아가서 지팡이 내려치기
+        if (boss.hitAt && now >= boss.hitAt) {
+          boss.hitAt = 0;
+          for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, boss.x, boss.z) <= TRIBE.BOSS_ATK_RANGE + 1 && cb.hurt) cb.hurt(pl.id, TRIBE.BOSS_DAMAGE, boss);
+        }
+        const t = nearest(players, boss.x, boss.z);
+        if (casting) boss.anim = 'cast';
+        else if (boss.hitAt) boss.anim = 'swing';
+        else if (now < boss.landUntil) boss.anim = 'land';
+        else if (!t) boss.anim = 'stand';
+        else {
+          const dx = t.x - boss.x, dz = t.z - boss.z, d = Math.hypot(dx, dz);
+          if (d > 0.01) boss.ry = Math.atan2(dx, dz);
+          if (d > TRIBE.BOSS_ATK_RANGE) {
+            const step = Math.min(d - TRIBE.BOSS_ATK_RANGE * 0.8, TRIBE.BOSS_SPEED * dt);
+            boss.x += (dx / d) * step; boss.z += (dz / d) * step; boss.y = gY(boss.x, boss.z); boss.anim = 'walk';
+          } else if (now >= boss.atkReady) {
+            boss.atkReady = now + TRIBE.BOSS_ATK_COOLDOWN * 1000; boss.hitAt = now + TRIBE.BOSS_WINDUP * 1000; boss.anim = 'swing';
+          } else boss.anim = 'stand';
         }
       }
     }
 
-    // 졸병
-    for (const m of this.minions) this._tickMinion(m, dt, players);
-
-    // 리쉬 (전부 멀어지거나 전멸 → 초기화)
-    if (this.engaged && this.phase !== 'dying') {
-      const near = players.some(p => dist2(p.x, p.z, c.center.x, c.center.z) <= c.leashRange);
-      this.noPlayerT = near ? 0 : this.noPlayerT + dt;
-      if (this.noPlayerT > 6) { this.reset(); this._fx({ t: 'reset' }); this._snap(dt, true); return; }
-    }
-
-    // 졸병 전멸 → 보스 강하
-    if (this.phase === 'minions' && this.minions.every(m => m.anim === 'dead')) {
-      const target = this._nearest(players, b.x, b.z);
-      const ang = target ? Math.atan2(target.x - c.center.x, target.z - c.center.z) : 0;
-      const lx = c.center.x + Math.sin(ang) * 9, lz = c.center.z + Math.cos(ang) * 9;
-      b.jump = { t: 0, sx: b.x, sy: b.y, sz: b.z, ex: lx, ez: lz, ey: this.host.getGroundY(lx, lz) };
-      b.yaw = ang; this.phase = 'drop'; this.casting = null; b.anim = 'jump';
-      this._fx({ t: 'jump', ex: lx, ez: lz });
-    }
-
-    if (this.phase === 'drop') this._tickDrop(dt, players);
-    else if (this.phase === 'minions' || this.phase === 'ground') this._tickBoss(dt, players);
-    else if (this.phase === 'dying') this._tickDying(dt, players);
-
-    this._tickPending(dt, players);
-    this._snap(dt);
-  }
-
-  _nearest(players, x, z) {
-    let best = null, bd = 1e9;
-    for (const p of players) { const d = dist2(p.x, p.z, x, z); if (d < bd) { bd = d; best = p; } }
-    return best;
-  }
-
-  _tickMinion(m, dt, players) {
-    const c = this.cfg, host = this.host;
-    if (m.anim === 'dead') { m.deadT += dt; return; }
-    m.atkCd -= dt;
-    if (m.atkT > 0) { m.atkT -= dt; m.anim = 'atk'; return; }
-    const tgt = m.aggro ? this._nearest(players, m.x, m.z) : null;
-    let mx = 0, mz = 0, spd = 0;
-    if (tgt) {
-      const d = dist2(tgt.x, tgt.z, m.x, m.z);
-      m.yaw = Math.atan2(tgt.x - m.x, tgt.z - m.z);
-      if (d <= c.minionAtkRange) {
-        if (m.atkCd <= 0) {
-          m.atkCd = c.minionAtkCd; m.atkT = 0.55; m.anim = 'atk';
-          setTimeout(() => {                                    // 창 찌르기 타격 시점
-            if (m.anim === 'dead') return;
-            const p = this.host.getPlayers().find(q => q.id === tgt.id && !q.dead);
-            if (p && dist2(p.x, p.z, m.x, m.z) <= c.minionAtkRange + 0.8) host.damagePlayer(p.id, c.minionDmg, '부족 전사');
-          }, 280);
-        } else m.anim = 'idle';
-      } else { mx = Math.sin(m.yaw); mz = Math.cos(m.yaw); spd = c.minionSpeed; m.anim = 'walk'; }
-    } else {
-      m.wanderT -= dt;
-      if (m.wanderT <= 0) { m.wanderT = rand(2, 5); const a = rand(0, 6.28), r = rand(0, 5); m.wx = m.hx + Math.cos(a) * r; m.wz = m.hz + Math.sin(a) * r; }
-      const d = dist2(m.wx, m.wz, m.x, m.z);
-      if (d > 0.6) { m.yaw = Math.atan2(m.wx - m.x, m.wz - m.z); mx = Math.sin(m.yaw); mz = Math.cos(m.yaw); spd = 1.6; m.anim = 'walk'; }
-      else m.anim = 'idle';
-    }
-    // 서로 겹치지 않게 밀어내기
-    for (const o of this.minions) {
-      if (o === m || o.anim === 'dead') continue;
-      const dx = m.x - o.x, dz = m.z - o.z, dd = Math.hypot(dx, dz);
-      if (dd > 0 && dd < 1.1) { mx += (dx / dd) * 0.6; mz += (dz / dd) * 0.6; if (!spd) spd = 1; }
-    }
-    m.x += mx * spd * dt; m.z += mz * spd * dt;
-  }
-
-  _tickBoss(dt, players) {
-    const c = this.cfg, b = this.boss;
-    const engagedNow = this.phase !== 'idle';
-    if (!engagedNow) return;
-    const tgt = this._nearest(players, b.x, b.z);
-    if (this.phase === 'ground' && tgt && !this.casting) {
-      const d = dist2(tgt.x, tgt.z, b.x, b.z);
-      b.yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z);
-      b.atkCd -= dt;
-      if (b.atkT > 0) { b.atkT -= dt; b.anim = 'swing'; if (b.atkT <= 0) b.anim = 'stand'; }
-      else if (d > c.bossMeleeRange) {
-        b.x += Math.sin(b.yaw) * c.bossSpeed * dt; b.z += Math.cos(b.yaw) * c.bossSpeed * dt;
-        b.y = this.host.getGroundY(b.x, b.z); b.anim = 'walk';
-      } else if (b.atkCd <= 0) {
-        b.atkCd = c.bossMeleeCd; b.atkT = 0.9; b.anim = 'swing';
-        setTimeout(() => {
-          if (this.phase !== 'ground') return;
-          for (const p of this._alive()) if (dist2(p.x, p.z, b.x, b.z) <= c.bossMeleeRange + 1) this.host.damagePlayer(p.id, c.bossMeleeDmg, c.bossName);
-        }, 500);
-      } else b.anim = 'stand';
-    } else if (this.phase === 'minions') b.anim = this.casting ? 'cast' : 'sit';
-
-    // 마법 (앉아서든 내려와서든 계속)
-    if (this.casting) {
-      this.casting.t += dt;
-      b.anim = 'cast';
-      if (this.casting.t >= this.casting.dur) { this._novaRelease(players); this.casting = null; b.anim = this.phase === 'ground' ? 'stand' : 'sit'; }
-      return;
-    }
-    this.pillarT -= dt; this.novaT -= dt;
-    if (this.novaT <= 0) {
-      this.novaT = c.novaCd; this.casting = { type: 'nova', t: 0, dur: c.novaCharge };
-      this._fx({ t: 'novaCharge', dur: c.novaCharge });
-    } else if (this.pillarT <= 0 && players.length) {
-      this.pillarT = c.pillarCd;
-      const p = players[Math.floor(Math.random() * players.length)];
-      if (dist2(p.x, p.z, b.x, b.z) <= c.novaRange) {
-        this.pending.push({ t: c.pillarWarn, x: p.x, z: p.z });
-        this._fx({ t: 'pillarWarn', x: p.x, z: p.z, r: c.pillarRadius, dur: c.pillarWarn });
+    if (phase === 'dying') {   // 빛의 구체로 변하는 중 → 폭발
+      boss.y += 0.8 * dt;
+      if (now - dyingAt >= TRIBE.DEATH_CHARGE * 1000) {
+        fx({ t: 'explode', x: boss.x, y: boss.y, z: boss.z, range: TRIBE.EXPLODE_RANGE });
+        for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, boss.x, boss.z) <= TRIBE.EXPLODE_RANGE && cb.setHp1) cb.setHp1(pl.id);
+        phase = 'dead'; deadAt = now; boss.anim = 'dead'; engaged = false;
       }
     }
   }
 
-  _tickPending(dt) {
-    const c = this.cfg;
-    for (const q of this.pending) {
-      q.t -= dt;
-      if (q.t <= 0) {
-        q.done = true;
-        this._fx({ t: 'pillar', x: q.x, z: q.z, r: c.pillarRadius });
-        for (const p of this._alive()) if (dist2(p.x, p.z, q.x, q.z) <= c.pillarRadius) this.host.damagePlayer(p.id, c.pillarDmg, c.bossName);
-      }
-    }
-    this.pending = this.pending.filter(q => !q.done);
+  function playerAttack(pl, now) {
+    swings.push({ pid: pl.id, at: now + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+  }
+  function playerSkill(pl, id, now) {
+    const k = SKILLS[id];
+    if (!k) return;
+    swings.push({ pid: pl.id, at: now + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+  }
+  function playerSquare(pl, now, sq) {
+    swings.push({ pid: pl.id, at: now + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half } });
+  }
+  function dropTarget(pid) { for (const m of minions) if (m.target === pid) { m.target = null; m.hitAt = 0; } }
+
+  // 부족지 근처 플레이어에게 보낼 상태. 멀면 null
+  // { p: 단계, e: 전투중(0/1), b: [x, y, z, 방향, 체력, 최대체력, 동작], m: [[번호, x, z, 방향, mode(3=쓰러짐), 체력, 공격횟수], ...] }
+  const r2 = (n) => Math.round(n * 100) / 100;
+  function snapshot(px, pz) {
+    if (dist(px, pz, C.x, C.z) > TRIBE.VIEW_DIST) return null;
+    return {
+      p: phase, e: engaged ? 1 : 0,
+      b: [r2(boss.x), r2(boss.y), r2(boss.z), r2(boss.ry), Math.ceil(boss.hp), TRIBE.BOSS_HP, boss.anim],
+      m: minions.filter((m) => !(m.mode === 3 && lastNow - m.deadAt > TRIBE.DEATH_LIE * 1000)).map((m) => [m.id, r2(m.x), r2(m.z), r2(m.ry), m.mode, Math.ceil(m.hp), m.atkN]),
+    };
   }
 
-  // 전방위 빛: 정면으로 보고 있으면 실명, 등 돌리면 무효
-  _novaRelease(players) {
-    const c = this.cfg, b = this.boss, cosLim = Math.cos(c.novaFrontDeg * Math.PI / 180);
-    this._fx({ t: 'nova', x: b.x, y: b.y, z: b.z, range: c.novaRange });
-    for (const p of players) {
-      const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz);
-      if (d > c.novaRange || d < 0.01) continue;
-      const L = this.looks.get(p.id);
-      let facing = true;
-      if (L) { const ll = Math.hypot(L.fx, L.fz) || 1; facing = ((L.fx / ll) * (dx / d) + (L.fz / ll) * (dz / d)) > cosLim; }
-      if (facing) {
-        if (this.host.applyStatus) this.host.applyStatus(p.id, 'blind', c.novaBlindSec);
-        this.io.to(p.id).emit('tribe:blind', { sec: c.novaBlindSec });
-      }
-    }
-  }
-
-  _tickDrop(dt, players) {
-    const c = this.cfg, b = this.boss, j = b.jump;
-    j.t += dt;
-    const k = Math.min(1, j.t / c.jumpTime);
-    b.x = j.sx + (j.ex - j.sx) * k; b.z = j.sz + (j.ez - j.sz) * k;
-    b.y = j.sy + (j.ey - j.sy) * k + Math.sin(k * Math.PI) * 7;
-    b.anim = 'jump';
-    if (k >= 1) {
-      b.y = j.ey; b.anim = 'land'; this.phase = 'ground'; b.atkCd = 1.5; b.jump = null;
-      this._fx({ t: 'land', x: b.x, y: b.y, z: b.z, r: c.landRadius });
-      for (const p of players) {
-        const airborne = (p.y - this.host.getGroundY(p.x, p.z)) > 1.2;     // 점프로 회피 가능
-        if (!airborne && dist2(p.x, p.z, b.x, b.z) <= c.landRadius) this.host.damagePlayer(p.id, c.landDmg, c.bossName);
-      }
-      this.pillarT = Math.max(this.pillarT, 2); this.novaT = Math.max(this.novaT, 4);
-    }
-  }
-
-  _startDying() {
-    this.phase = 'dying'; this.casting = null; this.pending.length = 0; this.deadT = 0;
-    this.boss.anim = 'orb';
-    for (const m of this.minions) if (m.anim !== 'dead') { m.anim = 'dead'; m.deadT = 0; }
-    this._fx({ t: 'dying', dur: this.cfg.deathCharge });
-  }
-
-  // 빛의 구체가 되었다가 폭발 — 무조건 적중, 피가 1 남음
-  _tickDying(dt) {
-    const c = this.cfg, b = this.boss;
-    this.deadT += dt;
-    b.y += dt * 0.8;
-    if (this.deadT >= c.deathCharge) {
-      this._fx({ t: 'explode', x: b.x, y: b.y, z: b.z, range: c.explodeRange });
-      for (const p of this._alive()) if (dist2(p.x, p.z, b.x, b.z) <= c.explodeRange) this.host.setPlayerHp1(p.id);
-      this.phase = 'dead'; this.deadTimer = 0; b.anim = 'dead'; b.hp = 0;
-      if (this.onKill) this.onKill('boss', 'tribe_chief');
-    }
-  }
-
-  _snap(dt, force) {
-    this.snapAcc += dt;
-    if (!force && this.snapAcc < 0.1) return;
-    this.snapAcc = 0;
-    const b = this.boss, r = (n) => Math.round(n * 100) / 100;
-    this.io.emit('tribe:state', {
-      phase: this.phase, engaged: this.engaged,
-      boss: { x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(b.yaw), hp: Math.ceil(b.hp), max: b.max, anim: b.anim },
-      m: this.minions.filter(m => !(m.anim === 'dead' && m.deadT > 2.5)).map(m => [m.id, r(m.x), r(m.z), r(m.yaw), m.anim, m.hp]),
-    });
-  }
+  return { camp: C, hpMax: TRIBE.BOSS_HP, boss, minions, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot, get engaged() { return engaged; }, get phase() { return phase; } };
 }
