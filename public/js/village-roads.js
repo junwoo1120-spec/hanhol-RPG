@@ -124,39 +124,47 @@ function glowTex() {
 }
 
 // ---------- 길 (띠 모양 메쉬) ----------
-// 단면: 바깥(투명) → 안쪽(불투명) → … → 바깥(투명). 가장자리는 흙색으로 어둡게 번져서 땅과 자연스럽게 이어짐.
-function buildRoadGeometry() {
+// 포장도로: 불투명한 돌바닥 + 양옆에 어두운 연석(가장자리 돌). 연석을 먼저 깔고 그 위에 도로를 깔아서 교차로에서도 깔끔함.
+function ribbon(widthOf, offA, offB, y, shade, tile = 3.2) {
   const pos = [], uv = [], col = [], idx = [];
-  const FADE = 0.7, TILE = 3.2;
   for (const road of ROADS) {
-    const pts = road.pts, hw = road.w / 2;
-    const offs = [-(hw + FADE * 0.5), -(hw - FADE * 0.5), hw - FADE * 0.5, hw + FADE * 0.5];
-    const cols = [[0.78, 0.72, 0.62, 0], [1, 1, 1, 1], [1, 1, 1, 1], [0.78, 0.72, 0.62, 0]];
+    const pts = road.pts, hw = road.w / 2, o = [offA(hw), offB(hw)];
     const base = pos.length / 3;
     let dist = 0;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
       let tx = b[0] - a[0], tz = b[1] - a[1];
       const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
-      const nx = -tz, nz = tx;
       if (i > 0) dist += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      for (let k = 0; k < 4; k++) {
-        pos.push(pts[i][0] + nx * offs[k], Y + 0.07, pts[i][1] + nz * offs[k]);
-        uv.push(offs[k] / TILE + 0.5, dist / TILE);
-        col.push(...cols[k]);
+      for (let k = 0; k < 2; k++) {
+        pos.push(pts[i][0] - tz * o[k], y, pts[i][1] + tx * o[k]);
+        uv.push(o[k] / tile + 0.5, dist / tile);
+        col.push(shade, shade, shade);
       }
-      if (i > 0) {
-        const p = base + (i - 1) * 4, q = base + i * 4;
-        for (let k = 0; k < 3; k++) idx.push(p + k, q + k, p + k + 1, p + k + 1, q + k, q + k + 1);
-      }
+      if (i > 0) { const p = base + (i - 1) * 2, q = base + i * 2; idx.push(p, q, p + 1, p + 1, q, q + 1); }
     }
   }
+  return { pos, uv, col, idx };
+}
+function toGeo({ pos, uv, col, idx }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   return g;
+}
+function mergeRibbons(list) {
+  const out = { pos: [], uv: [], col: [], idx: [] };
+  for (const r of list) { const off = out.pos.length / 3; out.pos.push(...r.pos); out.uv.push(...r.uv); out.col.push(...r.col); out.idx.push(...r.idx.map(i => i + off)); }
+  return out;
+}
+function buildRoadGeometries() {
+  const CURB = 0.38;
+  const road = ribbon(null, hw => -hw, hw => hw, Y + 0.12, 1.0);
+  const curbL = ribbon(null, hw => -hw - CURB, hw => -hw, Y + 0.11, 0.55);
+  const curbR = ribbon(null, hw => hw, hw => hw + CURB, Y + 0.11, 0.55);
+  return { road: toGeo(road), curb: toGeo(mergeRibbons([curbL, curbR])) };
 }
 
 // ---------- 횃불 ----------
@@ -321,20 +329,25 @@ export function buildVillageRoads(scene) {
 
   const offset = (f) => ({ polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f });
 
-  // 길
-  const road = new THREE.Mesh(buildRoadGeometry(), new THREE.MeshLambertMaterial({ map: roadTex(), vertexColors: true, transparent: true, depthWrite: false, ...offset(-3) }));
-  road.renderOrder = 1;
-  group.add(road);
+  // 길: 불투명 포장도로. depthWrite 를 꺼서 겹치는 부분(교차로)이 깜빡이지 않고, renderOrder 로 땅 위에 그려짐
+  const rg = buildRoadGeometries(), tex = roadTex();
+  const mk = (geo, ro, shade) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, depthWrite: false, ...offset(-4) }));
+    m.renderOrder = ro;
+    group.add(m);
+  };
+  mk(rg.curb, 1);
+  mk(rg.road, 2);
 
   // 광장 + 포탈 앞 돌바닥
   const disc = (d, tex, y) => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(d.r, 72).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, ...offset(-4) }));
     m.position.set(d.x, Y + y, d.z);
-    m.renderOrder = 2;
+    m.renderOrder = 3;
     group.add(m);
   };
-  disc(PLAZA, discTex({ star: true, cold: false }), 0.1);
-  for (const p of PADS) disc(p, discTex({ star: false, cold: true }), 0.1);
+  disc(PLAZA, discTex({ star: true, cold: false }), 0.14);
+  for (const p of PADS) disc(p, discTex({ star: false, cold: true }), 0.14);
 
   buildTorches(group);
   scene.add(group);
