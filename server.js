@@ -134,6 +134,12 @@ let flytrapSim = null, FLY_CFG = null;
 // ---------- 아이템 · 스킬북 (인벤토리 / 배우기 / 장착) ----------
 // 목록·설명·확률·수치는 public/js/items.mjs. 로드에 실패해도 게임은 그대로 돌아가요(아이템만 못 얻음).
 // 플레이어 정보: p.inv = [{ id, n }] (인벤토리), p.learned = ['slam'] (배운 스킬), p.slotR = 'slam' | null (R 칸에 장착한 스킬)
+// ---------- 직업(전직): 전사·궁수·마법사·도적. 설정은 public/js/jobs.mjs ----------
+let JOBS_MOD = null;
+(async () => {
+  try { JOBS_MOD = await import(pathToFileURL(path.join(__dirname, 'public/js/jobs.mjs')).href); }
+  catch (e) { console.error('직업 정보 로드 실패 (전직 없이 계속 진행):', e); }
+})();
 let ITEMS_MOD = null;
 (async () => {
   try { ITEMS_MOD = await import(pathToFileURL(path.join(__dirname, 'public/js/items.mjs')).href); }
@@ -158,7 +164,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, pos });
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, pos });
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -169,6 +175,7 @@ function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하�
 }
 const sendInv = (p) => io.to(p.id).emit('inv', { items: p.inv });
 const sendSkills = (p) => io.to(p.id).emit('skills', { learned: p.learned, slotR: p.slotR });
+const sendJob = (p) => io.to(p.id).emit('job', { job: p.job || null });   // 현재 직업 (null = 초보자)
 const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, expMax: expNeed(p.level), gold: p.gold }); sendStats(p); };   // 레벨업으로 늘어난 스탯 포인트도 같이   // 경험치를 얻었을 때 이걸 부르면 화면 경험치 바가 차올라요
 // 경험치 주기: addExp(p, 숫자) → 다 차면 자동으로 레벨업하고 화면에 알려줘요 (몬스터 처치 등에서 이걸 부르면 돼요)
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
@@ -725,6 +732,7 @@ io.on('connection', (socket) => {
     me.inv = sv ? sv.inv.map((i) => ({ ...i })) : [];
     me.learned = sv ? [...sv.learned] : [];
     me.slotR = sv ? sv.slotR : null;
+    me.job = sv && typeof sv.job === 'string' ? sv.job : null;   // 전직한 직업 (없으면 초보자)
     me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null } : { armor: null, pants: null, weapon: null };
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
@@ -746,7 +754,7 @@ io.on('connection', (socket) => {
     socket.emit('init', { id: socket.id, seed: SEED, spawn, level: me.level, exp: me.exp, expMax: expNeed(me.level), gold: me.gold });
     if (gorillaSim) socket.emit('gorzone', gorillaSim.zone);   // 지도에 칠할 고릴라 구역
     socket.emit('hp', { hp: me.hp, max: me.hpMax });
-    sendInv(me); sendSkills(me); sendGear(me); sendStats(me); sendCraft(me); sendQuests(me);
+    sendInv(me); sendSkills(me); sendJob(me); sendGear(me); sendStats(me); sendCraft(me); sendQuests(me);
     if (caveEnt) socket.emit('cave', caveEnt);   // 동굴 입구 위치 (아직 계산 전이면 계산이 끝났을 때 전체에게 보냄)
   });
 
@@ -789,7 +797,7 @@ io.on('connection', (socket) => {
   // 화면이 준비되면 인벤토리·스킬 정보를 한 번 더 요청 (접속 직후에 보낸 것을 놓쳤을 때 대비)
   socket.on('sync', () => {
     const p = players.get(socket.id);
-    if (p && p.inv) { sendInv(p); sendSkills(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); }
+    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); }
   });
   // 장비 장착: 인벤토리의 갑옷/신발을 해당 칸에 입음 (이미 입은 게 있으면 서로 바뀜)
   socket.on('wear', (d) => {
@@ -1029,6 +1037,44 @@ io.on('connection', (socket) => {
     if (gorillaSim) gorillaSim.playerSquare(p, now, sq);
     if (rafflesiaSim) rafflesiaSim.playerSquare(p, now, sq);
     if (flytrapSim) flytrapSim.playerSquare(p, now, sq);
+  });
+
+  // 전직: 마을 전직 NPC 가까이에서 직업을 고르면 바뀌어요 (레벨 JOB_LEVEL_REQ 이상, 언제든 다른 직업으로 변경 가능)
+  socket.on('job:change', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !d || typeof d.job !== 'string') return;
+    const J = JOBS_MOD.JOBS[d.job], npc = JOBS_MOD.JOB_NPCS[d.job];
+    if (!J || !npc) return;
+    const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
+    if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
+    if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
+    p.job = d.job;
+    p.skillCd = p.skillCd || {};
+    p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
+    saveProfile(p); sendJob(p);
+    reply(true, J.name + '(으)로 전직했습니다! T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.');
+  });
+  // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
+  socket.on('jobskill', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !p.job || !d || typeof d.id !== 'string') return;
+    const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
+    if (!J || J.id !== d.id) return;
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    if (!sims.length) return;
+    const now = Date.now();
+    p.skillCd = p.skillCd || {};
+    if (now < (p.skillCd.job || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
+    p.skillCd.job = now + J.cd * 1000;
+    socket.broadcast.emit('jobfx', { id: socket.id, skill: J.id, x: p.x, y: p.y, z: p.z, ry: p.ry });
+    if (J.kind === 'arc') {
+      const hits = J.hits || 1, gap = (J.gap || 0.15) * 1000;
+      for (let i = 0; i < hits; i++) for (const s of sims) s.playerSkill(p, J.id, now + i * gap);
+    } else {   // 내 앞 ahead m 지점을 중심으로 한 정사각형, delay 초 뒤 피해
+      const sq = { cx: p.x + Math.sin(p.ry) * J.ahead, cz: p.z + Math.cos(p.ry) * J.ahead, ry: p.ry, half: J.size / 2, dmg: J.dmg, delay: J.delay };
+      for (const s of sims) s.playerSquare(p, now, sq);
+    }
   });
 
   // 대쉬 (Q): 이동 자체는 클라이언트가 하고(5m), 서버는 쿨타임(1초)만 확인해서 다른 플레이어에게 이펙트를 알려줌
