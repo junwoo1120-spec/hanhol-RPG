@@ -14,6 +14,8 @@ import { createZoneBanner } from './zone-banner.js';
 import { createMosquitoFx } from './mosquito-fx.js';
 import { createStatusUI } from './status-ui.js';
 import { createVillageChief } from './npc.js';
+import { createJobNpc } from './npc-jobs.js';
+import { JOBS, JOB_NPCS, JOB_LEVEL_REQ, JOB_TALK_RANGE } from './jobs.mjs';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { ITEMS, SKILL_INFO, INV_CAP, SLAM, GEAR_SLOT_NAME, CRAFT_RECIPES, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=10';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
@@ -647,6 +649,11 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   buildHouses(scene);   // 여관 + 마을 집들
   // 마을 이장 NPC: 여관 정문 앞 (자리는 village-layout.js 의 CHIEF). 퀘스트 상태에 따라 머리 위에 '!' / '?' 가 떠요
   const chief = createVillageChief({ scene, x: CHIEF.x, y: T.height(CHIEF.x, CHIEF.z), z: CHIEF.z, ry: CHIEF.ry });
+  // 전직 NPC 4명 (전사·궁수·마법사·도적). 위치는 jobs.mjs 의 JOB_NPCS. 못 만들어도 게임은 그대로 돌아가요
+  let jobNpcs = [];
+  try {
+    jobNpcs = Object.entries(JOB_NPCS).map(([kind, p]) => createJobNpc({ scene, x: p.x, y: T.height(p.x, p.z), z: p.z, ry: p.ry, kind, label: '[' + JOBS[kind].name + '] ' + JOBS[kind].npc, color: JOBS[kind].color }));
+  } catch (err) { console.error('전직 NPC 생성 실패:', err); jobNpcs = []; }
 
   // 청크 공통 인덱스 (해상도별로 한 번만 만들어 재사용)
   const indexCache = {};
@@ -1100,6 +1107,9 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let runOn = false;       // 달리기 켜짐
   let idleTime = 0;
   let uiOpen = false;      // 인벤토리/장비/스킬/특성 창이 열려 있는지
+  let myJob = null;        // 전직한 직업 id ('warrior' | 'archer' | 'mage' | 'rogue' | null = 초보자)
+  let talkJob = null;      // 지금 대화 중인 전직 NPC 의 직업 (이장과 대화 중이면 null)
+  let jobMsg = '';         // 서버가 알려준 전직 결과 메시지
   let pinching = false;    // 두 손가락 확대/축소 중인지
   let zoomRaw = 1;         // 카메라 거리 배율 (작을수록 확대)
   const ZOOM_MIN = 0.1, ZOOM_FP = 0.12, ZOOM_MAX = 2.2;   // ZOOM_FP 이하로 끝까지 확대하면 1인칭
@@ -1426,6 +1436,11 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
       }
       const di = nearestDoor(me.x, me.z, me.y);    // 복도 방의 방문들
       return di >= 0 ? doorAction(di) : null;
+    }
+    for (const n of jobNpcs) {   // 광장의 전직 NPC 옆: 대화
+      if (Math.hypot(me.x - n.x, me.z - n.z) < JOB_TALK_RANGE && Math.abs(me.y - n.group.position.y) < 3) {
+        return { text: JOBS[n.kind].npc + '와(과) 대화', x: n.x, y: n.group.position.y + (n.kind === 'mage' ? 4.0 : 3.4), z: n.z, run: () => openJobTalk(n.kind) };
+      }
     }
     if (Math.hypot(me.x - CHIEF.x, me.z - CHIEF.z) < 3.2 && Math.abs(me.y - chief.group.position.y) < 3) {   // 마을 이장 옆: 대화
       return { text: '이장과 대화', x: CHIEF.x, y: chief.group.position.y + 3.4, z: CHIEF.z, run: openChiefTalk };
@@ -2215,7 +2230,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     const left =
       '<div class="scr-card"><div class="scr-prof"><img src="/ui/status_frame.png" alt="" draggable="false"><div class="scr-pi">' +
       '<div class="scr-lvl">Lv. ' + PLAYER.level + '</div><div class="scr-nick"></div><div class="scr-hr"></div>' +
-      '<div class="scr-kv"><span>직업</span><span>초보자</span></div><div class="scr-kv"><span>길드</span><span>없음</span></div><div class="scr-hr"></div>' +
+      '<div class="scr-kv"><span>직업</span><span>' + esc(myJob && JOBS[myJob] ? JOBS[myJob].name : '초보자') + '</span></div><div class="scr-kv"><span>길드</span><span>없음</span></div><div class="scr-hr"></div>' +
       scrBar('xp', '경험치', PLAYER.exp, PLAYER.expMax) + scrBar('hp', 'HP', PLAYER.hp, PLAYER.hpMax) + scrBar('mp', 'MP', PLAYER.mp, PLAYER.mpMax) +
       '</div></div></div>' +
       '<div class="scr-card"><div class="scr-h"><img src="/ui/orn_diamond.png" alt="">기본 정보</div>' +
@@ -2817,12 +2832,14 @@ body.tw-open .toast{z-index:90}
   document.body.appendChild(talkEl);
   let talkOn = false, talkOpenT = 0, talkTimer = 0, talkMode = '', talkFull = '', talkPos = 0, talkPending = '';
   const talkChoices = () => {   // 지금 대화 상태의 선택지: [{ t: 글, a: 동작 }]
+    if (talkJob) return jobTalkChoices();
     if (talkMode === 'intro') return [{ t: CHIEF_TALK.introChoices[0], a: 'accept' }, { t: CHIEF_TALK.introChoices[1], a: 'decline' }];
     if (talkMode === 'ready') return [{ t: CHIEF_TALK.readyChoice, a: 'complete' }];
     if (talkMode === 'rewarded' && curQuest()) return [{ t: '이야기 계속 듣기', a: 'next' }, { t: CHIEF_TALK.close, a: 'close' }];   // 다음 퀘스트 이야기로 이어져요
     return [{ t: CHIEF_TALK.close, a: 'close' }];
   };
   function talkText() {
+    if (talkJob) return jobTalkText();
     const def = talkQ && QUEST_DEFS[talkQ], tk = (talkQ && CHIEF_TALK.quests[talkQ]) || {};
     if (!def) return CHIEF_TALK.done;
     if (talkMode === 'intro') return tk.intro || CHIEF_TALK.intro;
@@ -2840,7 +2857,7 @@ body.tw-open .toast{z-index:90}
     talkFull = talkText();
     talkPos = 0;
     talkPending = '';
-    talkEl.innerHTML = '<div class="ct-box"><div class="ct-name">' + esc(CHIEF_TALK.name) + '</div><div class="ct-tx"></div><div class="ct-more">▼</div>' +
+    talkEl.innerHTML = '<div class="ct-box"><div class="ct-name">' + esc(talkJob ? '[' + JOBS[talkJob].name + '] ' + JOBS[talkJob].npc : CHIEF_TALK.name) + '</div><div class="ct-tx"></div><div class="ct-more">▼</div>' +
       '<div class="ct-ch">' + talkChoices().map((c, i) => '<button data-ta="' + c.a + '"><i>' + (i + 1) + '</i>' + esc(c.t) + '</button>').join('') + '</div></div>';
     clearInterval(talkTimer);
     talkTimer = setInterval(() => { talkPos += 1; talkDraw(); }, 28);
@@ -2855,7 +2872,53 @@ body.tw-open .toast{z-index:90}
     if (ch) ch.style.display = done ? 'flex' : 'none';
     if (more) more.style.display = done ? 'none' : 'block';
   }
+  // ---------- 전직 NPC 대화 (이장과 같은 대화창을 같이 써요) ----------
+  const jobCur = () => (myJob && JOBS[myJob] ? JOBS[myJob].name : '초보자');
+  function jobTalkText() {
+    const J = JOBS[talkJob];
+    if (talkMode === 'jskill') return '[T 키 전용 스킬] ' + J.skill.name + '\n' + J.skill.desc;
+    if (talkMode === 'jmsg') return jobMsg;
+    if (myJob === talkJob) return '이미 ' + J.name + '이군요. 그 길을 계속 걸어가세요.\n(현재 직업: ' + jobCur() + ')';
+    return J.intro + '\n\n(전직 조건: Lv.' + JOB_LEVEL_REQ + ' 이상 · 현재 직업: ' + jobCur() + ' · 지금 Lv.' + PLAYER.level + ')';
+  }
+  function jobTalkChoices() {
+    const J = JOBS[talkJob], take = myJob === talkJob ? [] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
+    if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
+    if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
+    return [...take, { t: '전용 스킬이 궁금합니다', a: 'jskill' }, { t: '그만 이야기하기', a: 'close' }];
+  }
+  function jobTalkAct(a) {
+    if (a === 'jback') { talkMode = 'jintro'; renderTalk(); return; }
+    if (a === 'jskill') { talkMode = 'jskill'; renderTalk(); return; }
+    if (a === 'jtake') { if (talkPending) return; talkPending = 'job'; socket.emit('job:change', { job: talkJob }); }   // 레벨·거리는 서버가 확인하고 job:result 로 답해요
+  }
+  function openJobTalk(kind) {
+    closeTrade();
+    closeQuest();
+    closeCraft();
+    winEl.style.display = 'none';
+    scrEl.classList.remove('open', 'show');
+    talkJob = kind;
+    talkOn = true;
+    talkOpenT = performance.now();
+    talkMode = 'jintro';
+    renderTalk();
+    talkEl.style.display = 'flex';
+    if (!uiOpen) {
+      uiOpen = true;
+      document.body.classList.add('uw-open');
+      for (const k in keys) keys[k] = false;
+      jumpHeld = false;
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch (err) { /* 무시 */ }
+    }
+  }
+  socket.on('job:result', (d) => {   // 전직 결과 (성공/실패 이유)
+    if (!d) return;
+    jobMsg = String(d.msg || '');
+    if (talkOn && talkJob) { talkMode = 'jmsg'; renderTalk(); } else toast(jobMsg);
+  });
   function openChiefTalk() {
+    talkJob = null;
     closeTrade();
     closeQuest();
     closeCraft();
@@ -2876,11 +2939,13 @@ body.tw-open .toast{z-index:90}
   }
   function closeChiefTalk() {
     talkOn = false;
+    talkJob = null;
     clearInterval(talkTimer);
     talkEl.style.display = 'none';
   }
   function talkAct(a) {   // 선택지 동작
     if (a === 'close') { closeWin(); return; }
+    if (talkJob) { jobTalkAct(a); return; }
     if (a === 'decline') { talkMode = 'declined'; renderTalk(); return; }
     if (a === 'next') { talkMode = talkStartMode(); renderTalk(); return; }
     if (talkPending) return;   // 서버 답을 기다리는 중
@@ -2897,7 +2962,7 @@ body.tw-open .toast{z-index:90}
   });
   window.addEventListener('keydown', (e) => {   // 키보드: 1·2 로 선택, 스페이스·엔터·E 는 대사 넘기기/첫 선택지
     if (!talkOn || e.repeat || performance.now() - talkOpenT < 300) return;   // 대화를 연 그 E 키가 바로 대사 넘기기로 처리되지 않게
-    const n = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1 }[e.code];
+    const n = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 }[e.code];
     const list = talkChoices();
     if (talkPos < talkFull.length) { if (['Space', 'Enter', 'NumpadEnter', 'KeyE'].includes(e.code) || n !== undefined) { talkPos = talkFull.length; talkDraw(); } return; }
     if (n !== undefined && list[n]) talkAct(list[n].a);
@@ -3186,6 +3251,30 @@ body.tw-open .toast{z-index:90}
     .then((m) => { skillFx = m.createSkillFx(scene); })
     .catch((err) => console.error('스킬 이펙트 로드 실패:', err));
 
+  // ---------- 직업 전용 스킬 (T 칸) ----------
+  // 전직하면 T 칸에 직업 스킬이 들어와요. 피해·범위·쿨타임은 서버(server.js 'jobskill' + jobs.mjs), 여기는 입력과 연출·쿨타임 표시.
+  function applySlotT() {
+    const def = SKILL_SLOTS.find((x) => x.key === 'T'), sk = myJob && JOBS[myJob] ? JOBS[myJob].skill : null;
+    def.id = sk ? sk.id : null;
+    def.name = sk ? sk.name : '없음';
+    def.cd = sk ? sk.cd : 0;
+    if (refreshSkillBar) refreshSkillBar();
+  }
+  socket.on('job', (d) => {
+    myJob = d && JOBS[d.job] ? d.job : null;
+    applySlotT();
+    if (scrEl.classList.contains('open')) renderScr();
+  });
+  let jobFx = null;
+  import('./job-fx.js')
+    .then((m) => { jobFx = m.createJobFx(scene, T); })
+    .catch((err) => console.error('직업 스킬 이펙트 로드 실패:', err));
+  socket.on('jobfx', (d) => {   // 다른 플레이어의 직업 스킬 (이펙트)
+    const remote = d && remotes.get(d.id);
+    if (!remote || !jobFx) return;
+    try { jobFx.play(d.skill, remote.g.position.x, remote.g.position.y, remote.g.position.z, Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); }
+  });
+
   // ---------- 대쉬 (Q) ----------
   // 이동 입력 방향(앞·옆·뒤 아무 쪽이나)으로 5m 를 0.18초 만에 돌진. 입력이 없으면 바라보는 앞쪽. 쿨타임 1초.
   // 이동은 일반 이동과 같은 충돌(나무·바위·건물·방 벽)을 적용해요. 서버는 쿨타임만 확인하고 다른 플레이어에게 이펙트를 알려줘요.
@@ -3229,6 +3318,14 @@ body.tw-open .toast{z-index:90}
     if (uiOpen || dead || held) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
+    if (key === 'T' && myJob && JOBS[myJob] && def.id === JOBS[myJob].skill.id) {   // 직업 전용 스킬: 검이 없어도 씀
+      if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
+      skillReadyAt[def.id] = performance.now() + def.cd * 1000;
+      socket.emit('jobskill', { id: def.id });
+      if (jobFx) { try { jobFx.play(def.id, myAvatar.position.x, myAvatar.position.y, myAvatar.position.z, me.ry); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); } }
+      if ((def.id === 'rage' || def.id === 'shadow') && isWeaponEquipped(myRig)) startWeaponSweep(myRig);   // 검을 들고 있으면 휘두르는 모션도
+      return;
+    }
     if (!isWeaponEquipped(myRig)) return;   // 검을 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
     const left = (skillReadyAt[def.id] || 0) - performance.now();
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
@@ -3949,6 +4046,7 @@ body.tw-open .toast{z-index:90}
     } else camera.lookAt(tx, ty, tz);
     updateCritPops(dt);   // 치명타 글씨 위치·사라짐
     chief.update(dt, me);   // 이장: 숨쉬기·눈 깜빡임·가까이 오면 바라봄
+    for (const n of jobNpcs) n.update(dt, me);   // 전직 NPC 4명도 같은 움직임
     updateDoorHint();   // 문 옆에 뜨는 반투명 안내 (카메라 위치가 정해진 뒤에 화면 좌표로 바꿈)
 
     // 물속 효과: 카메라가 수면 아래로 내려가면 시야가 푸르러지고 멀리는 뿌옇게 보임
@@ -4051,6 +4149,7 @@ body.tw-open .toast{z-index:90}
     }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
+    if (jobFx) { try { jobFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류 (이펙트만 끕니다):', err); jobFx = null; } }
     if (cave && !curCave && !diving && curRoom < 0) {   // 땅 위에서 동굴 구멍(검은 원) 안으로 들어서면 떨어져 동굴로
       const en = cave.entrance;
       if (Math.abs(me.y - en.y) < 8 && Math.hypot(me.x - en.x, me.z - en.z) < en.dive) {
