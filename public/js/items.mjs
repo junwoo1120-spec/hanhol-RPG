@@ -4,9 +4,11 @@
 export const INV_CAP = Infinity;              // 인벤토리 칸 수: 무제한 (숫자로 바꾸면 그 칸 수까지만 가질 수 있어요. 서로 다른 아이템 종류 기준, 같은 아이템은 겹쳐 쌓임)
 export const BOSS_BOOK_CHANCE = 0.01;         // 보스를 잡을 때 스킬북이 나올 확률 (보스에게 피해를 준 사람마다 따로 굴려요)
 
+import { PLAYER_ATK } from './goblin-ai.mjs';
+
 // 플레이어가 쓰는 '내려찍기' (오크 대전사의 스킬을 책으로 배운 것)
 export const SLAM = {
-  DAMAGE: 40,        // 범위 안 몬스터 전부에게 주는 피해 (휩쓸기 5 · 평타 2 와 비교해 보세요)
+  DAMAGE: PLAYER_ATK.DAMAGE * 6,   // 범위 안 몬스터 전부에게 주는 피해: 평타 데미지의 6배 (평타와 같이 STR·무기 배율이 곱해져요)
   COOLDOWN: 10,      // 쿨타임(초)
   SIZE: 10,          // 정사각형 한 변 길이(m). 쓰는 사람을 중심으로, 바라보던 방향에 맞춰 고정
   DELAY: 0.6,        // 스킬을 누르고 땅을 찍을 때까지(초). 그 사이에 노란 네모로 범위가 보여요
@@ -48,10 +50,6 @@ export const ITEMS = {
   // 제작 무기: 대장간 제작대에서 만들어요 (CRAFT_RECIPES). 장착하면 손에 드는 무기가 돌 검으로 바뀌고, 공격력(평타·스킬 전부)이 dmg 배가 돼요 (돌 검 1.4배, 오크 도끼 2.2배). 공격 속도는 나무검과 같아요
   stone_sword: { name: '돌 검', kind: 'gear', slot: 'weapon', weapon: 'stone_sword', dmg: 1.4, stack: false, icon: '🗡️', img: '/ui/stone_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>돌 검으로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '단단한 돌을 갈아 만든 검입니다.<br>나무검보다 1.4배 강합니다.' },
   // 철 (골렘이 떨어뜨림) · 철검 (대장간 제작: 마정석 300개 + 철 50개). 철검은 돌 검보다 희고 반짝이는 은빛이에요. 공격력 배율 dmg 는 여기서 바꿔요
-  // 직업 무기: 전직 NPC 에게 전직하면 한 번 받아요 (jobs.mjs 의 JOB_WEAPON). 모양은 weapon-designs.mjs, 모션은 지금 나무검과 같아요. 그림 파일(img)이 없어서 이모지로 보여요
-  hunter_bow: { name: '숲지기의 장궁', kind: 'gear', slot: 'weapon', weapon: 'hunter_bow', dmg: 1.4, stack: false, icon: '🏹', label: '무기', note: '장착하면 들고 있는 무기가<br>숲지기의 장궁으로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '단풍나무와 호두나무를 겹쳐 만든 장궁입니다.<br>초록 상감과 금빛 장식, 깃털 부적이 달려 있어요.' },
-  star_staff: { name: '별빛 수정 지팡이', kind: 'gear', slot: 'weapon', weapon: 'star_staff', dmg: 1.4, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>별빛 수정 지팡이로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '금빛 발톱이 빛나는 수정을 감싼 지팡이입니다.<br>초승달 장식 주위로 작은 수정 조각이 떠다녀요.' },
-  shadow_dagger: { name: '그림자 송곳니', kind: 'gear', slot: 'weapon', weapon: 'shadow_dagger', dmg: 1.4, stack: false, icon: '🗡️', label: '무기', note: '장착하면 들고 있는 무기가<br>그림자 송곳니로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '살짝 휜 어두운 강철 날에 보랏빛 룬이 빛나는 단검입니다.<br>송곳니 모양 날밑 가운데에 붉은 보석이 박혀 있어요.' },
   iron: { name: '철', kind: 'material', icon: '🔩', img: '/ui/iron.png', label: '재료', desc: '단단하고 묵직한 철 덩어리입니다.<br>대장간에서 무기를 만들 때 쓰여요.' },
   iron_sword: { name: '철검', kind: 'gear', slot: 'weapon', weapon: 'iron_sword', dmg: 3, stack: false, icon: '⚔️', img: '/ui/iron_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>철검으로 바뀌어요.<br>공격력이 나무검의 3배예요.', desc: '단단한 철을 벼려 만든 검입니다.<br>돌 검보다 희고 반짝입니다.' },
   orc_heart: { name: '오크 심장', kind: 'material', icon: '❤️', img: '/ui/orc_heart.png', label: '재료', desc: '오크의 거대한 심장 입니다.<br>어딘가에 쓰일지도 모릅니다...' },
