@@ -46,6 +46,10 @@ export const ITEMS = {
   golem_core: { name: '골렘 코어', kind: 'material', icon: '🔷', img: '/ui/items/golem_core.png', label: '재료', desc: '골렘의 눈에 박혀 있던 빛나는 보석입니다.' },
   orc_hide: { name: '오크 가죽', kind: 'material', icon: '🟩', img: '/ui/orc_hide.png', label: '재료', desc: '냄새나는 오크 가죽 입니다.' },
   // 무기 장비: 장착하면 손에 드는 무기가 오크 도끼로 바뀌고, 평타·휩쓸기·내려찍기 모션도 도끼 전용이 돼요 (weapon.js 의 MOTION.orc_axe)
+  // 전직 퀘스트용 무기 (전직 NPC 가 퀘스트를 받을 때 줘요). 공격력 배율 dmg 는 여기서 바꿔요
+  //  나무 지팡이: 나무검처럼 휘둘러요 (배율 1) / 나무 활: 평타가 화살이 돼요 (기본 공격 2 × 2 = 데미지 4)
+  wooden_staff: { name: '나무 지팡이', kind: 'gear', slot: 'weapon', weapon: 'wooden_staff', dmg: 1, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 지팡이로 바뀌어요.<br>공격력은 나무검과 같아요.', desc: '마법사 전직 퀘스트에서 받은 나무 지팡이입니다.<br>끝에 작은 구슬이 박혀 있어요.' },
+  wooden_bow: { name: '나무 활', kind: 'gear', slot: 'weapon', weapon: 'wooden_bow', dmg: 2, stack: false, icon: '🏹', label: '무기', note: '장착하고 공격하면 화살이 나가요.<br>화살 한 발 데미지 4.', desc: '궁수 전직 퀘스트에서 받은 나무 활입니다.<br>공격하면 화살이 날아가요. (데미지 4)' },
   orc_axe: { name: '오크 도끼', kind: 'gear', slot: 'weapon', weapon: 'orc_axe', dmg: 2.2, stack: false, icon: '🪓', img: '/ui/orc_axe.png', label: '무기', note: '장착하면 들고 있는 무기가<br>오크 도끼로 바뀌어요.<br>공격력이 나무검의 2.2배예요.', desc: '오크가 쓰던 낡은 도끼 입니다.<br>나무검보다 2.2배 강합니다.' },
   // 제작 무기: 대장간 제작대에서 만들어요 (CRAFT_RECIPES). 장착하면 손에 드는 무기가 돌 검으로 바뀌고, 공격력(평타·스킬 전부)이 dmg 배가 돼요 (돌 검 1.4배, 오크 도끼 2.2배). 공격 속도는 나무검과 같아요
   stone_sword: { name: '돌 검', kind: 'gear', slot: 'weapon', weapon: 'stone_sword', dmg: 1.4, stack: false, icon: '🗡️', img: '/ui/stone_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>돌 검으로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '단단한 돌을 갈아 만든 검입니다.<br>나무검보다 1.4배 강합니다.' },
