@@ -17,6 +17,7 @@ import { createVillageChief } from './npc.js';
 import { createJobNpc } from './npc-jobs.js';
 import { JOBS, JOB_NPCS, JOB_LEVEL_REQ, JOB_TALK_RANGE, JOB_QUESTS, jobQuestText } from './jobs.mjs';
 import { createArrowFx } from './arrow-fx.js';
+import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { ITEMS, SKILL_INFO, INV_CAP, SLAM, GEAR_SLOT_NAME, CRAFT_RECIPES, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=10';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
@@ -1108,6 +1109,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let runOn = false;       // 달리기 켜짐
   let idleTime = 0;
   let uiOpen = false;      // 인벤토리/장비/스킬/특성 창이 열려 있는지
+  let myJq = {};           // 전직 퀘스트 진행 { 직업id: { st: 'active'|'done', n } } (서버가 알려줘요)
   let myJob = null;        // 전직한 직업 id ('warrior' | 'archer' | 'mage' | 'rogue' | null = 초보자)
   let talkJob = null;      // 지금 대화 중인 전직 NPC 의 직업 (이장과 대화 중이면 null)
   let jobMsg = '';         // 서버가 알려준 전직 결과 메시지
@@ -1127,11 +1129,15 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let mosqFx = null;
   try { mosqFx = createMosquitoFx({ scene, T, avatar: myAvatar }); } catch (err) { console.error('모기 로드 오류 (모기만 끕니다):', err); }
   let arrowFx = null;   // 활로 쏜 화살 (피해는 서버, 여기는 모양만)
+  let arrowRange = null;   // 서버가 알려 준 화살 날아갈 거리 (가장 가까운 목표까지)
+  let orbFx = null;   // 마법사 마나 구체 (피해는 서버, 여기는 모양만)
+  try { orbFx = createManaOrbFx(scene); } catch (err) { console.error('마나 구체 연출 로드 오류 (구체 모양만 끕니다):', err); }
   try { arrowFx = createArrowFx(scene); } catch (err) { console.error('화살 연출 로드 오류 (화살 모양만 끕니다):', err); }
   setWeaponHandlers(myRig, {
     onStart: (side) => {   // 공격 모션이 시작될 때 한 번만 알림 (s = 베는 방향 0/1, 서버가 쿨다운을 다시 검사)
       socket.emit('atk', { s: side });
-      if (arrowFx && gearEq.weapon === 'wooden_bow') setTimeout(() => { try { arrowFx.spawn(myAvatar.position.x, myAvatar.position.y + 1.7, myAvatar.position.z, me.ry); } catch (err) { /* 무시 */ } }, 110);   // 활을 놓는 순간에 화살이 나가요
+      arrowRange = null;   // 서버가 알려 주는 날아갈 거리 ('ad') 를 기다림
+      if (arrowFx && gearEq.weapon === 'wooden_bow') setTimeout(() => { try { arrowFx.spawn(myAvatar.position.x, myAvatar.position.y + 1.7, myAvatar.position.z, me.ry, arrowRange); } catch (err) { /* 무시 */ } }, 110);   // 활을 놓는 순간에 화살이 나가요
     },
     onHit: null                          // 시각상 타격 프레임. 피해는 나중에 서버 판정(server.js resolveAttack)으로 확정
   });
@@ -2728,6 +2734,24 @@ body.tw-open .toast{z-index:90}
         rewards: [{ kind: 'exp', text: '경험치 ' + def.reward.exp }].concat((def.reward.items || []).map((r) => ({ kind: 'item', text: ITEMS[r.id].name + ' ' + r.n + '개' }))),
       });
     }
+    for (const [job, jq] of Object.entries(JOB_QUESTS)) {   // 전직 퀘스트도 같은 퀘스트 창에 보여요
+      const st = myJq[job];
+      if (!st || !JOBS[job]) continue;
+      const need = jq.n, have = st.st === 'done' ? need : Math.min(need, st.n), done = st.st === 'done';
+      const sv = jq.stat ? (PLAYER.stats && PLAYER.stats[jq.stat.k]) || 0 : 0, statOk = !jq.stat || sv >= jq.stat.n, ready = !done && have >= need && statOk;
+      const goals = [{ text: jq.kind === 'kill' ? jq.weaponName + '로 ' + jq.mobName + ' 잡기' : jq.kind === 'onehit' ? '몬스터를 한 방에 처치하기' : jq.weaponName + '로 화살을 쏴서 ' + jq.mobName + ' 맞추기', dist: have + ' / ' + need }];
+      if (jq.stat) goals.push({ text: jq.stat.name + ' 스탯 ' + jq.stat.n + ' 찍기', dist: Math.min(sv, jq.stat.n) + ' / ' + jq.stat.n });
+      if (done) goals.push({ text: JOBS[job].npc + '에게 가서 전직하기', dist: '' });
+      else if (ready) goals.push({ text: JOBS[job].npc + '에게 가서 퀘스트 완료하기', dist: '' });
+      QUESTS.push({
+        id: 'job_' + job, title: '[전직] ' + JOBS[job].name + ' · ' + jq.title, status: done ? 'done' : 'active',
+        summary: done ? '완료! ' + JOBS[job].npc + '에게 가서 전직하세요' : ready ? JOBS[job].npc + '에게 가서 완료하기' : jobQuestText(job),
+        dist: done ? '' : have + ' / ' + need,
+        desc: JOBS[job].npc + '이(가) 내준 전직 시험이다.\n' + jobQuestText(job) + '.\n완료하면 ' + JOBS[job].name + '(으)로 전직할 수 있고, 전직 뒤에 다른 직업으로 바꾸려면 그 직업의 퀘스트를 다시 완료해야 한다.',
+        goals,
+        rewards: [{ kind: 'item', text: (ITEMS[jq.reward] ? ITEMS[jq.reward].name : '무기') + ' (영구)' }, { kind: 'item', text: JOBS[job].name + ' 전직' }],
+      });
+    }
     chief.setMarker(mark);
     if (questOn) renderQuest();
   }
@@ -2880,8 +2904,7 @@ body.tw-open .toast{z-index:90}
   }
   // ---------- 전직 NPC 대화 (이장과 같은 대화창을 같이 써요) ----------
   const jobCur = () => (myJob && JOBS[myJob] ? JOBS[myJob].name : '초보자');
-  let myJq = {};   // 전직 퀘스트 진행 { 직업id: { st: 'active'|'done', n } } (서버가 알려줘요)
-  socket.on('jq', (d) => { myJq = (d && d.jq) || {}; });
+  socket.on('jq', (d) => { myJq = (d && d.jq) || {}; refreshQuests(); });
   function jqInfo(job) {   // 퀘스트 진행 글 (대화창용)
     const q = JOB_QUESTS[job], st = myJq[job];
     if (!q) return '';
@@ -2901,7 +2924,8 @@ body.tw-open .toast{z-index:90}
   function jobTalkChoices() {
     const J = JOBS[talkJob], jst = myJq[talkJob];
     // 전직 퀘스트: 받기 → 진행 → 완료 → 전직 (한 번 완료하면 언제든 다시 전직 가능)
-    const take = myJob === talkJob ? [] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
+    const gv = JOB_QUESTS[talkJob] && JOB_QUESTS[talkJob].give, lost = gv && ITEMS[gv] && !invItems.some((i) => i.id === gv) && gearEq.weapon !== gv;   // 퀘스트 무기를 잃어버렸으면 다시 받을 수 있어요
+    const take = myJob === talkJob ? [] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
     if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     return [...take, { t: '전용 스킬이 궁금합니다', a: 'jskill' }, { t: '그만 이야기하기', a: 'close' }];
@@ -3209,7 +3233,7 @@ body.tw-open .toast{z-index:90}
         setRemoteWeapon(remote.g.userData.rig, p.eq);          // 장착/해제 모션 재생
       }
 
-      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (p.gm & 64) ? 'wooden_bow' : (p.gm & 32) ? 'wooden_staff' : (p.gm & 16) ? 'iron_sword' : (p.gm & 8) ? 'stone_sword' : (p.gm & 4) ? 'orc_axe' : 'wooden_sword'); }   // 다른 플레이어가 입은 옷
+      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (p.gm & 256) ? 'wooden_dagger' : (p.gm & 128) ? 'wooden_greatsword' : (p.gm & 64) ? 'wooden_bow' : (p.gm & 32) ? 'wooden_staff' : (p.gm & 16) ? 'iron_sword' : (p.gm & 8) ? 'stone_sword' : (p.gm & 4) ? 'orc_axe' : 'wooden_sword'); }   // 다른 플레이어가 입은 옷
       remote.eq = !!p.eq;
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
@@ -3227,12 +3251,29 @@ body.tw-open .toast{z-index:90}
   });
 
   // 다른 플레이어의 평타 모션 (서버가 장착·쿨다운을 검사한 뒤 전달)
+  socket.on('orb', (d) => {   // 내 마나 구체: 서버가 쏘기로 확정했을 때만 (마나가 모자라면 안 옴). 지팡이를 휘두르는 순간에 맞춰 나가요
+    if (!orbFx || !d || !Number.isFinite(d.d)) return;
+    setTimeout(() => { try { orbFx.spawn(myAvatar.position.x, myAvatar.position.y + 1.7, myAvatar.position.z, me.ry, d.d); } catch (err) { /* 무시 */ } }, 130);
+  });
+  socket.on('mp', (d) => {   // 마나 (쓰고 회복하는 값은 서버가 정해요)
+    if (!d || !Number.isFinite(d.mp) || !Number.isFinite(d.max) || d.max <= 0) return;
+    PLAYER.mp = d.mp; PLAYER.mpMax = d.max;
+    const mbar = bui.querySelector('.mp .hpmp-in i'), mtxt = bui.querySelector('.mp .hpmp-in span');
+    if (mbar) mbar.style.width = pct(d.mp, d.max) + '%';
+    if (mtxt) mtxt.textContent = fmt(Math.floor(d.mp)) + ' / ' + fmt(d.max);
+    if (scrEl.classList.contains('open')) renderScr();
+  });
+  socket.on('ad', (d) => { if (d && Number.isFinite(d.d)) arrowRange = d.d; });   // 내 화살이 날아갈 거리
   socket.on('atk', (d) => {
     const remote = d && remotes.get(d.id);
     if (remote) startWeaponAttack(remote.g.userData.rig, true, d.s);
+    if (remote && d.o && orbFx) {   // 다른 플레이어(마법사)의 마나 구체
+      const ry = Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y;
+      setTimeout(() => { try { orbFx.spawn(remote.g.position.x, remote.g.position.y + 1.7, remote.g.position.z, ry, d.d); } catch (err) { /* 무시 */ } }, 130);
+    }
     if (remote && d.b && arrowFx) {   // 다른 플레이어가 활을 쏨
       const ry = Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y;
-      setTimeout(() => { try { arrowFx.spawn(remote.g.position.x, remote.g.position.y + 1.7, remote.g.position.z, ry); } catch (err) { /* 무시 */ } }, 110);
+      setTimeout(() => { try { arrowFx.spawn(remote.g.position.x, remote.g.position.y + 1.7, remote.g.position.z, ry, d.d); } catch (err) { /* 무시 */ } }, 110);
     }
   });
 
@@ -3696,14 +3737,15 @@ body.tw-open .toast{z-index:90}
   // 스탯 정보(서버가 정함): 남은 포인트·찍은 값·능력치. MP 바, 평타 속도, 스탯 창을 갱신해요
   socket.on('stats', (d) => {
     if (!d || typeof d !== 'object') return;
+    setTimeout(() => { try { refreshQuests(); } catch (err) { /* 무시 */ } }, 0);   // 전직 퀘스트의 스탯 조건 표시 갱신
     const ok = (v) => Number.isFinite(v);
     if (d.stats) for (const k of ['str', 'dex', 'con', 'int', 'luk', 'agi']) if (ok(d.stats[k])) PLAYER.stats[k] = d.stats[k];
     if (ok(d.pts)) PLAYER.statPts = d.pts;
     if (ok(d.mpMax) && d.mpMax > 0) {
-      PLAYER.mpMax = d.mpMax; PLAYER.mp = d.mpMax;   // MP 를 쓰는 곳이 아직 없어서 늘 가득
+      PLAYER.mpMax = d.mpMax; PLAYER.mp = ok(d.mp) ? Math.min(d.mp, d.mpMax) : d.mpMax;   // 현재 MP 는 서버가 알려줘요 (마나 구체로 쓰고 시간이 지나면 회복)
       const mbar = bui.querySelector('.mp .hpmp-in i'), mtxt = bui.querySelector('.mp .hpmp-in span');
-      if (mbar) mbar.style.width = '100%';
-      if (mtxt) mtxt.textContent = fmt(PLAYER.mp) + ' / ' + fmt(PLAYER.mpMax);
+      if (mbar) mbar.style.width = pct(PLAYER.mp, PLAYER.mpMax) + '%';
+      if (mtxt) mtxt.textContent = fmt(Math.floor(PLAYER.mp)) + ' / ' + fmt(PLAYER.mpMax);
     }
     for (const k of ['dmg', 'crit', 'critDmg', 'drop', 'aspd', 'move']) if (ok(d[k])) PLAYER.st[k] = d[k];
     setWeaponSpeed(myRig, 1 + PLAYER.st.aspd);
@@ -4173,6 +4215,7 @@ body.tw-open .toast{z-index:90}
     }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
+    if (orbFx) { try { orbFx.update(dt); } catch (err) { console.error('마나 구체 연출 오류:', err); orbFx = null; } }
     if (arrowFx) { try { arrowFx.update(dt); } catch (err) { console.error('화살 연출 오류:', err); arrowFx = null; } }
     if (jobFx) { try { jobFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류 (이펙트만 끕니다):', err); jobFx = null; } }
     if (cave && !curCave && !diving && curRoom < 0) {   // 땅 위에서 동굴 구멍(검은 원) 안으로 들어서면 떨어져 동굴로
