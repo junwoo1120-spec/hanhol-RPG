@@ -284,7 +284,7 @@ export function createTribeClient(host) {
     bar.querySelector('[data-n]').textContent = cfg.bossName;
     const seated = state.phase === 'minions' || state.phase === 'drop' || state.phase === 'idle';
     bar.querySelector('[data-f]').style.width = (boss.hp / boss.max * 100) + '%';
-    bar.querySelector('[data-h]').textContent = seated ? '졸병들을 먼저 처치하세요!' : `${boss.hp} / ${boss.max}`;
+    bar.querySelector('[data-h]').textContent = !TRIBE.BOSS_KILLABLE ? (seated ? '졸병들을 처치하면 보스가 내려와요' : '아직 쓰러뜨릴 수 없는 보스예요') : seated ? '졸병들을 먼저 처치하세요!' : `${boss.hp} / ${boss.max}`;
   }
   const warn = el('top:22%;left:50%;transform:translateX(-50%);display:none;z-index:60;font:bold 28px sans-serif;color:#fff2a0;text-shadow:0 0 10px #ff9a00,0 0 4px #000,0 2px 2px #000;text-align:center;', '⚠ 빛을 직시하지 마세요!<br><span style="font-size:20px;color:#fff">등을 돌려 피하세요</span>');
   const flashOv = el('inset:0;background:#fff;opacity:0;z-index:90;');
