@@ -52,6 +52,9 @@ export const SKILLS = {
     DELAY: 0.18,                       // 모션이 시작되고 실제로 맞는 순간까지(초) — weapon.js SWEEP_T 에 맞춤
     COOLDOWN: 10,                      // 쿨타임(초)
   },
+  // ---- 직업 전용 스킬 (T 칸, 부채꼴 타입. 쿨타임·연타 횟수는 jobs.mjs 가 정해요) ----
+  rage: { DAMAGE: 30, REACH: 5.2, ARC_DEG: 170, DELAY: 0.3, COOLDOWN: 12 },     // 전사 '분노의 일격': 앞쪽 넓은 부채꼴 강타
+  shadow: { DAMAGE: 14, REACH: 3.8, ARC_DEG: 140, DELAY: 0.1, COOLDOWN: 9 },    // 도적 '그림자 연타': 한 번에 14, 3연타
 };
 
 export const PLAYER_HP_MAX = 100;
@@ -59,7 +62,8 @@ export const PLAYER_HP_MAX = 100;
 // 정사각형 범위 안인지 (cx, cz 중심, ry 방향으로 돌린 한 변 2*half 짜리, m = 몸집 여유). 쓰는 사람이 정한 범위 스킬(내려찍기)에 써요
 export function inSquare(x, z, sq, m = 0) {
   const dx = x - sq.cx, dz = z - sq.cz, sn = Math.sin(sq.ry), cs = Math.cos(sq.ry);
-  return Math.abs(dx * sn + dz * cs) <= sq.half + m && Math.abs(dx * cs - dz * sn) <= sq.half + m;
+  const hl = sq.halfL === undefined ? sq.half : sq.halfL;   // halfL 이 있으면 앞뒤 방향만 그 길이의 직사각형 (화살: 가늘고 길게)
+  return Math.abs(dx * sn + dz * cs) <= hl + m && Math.abs(dx * cs - dz * sn) <= sq.half + m;
 }
 
 
