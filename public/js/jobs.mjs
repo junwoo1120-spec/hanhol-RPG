@@ -41,3 +41,25 @@ export const JOBS = {
 };
 
 export const JOB_IDS = Object.keys(JOBS);
+
+// ■ 전직 퀘스트: 전직 NPC 에게 퀘스트를 받고 조건을 채워 완료해야 그 직업으로 전직할 수 있어요 (한 번 완료하면 그 직업은 언제든 다시 전직 가능).
+//   kind 'kill'   : mob 종류를 n 마리 잡기 (weapon 이 있으면 그 무기를 든 채로 잡아야 세요. 'sword' = 나무검(아무 무기도 안 낀 상태))
+//   kind 'onehit' : 아무 몬스터나 한 번 때려서 바로 처치하기를 n 번
+//   kind 'arrow'  : 활을 쏴서 mob 에게 화살을 n 번 맞추기 (맞추기만 하면 돼요. 죽이지 않아도 됨)
+//   stat          : { k: 스탯 키, n: 필요한 찍은 포인트 } (완료할 때 확인) / give = 퀘스트를 받을 때 주는 무기 아이템
+export const JOB_QUESTS = {
+  mage: { title: '별빛 시험', kind: 'kill', mob: 'goblin', mobName: '고블린', n: 30, weapon: 'wooden_staff', weaponName: '나무 지팡이', give: 'wooden_staff', stat: { k: 'int', n: 30, name: '마나(INT)' } },
+  warrior: { title: '강철의 시험', kind: 'kill', mob: 'golem', mobName: '골렘', n: 15, weapon: 'sword', weaponName: '나무검', stat: { k: 'str', n: 30, name: '힘(STR)' } },
+  rogue: { title: '그림자의 시험', kind: 'onehit', n: 25, mobName: '아무 몬스터' },
+  archer: { title: '사냥꾼의 시험', kind: 'arrow', mob: 'rabbit', mobName: '토끼', n: 15, weapon: 'wooden_bow', weaponName: '나무 활', give: 'wooden_bow' },
+};
+export function jobQuestText(job) {   // 퀘스트 창·대화에 보이는 한 줄 목표
+  const q = JOB_QUESTS[job];
+  if (!q) return '';
+  let t;
+  if (q.kind === 'kill') t = q.weaponName + '로 ' + q.mobName + ' ' + q.n + '마리 잡기';
+  else if (q.kind === 'onehit') t = q.mobName + '를 한 방에 처치하기 ' + q.n + '번';
+  else t = q.weaponName + '로 화살을 쏴서 ' + q.mobName + ' 맞추기 ' + q.n + '번';
+  if (q.stat) t += ' + ' + q.stat.name + ' 스탯 ' + q.stat.n + ' 찍기';
+  return t;
+}
