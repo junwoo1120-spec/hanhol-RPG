@@ -40,6 +40,7 @@ const EQUIP_MIN_MS = 300;    // 장착/해제 토글 최소 간격
 // terrain.js 는 브라우저용 ESM 이라 파일 내용을 읽어서 불러와요 (파일을 따로 복사해 둘 필요 없음).
 let sim = null;
 let SKILLS = null;   // goblin-ai.mjs 의 스킬 설정 (쿨타임 등)
+let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.DAMAGE). 활의 무기 배율(2배)이 곱해져 화살 한 발 4
 (async () => {
   try {
     const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
@@ -47,6 +48,7 @@ let SKILLS = null;   // goblin-ai.mjs 의 스킬 설정 (쿨타임 등)
     const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/goblin-ai.mjs')).href);
     sim = ai.createGoblinSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, VILLAGE: terr.VILLAGE, PLAY_RADIUS: terr.PLAY_RADIUS });
     SKILLS = ai.SKILLS;
+    if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.DAMAGE)) ARROW_BASE = ai.PLAYER_ATK.DAMAGE;
     console.log('고블린 ' + sim.goblins.length + '마리 배치 완료');
   } catch (e) {
     console.error('고블린 시스템 로드 실패 (고블린 없이 계속 진행):', e);
@@ -164,7 +166,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, pos });
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, pos });
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -176,6 +178,38 @@ function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하�
 const sendInv = (p) => io.to(p.id).emit('inv', { items: p.inv });
 const sendSkills = (p) => io.to(p.id).emit('skills', { learned: p.learned, slotR: p.slotR });
 const sendJob = (p) => io.to(p.id).emit('job', { job: p.job || null });   // 현재 직업 (null = 초보자)
+// ---------- 전직 퀘스트 (설정: jobs.mjs 의 JOB_QUESTS) ----------
+// p.jq = { 직업id: { st: 'active'(진행중) | 'done'(완료), n: 진행 수 } }. 완료한 직업만 전직할 수 있어요.
+const cleanJq = (raw) => {
+  const out = {};
+  if (raw && typeof raw === 'object' && JOBS_MOD && JOBS_MOD.JOB_QUESTS) for (const j of Object.keys(JOBS_MOD.JOB_QUESTS)) {
+    const r = raw[j];
+    if (r && (r.st === 'active' || r.st === 'done')) out[j] = { st: r.st, n: Number.isFinite(r.n) ? Math.max(0, Math.floor(r.n)) : 0 };
+  }
+  return out;
+};
+const sendJq = (p) => io.to(p.id).emit('jq', { jq: JSON.parse(JSON.stringify(p.jq || {})) });
+const jqWeaponOk = (p, q) => {   // 퀘스트가 정한 무기를 들고 있는지 ('sword' = 나무검 = 무기 칸이 비어 있음)
+  const w = p.gear && p.gear.weapon;
+  if (!q.weapon) return true;
+  if (q.weapon === 'sword') return !w || w === 'wooden_sword';
+  return w === q.weapon;
+};
+function jqAdd(p, job, add) {   // 진행 수를 올리고 화면 아래에 알려줘요
+  const q = JOBS_MOD && JOBS_MOD.JOB_QUESTS && JOBS_MOD.JOB_QUESTS[job], st = p.jq && p.jq[job];
+  if (!q || !st || st.st !== 'active' || st.n >= q.n) return;
+  st.n = Math.min(q.n, st.n + add);
+  sendJq(p); saveProfile(p);
+  sendToast(p, '[전직 퀘스트] ' + JOBS_MOD.JOBS[job].name + ' ' + st.n + ' / ' + q.n + (st.n >= q.n ? ' (완료! NPC에게 가세요)' : ''));
+}
+function jqKill(p, kind) {   // 몬스터를 처치했을 때 (giveExp 에서 불러요). 한 방 처치 여부는 hitCb 가 p._oneHit 에 적어 둬요
+  if (!p || !p.jq || !JOBS_MOD || !JOBS_MOD.JOB_QUESTS) return;
+  for (const [job, q] of Object.entries(JOBS_MOD.JOB_QUESTS)) {
+    if (q.kind === 'kill' && q.mob === kind && jqWeaponOk(p, q)) jqAdd(p, job, 1);
+    else if (q.kind === 'onehit' && p._oneHit) jqAdd(p, job, 1);
+  }
+  p._oneHit = false;
+}
 const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, expMax: expNeed(p.level), gold: p.gold }); sendStats(p); };   // 레벨업으로 늘어난 스탯 포인트도 같이   // 경험치를 얻었을 때 이걸 부르면 화면 경험치 바가 차올라요
 // 경험치 주기: addExp(p, 숫자) → 다 차면 자동으로 레벨업하고 화면에 알려줘요 (몬스터 처치 등에서 이걸 부르면 돼요)
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
@@ -200,7 +234,7 @@ const expReward = (plv, type) => {
   if (d <= -6) return 0;
   return Math.floor(mobBaseExp(type) * (d >= 0 ? 1 + 0.05 * Math.min(d, 5) : 1 + 0.15 * d));
 };
-const giveExp = (pid, type) => { const p = players.get(pid); if (p) addExp(p, expReward(p.level, type)); };   // 안내 문구 없이 경험치 바만 올라가요
+const giveExp = (pid, type) => { const p = players.get(pid); if (p) { addExp(p, expReward(p.level, type)); jqKill(p, type); } };   // 안내 문구 없이 경험치 바만 올라가요
 const sendToast = (p, msg) => io.to(p.id).emit('toast', { msg });
 function addItem(p, id, n = 1) {   // 성공하면 true, 칸이 없으면 false (장비는 한 개당 한 칸, 재료·책은 겹쳐 쌓임)
   const def = ITEMS_MOD && ITEMS_MOD.ITEMS[id];
@@ -554,10 +588,23 @@ function mosquitoTick(dt, now) {
 // 평타 판정: 장착·쿨다운 검사를 통과한 공격만 여기로 와요. 실제 피해는 sim 이 위치·방향·사거리를 서버 기준으로 검사해서 확정
 // 몬스터를 때렸을 때(맞는 순간): 치명타가 터진 때만 때린 사람 화면에 알려줘요 (몬스터 머리 위에 "치명타!" 글씨). kind = 몬스터 종류(글씨 높이용)
 const hitCb = (kind) => (pid, m, dmg, crit) => {
+  const pl = players.get(pid);
+  if (pl) {   // 전직 퀘스트: 한 방 처치 (처음 맞기 전 체력 이상으로 때려서 죽임) / 활로 맞힌 횟수
+    const before = m.hp + dmg;
+    m.__full = Math.max(m.__full || 0, before);
+    pl._oneHit = m.hp <= 0 && before >= m.__full - 1e-6;
+    if (pl.jq && JOBS_MOD && JOBS_MOD.JOB_QUESTS && pl.gear && pl.gear.weapon === 'wooden_bow') for (const [job, q] of Object.entries(JOBS_MOD.JOB_QUESTS)) if (q.kind === 'arrow' && q.mob === kind && jqWeaponOk(pl, q)) jqAdd(pl, job, 1);
+  }
   if (!crit) return;
   io.to(pid).emit('crit', { k: kind, x: Math.round(m.x * 100) / 100, z: Math.round(m.z * 100) / 100, d: Math.round(dmg * 10) / 10 });
 };
 
+// 화살: 앞쪽으로 가늘고 긴 직사각형을 DELAY 초 뒤에 맞춰요 (사거리 안의 몬스터가 맞음). 데미지 = 기본 공격 × 활 배율(2) = 4
+const ARROW = { RANGE: 32, HALF_W: 0.5, DELAY: 0.12 };
+function resolveArrow(p, now) {
+  const sq = { cx: p.x + Math.sin(p.ry) * ARROW.RANGE / 2, cz: p.z + Math.cos(p.ry) * ARROW.RANGE / 2, ry: p.ry, half: ARROW.HALF_W, halfL: ARROW.RANGE / 2, dmg: ARROW_BASE, delay: ARROW.DELAY };
+  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
+}
 function resolveAttack(attacker, now) {
   if (sim) sim.playerAttack(attacker, now);
   if (rabSim) rabSim.playerAttack(attacker, now);
@@ -738,6 +785,8 @@ io.on('connection', (socket) => {
     me.craftNotified = false;
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
     me.qprog = cleanProg(sv && sv.qprog);
+    me.jq = cleanJq(sv && sv.jq);
+    if (sv && sv.job && JOBS_MOD && JOBS_MOD.JOB_QUESTS && JOBS_MOD.JOB_QUESTS[sv.job] && !me.jq[sv.job]) me.jq[sv.job] = { st: 'done', n: JOBS_MOD.JOB_QUESTS[sv.job].n };   // 퀘스트가 생기기 전에 전직한 사람은 완료로 쳐요
     me.quests = cleanQuests(sv && sv.quests);   // 퀘스트 진행 상황 { 퀘스트id: 'active'(진행중) | 'done'(완료) }
     if (ITEMS_MOD && ITEMS_MOD.QUEST_DEFS) for (const q of Object.values(ITEMS_MOD.QUEST_DEFS)) {   // 진행도 기록이 없던 예전 진행중 퀘스트는 지금 가진 만큼으로 시작
       if (me.quests[q.id] === 'active' && me.qprog[q.id] == null) me.qprog[q.id] = Math.min(q.goal.n, invCount(me.inv, q.goal.item) + Object.values(me.gear).filter((v) => v === q.goal.item).length);
@@ -797,7 +846,7 @@ io.on('connection', (socket) => {
   // 화면이 준비되면 인벤토리·스킬 정보를 한 번 더 요청 (접속 직후에 보낸 것을 놓쳤을 때 대비)
   socket.on('sync', () => {
     const p = players.get(socket.id);
-    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); }
+    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); }
   });
   // 장비 장착: 인벤토리의 갑옷/신발을 해당 칸에 입음 (이미 입은 게 있으면 서로 바뀜)
   socket.on('wear', (d) => {
@@ -995,14 +1044,16 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (now - p.atkT < ATTACK_MIN_MS / (1 + (p.atkSpd || 0))) return;   // AGI 공격 속도만큼 간격이 짧아져요
     p.atkT = now;
-    socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0 });
-    resolveAttack(p, now);
+    const bow = p.gear && p.gear.weapon === 'wooden_bow';
+    socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0, b: bow ? 1 : 0, y: Math.round(p.y * 100) / 100, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, ry: p.ry });
+    if (bow) resolveArrow(p, now); else resolveAttack(p, now);
   });
 
   // 스킬 사용. E = 휩쓸기(기본), R = 장착한 스킬(내려찍기). 검을 든 상태에서만, 쿨타임은 서버가 다시 검사. 피해는 서버가 범위 안의 몬스터 전부에게 확정
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam')) return;
+    if (p.gear && p.gear.weapon === 'wooden_bow') return;   // 활로는 휩쓸기·내려찍기를 못 써요
     if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim && !tribeSim) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1039,6 +1090,45 @@ io.on('connection', (socket) => {
     if (flytrapSim) flytrapSim.playerSquare(p, now, sq);
   });
 
+  // 전직 퀘스트 받기: 레벨 JOB_LEVEL_REQ 이상. 지팡이·활이 필요한 퀘스트는 그 무기를 줘요
+  socket.on('jq:accept', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !JOBS_MOD.JOB_QUESTS || !d || typeof d.job !== 'string') return;
+    const q = JOBS_MOD.JOB_QUESTS[d.job], J = JOBS_MOD.JOBS[d.job], npc = JOBS_MOD.JOB_NPCS[d.job];
+    if (!q || !J || !npc) return;
+    const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
+    p.jq = p.jq || {};
+    if (p.jq[d.job] && p.jq[d.job].st === 'done') return reply(false, '이미 완료한 퀘스트예요. 바로 전직할 수 있어요.');
+    if (p.jq[d.job] && p.jq[d.job].st === 'active') return reply(false, '이미 진행 중인 퀘스트예요.');
+    if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 받을 수 있어요. (지금 Lv.' + p.level + ')');
+    p.jq[d.job] = { st: 'active', n: 0 };
+    let given = '';
+    if (q.give && ITEMS_MOD && ITEMS_MOD.ITEMS[q.give]) {
+      const has = p.inv.some((i) => i.id === q.give) || (p.gear && p.gear.weapon === q.give);
+      if (!has) { if (addItem(p, q.give, 1)) given = ' ' + ITEMS_MOD.ITEMS[q.give].name + '을(를) 받았어요. 인벤토리에서 무기 칸에 장착하세요!'; else { delete p.jq[d.job]; return reply(false, '인벤토리가 가득 차서 무기를 받을 수 없어요.'); } }
+      sendInv(p);
+    }
+    sendJq(p); saveProfile(p);
+    reply(true, '[' + q.title + '] 퀘스트를 받았어요. ' + JOBS_MOD.jobQuestText(d.job) + '.' + given);
+  });
+  // 전직 퀘스트 완료: 진행 수를 채웠고 스탯 조건(마나·힘 30 등)을 만족해야 해요
+  socket.on('jq:complete', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !JOBS_MOD.JOB_QUESTS || !d || typeof d.job !== 'string') return;
+    const q = JOBS_MOD.JOB_QUESTS[d.job], J = JOBS_MOD.JOBS[d.job], npc = JOBS_MOD.JOB_NPCS[d.job];
+    if (!q || !J || !npc) return;
+    const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
+    const st = p.jq && p.jq[d.job];
+    if (!st) return reply(false, '아직 퀘스트를 받지 않았어요.');
+    if (st.st === 'done') return reply(false, '이미 완료한 퀘스트예요. 바로 전직할 수 있어요.');
+    if (st.n < q.n) return reply(false, '아직 목표를 다 채우지 못했어요. (' + st.n + ' / ' + q.n + ')');
+    if (q.stat && ((p.stats && p.stats[q.stat.k]) || 0) < q.stat.n) return reply(false, q.stat.name + ' 스탯을 ' + q.stat.n + '까지 찍어야 해요. (지금 ' + ((p.stats && p.stats[q.stat.k]) || 0) + ')');
+    st.st = 'done';
+    sendJq(p); saveProfile(p);
+    reply(true, '퀘스트 완료! 이제 ' + J.name + '(으)로 전직할 수 있어요.');
+  });
   // 전직: 마을 전직 NPC 가까이에서 직업을 고르면 바뀌어요 (레벨 JOB_LEVEL_REQ 이상, 언제든 다른 직업으로 변경 가능)
   socket.on('job:change', (d) => {
     const p = players.get(socket.id);
@@ -1047,20 +1137,38 @@ io.on('connection', (socket) => {
     if (!J || !npc) return;
     const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
     if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
-    const wid = JOBS_MOD.JOB_WEAPON && JOBS_MOD.JOB_WEAPON[d.job];   // 직업 무기: 아직 없으면 한 번 줘요 (가방이 가득 차면 다음에 다시 말을 걸면 받아요)
-    const needGift = !!(wid && ITEMS_MOD && ITEMS_MOD.ITEMS[wid] && p.gear.weapon !== wid && !p.inv.some((i) => i.id === wid));
-    if (p.job === d.job && !needGift) return reply(false, '이미 ' + J.name + '입니다.');
+    if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
     if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
-    const changed = p.job !== d.job;
+    const jqs = p.jq && p.jq[d.job];
+    if (!jqs || jqs.st !== 'done') return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
     p.job = d.job;
-    let gift = '';
-    if (needGift) {
-      if (addItem(p, wid, 1)) { sendInv(p); gift = ' ' + ITEMS_MOD.ITEMS[wid].name + '을(를) 받았어요.'; }
-      else gift = ' 가방이 가득 차서 ' + ITEMS_MOD.ITEMS[wid].name + '을(를) 못 받았어요. 자리를 비우고 다시 말을 걸어 주세요.';
-    }
+    p.skillCd = p.skillCd || {};
+    p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
     saveProfile(p); sendJob(p);
-    reply(true, (changed ? J.name + '(으)로 전직했습니다!' : J.name + ' 무기를 다시 챙겨 드렸어요.') + gift);
+    reply(true, J.name + '(으)로 전직했습니다! T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.');
   });
+  // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
+  socket.on('jobskill', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !p.job || !d || typeof d.id !== 'string') return;
+    const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
+    if (!J || J.id !== d.id) return;
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    if (!sims.length) return;
+    const now = Date.now();
+    p.skillCd = p.skillCd || {};
+    if (now < (p.skillCd.job || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
+    p.skillCd.job = now + J.cd * 1000;
+    socket.broadcast.emit('jobfx', { id: socket.id, skill: J.id, x: p.x, y: p.y, z: p.z, ry: p.ry });
+    if (J.kind === 'arc') {
+      const hits = J.hits || 1, gap = (J.gap || 0.15) * 1000;
+      for (let i = 0; i < hits; i++) for (const s of sims) s.playerSkill(p, J.id, now + i * gap);
+    } else {   // 내 앞 ahead m 지점을 중심으로 한 정사각형, delay 초 뒤 피해
+      const sq = { cx: p.x + Math.sin(p.ry) * J.ahead, cz: p.z + Math.cos(p.ry) * J.ahead, ry: p.ry, half: J.size / 2, dmg: J.dmg, delay: J.delay };
+      for (const s of sims) s.playerSquare(p, now, sq);
+    }
+  });
+
   // 대쉬 (Q): 이동 자체는 클라이언트가 하고(5m), 서버는 쿨타임(1초)만 확인해서 다른 플레이어에게 이펙트를 알려줌
   socket.on('dash', (d) => {
     const p = players.get(socket.id);
@@ -1348,7 +1456,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? ({ stone_sword: 8, iron_sword: 16, hunter_bow: 32, star_staff: 64, shadow_dagger: 128 }[p.gear.weapon] || 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? (p.gear.weapon === 'stone_sword' ? 8 : p.gear.weapon === 'iron_sword' ? 16 : p.gear.weapon === 'wooden_staff' ? 32 : p.gear.weapon === 'wooden_bow' ? 64 : 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
