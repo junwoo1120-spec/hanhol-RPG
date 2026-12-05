@@ -341,10 +341,15 @@ function applyStats(p) {
   p.dropMul = 1 + Math.min(STAT.DROP_MAX, STAT.LUK_DROP * s.luk);
   p.atkSpd = Math.min(STAT.ASPD_MAX, STAT.AGI_ASPD * s.agi);
   p.moveSpd = Math.min(STAT.MOVE_MAX, STAT.DEX_MOVE * s.dex);
+  const oldMp = p.mpMax || 0;
   p.mpMax = STAT.MP_BASE + STAT.INT_MP * s.int;
+  if (!Number.isFinite(p.mp)) p.mp = p.mpMax;   // 처음엔 가득
+  else if (p.mpMax > oldMp && oldMp > 0) p.mp += p.mpMax - oldMp;   // 최대 MP 가 늘면 늘어난 만큼 같이 차요
+  p.mp = Math.min(p.mp, p.mpMax);
 }
+const sendMp = (p) => io.to(p.id).emit('mp', { mp: Math.round(p.mp * 10) / 10, max: p.mpMax });
 const sendStats = (p) => io.to(p.id).emit('stats', {
-  pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax,
+  pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
   dmg: (1 + STAT.STR_DMG * p.stats.str) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
 });
 const calcHpMax = (p) => Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * p.stats.con : 0);
@@ -438,8 +443,14 @@ const HP_REGEN_SEC = 2;      // 자연 회복: 이 시간(초)마다
 const HP_REGEN_AMOUNT = 1;   // 이만큼 회복
 
 // 플레이어 체력 자연 회복
+const MP_REGEN = 3;   // 마나 회복 (초당)
 function regenPlayers(dt) {
   for (const p of players.values()) {
+    if (p.spawned && !p.dead && Number.isFinite(p.mp) && p.mp < p.mpMax) {   // 마나 회복 (0.5초마다 화면에 알림)
+      p.mp = Math.min(p.mpMax, p.mp + MP_REGEN * dt);
+      p.mpT = (p.mpT || 0) + dt;
+      if (p.mpT >= 0.5 || p.mp >= p.mpMax) { p.mpT = 0; sendMp(p); }
+    }
     if (!p.spawned || p.dead || p.hp >= p.hpMax) { p.regenT = 0; continue; }
     p.regenT = (p.regenT || 0) + dt;
     if (p.regenT < HP_REGEN_SEC) continue;
@@ -599,11 +610,37 @@ const hitCb = (kind) => (pid, m, dmg, crit) => {
   io.to(pid).emit('crit', { k: kind, x: Math.round(m.x * 100) / 100, z: Math.round(m.z * 100) / 100, d: Math.round(dmg * 10) / 10 });
 };
 
-// 화살: 앞쪽으로 가늘고 긴 직사각형을 DELAY 초 뒤에 맞춰요 (사거리 안의 몬스터가 맞음). 데미지 = 기본 공격 × 활 배율(2) = 4
-const ARROW = { RANGE: 32, HALF_W: 0.5, DELAY: 0.12 };
-function resolveArrow(p, now) {
-  const sq = { cx: p.x + Math.sin(p.ry) * ARROW.RANGE / 2, cz: p.z + Math.cos(p.ry) * ARROW.RANGE / 2, ry: p.ry, half: ARROW.HALF_W, halfL: ARROW.RANGE / 2, dmg: ARROW_BASE, delay: ARROW.DELAY };
+// 화살: 앞쪽으로 가늘고 긴 직사각형을 맞춰요. 가장 가까운 몬스터에서 멈추고(그 뒤 몬스터는 안 맞음), 거리만큼 늦게 맞아요 (화살 속도 SPEED).
+// 데미지 = 기본 공격 × 활 배율(2) = 4. 쏜 사람에게 날아간 거리(화살 연출 길이)를 돌려줘요
+// LAUNCH = 공격 모션이 시작된 뒤 투사체가 손을 떠나기까지(초). 화면의 연출과 맞춰요
+const ARROW = { RANGE: 32, HALF_W: 0.5, SPEED: 110, BODY: 1.0, LAUNCH: 0.11 };
+// 마법사 기본 공격: 마나 COST 를 써서 파란 마나 구체를 앞으로 쏴요. 데미지는 검 평타와 같아요 (기본 공격 × 들고 있는 무기 배율)
+const MANA_ORB = { COST: 7, RANGE: 26, HALF_W: 0.8, SPEED: 32, BODY: 1.0, LAUNCH: 0.2 };
+function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각 sim 의 몬스터 목록)
+  const out = [], add = (arr) => { if (arr) for (const m of arr) out.push(m); };
+  if (sim) add(sim.goblins);
+  if (rabSim) add(rabSim.rabbits);
+  if (sliSim) add(sliSim.slimes);
+  if (golSim) add(golSim.golems);
+  if (gorillaSim) add(gorillaSim.gorillas);
+  if (rafflesiaSim) add(rafflesiaSim.plants);
+  if (flytrapSim) add(flytrapSim.plants);
+  if (bossSim && bossSim.boss) out.push(bossSim.boss);
+  if (tribeSim) { if (tribeSim.boss) out.push(tribeSim.boss); add(tribeSim.minions); }
+  return out;
+}
+function resolveArrow(p, now, cfg = ARROW) {   // cfg: 화살(ARROW) 또는 마나 구체(MANA_ORB)
+  const sn = Math.sin(p.ry), cs = Math.cos(p.ry);
+  let near = cfg.RANGE;   // 가장 가까운 목표까지 거리 (없으면 끝까지)
+  for (const m of arrowTargets()) {
+    if (!m || m.dead || !Number.isFinite(m.x) || !Number.isFinite(m.z)) continue;
+    const dx = m.x - p.x, dz = m.z - p.z, fwd = dx * sn + dz * cs, lat = Math.abs(dx * cs - dz * sn);
+    if (fwd > 0 && fwd < near && lat <= cfg.HALF_W + cfg.BODY) near = fwd;
+  }
+  const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
+  const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry: p.ry, half: cfg.HALF_W, halfL: len / 2, dmg: ARROW_BASE, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
   for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
+  return near;
 }
 function resolveAttack(attacker, now) {
   if (sim) sim.playerAttack(attacker, now);
@@ -786,7 +823,6 @@ io.on('connection', (socket) => {
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
     me.qprog = cleanProg(sv && sv.qprog);
     me.jq = cleanJq(sv && sv.jq);
-    if (sv && sv.job && JOBS_MOD && JOBS_MOD.JOB_QUESTS && JOBS_MOD.JOB_QUESTS[sv.job] && !me.jq[sv.job]) me.jq[sv.job] = { st: 'done', n: JOBS_MOD.JOB_QUESTS[sv.job].n };   // 퀘스트가 생기기 전에 전직한 사람은 완료로 쳐요
     me.quests = cleanQuests(sv && sv.quests);   // 퀘스트 진행 상황 { 퀘스트id: 'active'(진행중) | 'done'(완료) }
     if (ITEMS_MOD && ITEMS_MOD.QUEST_DEFS) for (const q of Object.values(ITEMS_MOD.QUEST_DEFS)) {   // 진행도 기록이 없던 예전 진행중 퀘스트는 지금 가진 만큼으로 시작
       if (me.quests[q.id] === 'active' && me.qprog[q.id] == null) me.qprog[q.id] = Math.min(q.goal.n, invCount(me.inv, q.goal.item) + Object.values(me.gear).filter((v) => v === q.goal.item).length);
@@ -1045,8 +1081,15 @@ io.on('connection', (socket) => {
     if (now - p.atkT < ATTACK_MIN_MS / (1 + (p.atkSpd || 0))) return;   // AGI 공격 속도만큼 간격이 짧아져요
     p.atkT = now;
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
-    socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0, b: bow ? 1 : 0, y: Math.round(p.y * 100) / 100, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, ry: p.ry });
-    if (bow) resolveArrow(p, now); else resolveAttack(p, now);
+    // 마법사: 마나가 있으면 평타 대신 마나 구체를 쏨 (없으면 보통 평타)
+    const orb = !bow && p.job === 'mage' && Number.isFinite(p.mp) && p.mp >= MANA_ORB.COST;
+    if (!bow && p.job === 'mage' && !orb) sendToast(p, '마나가 부족해요 (마나 구체: MP ' + MANA_ORB.COST + ')');
+    if (orb) { p.mp -= MANA_ORB.COST; sendMp(p); }
+    const dist = bow ? resolveArrow(p, now) : orb ? resolveArrow(p, now, MANA_ORB) : 0;   // 날아갈 거리 (가장 가까운 목표까지)
+    socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0, b: bow ? 1 : 0, o: orb ? 1 : 0, d: Math.round(dist * 10) / 10, ry: p.ry });
+    if (bow) socket.emit('ad', { d: Math.round(dist * 10) / 10 });
+    else if (orb) socket.emit('orb', { d: Math.round(dist * 10) / 10 });
+    else resolveAttack(p, now);
   });
 
   // 스킬 사용. E = 휩쓸기(기본), R = 장착한 스킬(내려찍기). 검을 든 상태에서만, 쿨타임은 서버가 다시 검사. 피해는 서버가 범위 안의 몬스터 전부에게 확정
@@ -1100,7 +1143,15 @@ io.on('connection', (socket) => {
     if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
     p.jq = p.jq || {};
     if (p.jq[d.job] && p.jq[d.job].st === 'done') return reply(false, '이미 완료한 퀘스트예요. 바로 전직할 수 있어요.');
-    if (p.jq[d.job] && p.jq[d.job].st === 'active') return reply(false, '이미 진행 중인 퀘스트예요.');
+    if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
+    if (p.jq[d.job] && p.jq[d.job].st === 'active') {   // 진행 중인데 퀘스트 무기를 잃어버렸으면 다시 줘요
+      if (q.give && ITEMS_MOD && ITEMS_MOD.ITEMS[q.give] && !(p.inv.some((i) => i.id === q.give) || (p.gear && p.gear.weapon === q.give))) {
+        if (!addItem(p, q.give, 1)) return reply(false, '인벤토리가 가득 차서 무기를 받을 수 없어요.');
+        sendInv(p);
+        return reply(true, ITEMS_MOD.ITEMS[q.give].name + '을(를) 다시 받았어요. 장비 탭에서 장착하세요!');
+      }
+      return reply(false, '이미 진행 중인 퀘스트예요.');
+    }
     if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 받을 수 있어요. (지금 Lv.' + p.level + ')');
     p.jq[d.job] = { st: 'active', n: 0 };
     let given = '';
@@ -1126,8 +1177,14 @@ io.on('connection', (socket) => {
     if (st.n < q.n) return reply(false, '아직 목표를 다 채우지 못했어요. (' + st.n + ' / ' + q.n + ')');
     if (q.stat && ((p.stats && p.stats[q.stat.k]) || 0) < q.stat.n) return reply(false, q.stat.name + ' 스탯을 ' + q.stat.n + '까지 찍어야 해요. (지금 ' + ((p.stats && p.stats[q.stat.k]) || 0) + ')');
     st.st = 'done';
+    let got = '';
+    if (q.reward && ITEMS_MOD && ITEMS_MOD.ITEMS[q.reward]) {   // 완료 보상: 영구 무기 (이미 가지고 있으면 그대로)
+      const has = p.inv.some((i) => i.id === q.reward) || (p.gear && p.gear.weapon === q.reward);
+      if (!has && addItem(p, q.reward, 1)) { sendInv(p); got = ' 보상으로 ' + ITEMS_MOD.ITEMS[q.reward].name + '을(를) 받았어요. (장비 탭)'; }
+      else if (has) got = ' ' + ITEMS_MOD.ITEMS[q.reward].name + '은(는) 영구적으로 가지고 있어요.';
+    }
     sendJq(p); saveProfile(p);
-    reply(true, '퀘스트 완료! 이제 ' + J.name + '(으)로 전직할 수 있어요.');
+    reply(true, '퀘스트 완료! 이제 ' + J.name + '(으)로 전직할 수 있어요.' + got);
   });
   // 전직: 마을 전직 NPC 가까이에서 직업을 고르면 바뀌어요 (레벨 JOB_LEVEL_REQ 이상, 언제든 다른 직업으로 변경 가능)
   socket.on('job:change', (d) => {
@@ -1141,6 +1198,8 @@ io.on('connection', (socket) => {
     if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
     const jqs = p.jq && p.jq[d.job];
     if (!jqs || jqs.st !== 'done') return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
+    delete p.jq[d.job];   // 전직하면 완료 기록은 사라져요 (다른 직업으로 바꿨다가 다시 오려면 퀘스트를 또 깨야 해요)
+    sendJq(p);
     p.job = d.job;
     p.skillCd = p.skillCd || {};
     p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
@@ -1456,7 +1515,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? (p.gear.weapon === 'stone_sword' ? 8 : p.gear.weapon === 'iron_sword' ? 16 : p.gear.weapon === 'wooden_staff' ? 32 : p.gear.weapon === 'wooden_bow' ? 64 : 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? (p.gear.weapon === 'stone_sword' ? 8 : p.gear.weapon === 'iron_sword' ? 16 : p.gear.weapon === 'wooden_staff' ? 32 : p.gear.weapon === 'wooden_bow' ? 64 : p.gear.weapon === 'wooden_greatsword' ? 128 : p.gear.weapon === 'wooden_dagger' ? 256 : 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
