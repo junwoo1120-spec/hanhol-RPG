@@ -42,13 +42,13 @@ function buildArrow() {
 export function createArrowFx(scene) {
   const live = [];
   return {
-    spawn(x, y, z, ry) {
+    spawn(x, y, z, ry, range) {   // range = 날아갈 거리 (목표에 맞으면 거기서 멈춰요. 없으면 끝까지)
       const m = buildArrow();
       const dx = Math.sin(ry), dz = Math.cos(ry);
       m.position.set(x + dx * 1.0, y, z + dz * 1.0);   // 몸 앞에서 출발
       m.rotation.y = ry;
       scene.add(m);
-      live.push({ m, dx, dz, left: ARROW_FX.RANGE });
+      live.push({ m, dx, dz, left: Math.min(ARROW_FX.RANGE, Number.isFinite(range) ? Math.max(0.5, range - 0.8) : ARROW_FX.RANGE) });
     },
     update(dt) {
       for (let i = live.length - 1; i >= 0; i--) {
