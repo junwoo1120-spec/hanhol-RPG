@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { jobNpcParts, PIVOT, PARENT, GROUP_SCALE } from './npc-jobs-spec.mjs';
+import { jobNpcParts, METAL_COLORS, PIVOT, PARENT, GROUP_SCALE } from './npc-jobs-spec.mjs';
 
 // ============================================================
 // 전직 NPC (전사·궁수·마법사·도적) 3D 조립 + 가만히 서 있는 움직임
@@ -18,7 +18,7 @@ function geometryOf(p) {
   switch (p.s) {
     case 'sphere': return new THREE.SphereGeometry(a.r, 22, 15, a.phiStart || 0, a.phiLen === undefined ? Math.PI * 2 : a.phiLen, a.thetaStart || 0, a.thetaLen === undefined ? Math.PI : a.thetaLen);
     case 'box': return new THREE.BoxGeometry(a.w, a.h, a.d);
-    case 'cyl': return new THREE.CylinderGeometry(a.rt, a.rb, a.h, 18, 1, !!a.open);
+    case 'cyl': return new THREE.CylinderGeometry(a.rt, a.rb, a.h, a.seg || 18, 1, !!a.open);
     case 'torus': return new THREE.TorusGeometry(a.R, a.r, 8, 28, a.arc === undefined ? Math.PI * 2 : a.arc);
     case 'lathe': return new THREE.LatheGeometry(a.pts.map(([r, y]) => new THREE.Vector2(r, y)), 28);
     default: return new THREE.BufferGeometry();
@@ -58,22 +58,46 @@ export function createJobNpc({ scene, x, y, z, ry = 0, kind, label, color }) {
     groups[par].add(g);
     groups[name] = g;
   }
-  const mats = new Map();
-  const matOf = (c, dbl, glow) => {
-    const k = c + (dbl ? 'd' : 's') + (glow ? 'g' : '');
-    if (!mats.has(k)) mats.set(k, glow ? new THREE.MeshBasicMaterial({ color: c, side: dbl ? THREE.DoubleSide : THREE.FrontSide }) : new THREE.MeshLambertMaterial({ color: c, side: dbl ? THREE.DoubleSide : THREE.FrontSide }));
-    return mats.get(k);
-  };
-  const glowMeshes = [];
+  // 같은 그룹·같은 재질 종류의 부품은 하나로 합쳐서 그려요 (부품이 수백 개여도 NPC 한 명당 그리기 호출이 20~30개로 줄어요)
+  const metal = new Set(METAL_COLORS);
+  const buckets = new Map();
+  const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), v3t = new THREE.Vector3(), s3t = new THREE.Vector3(), col = new THREE.Color();
   for (const p of jobNpcParts(kind)) {
-    const m = new THREE.Mesh(geometryOf(p), matOf(p.c, p.dbl, p.glow));
+    const geo = geometryOf(p);
+    if (!geo.index) { geo.dispose(); continue; }
     const pv = pivotOf(p.g);
-    m.position.set(p.pos[0] - pv[0], p.pos[1] - pv[1], p.pos[2] - pv[2]);
-    if (p.quat) m.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
-    else if (p.rot) m.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
-    if (p.sc) m.scale.set(p.sc[0], p.sc[1], p.sc[2]);
-    groups[p.g].add(m);
-    if (p.glow) glowMeshes.push({ m, base: m.scale.clone() });
+    if (p.quat) qt.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+    else if (p.rot) qt.setFromEuler(eu.set(p.rot[0], p.rot[1], p.rot[2], 'XYZ'));
+    else qt.identity();
+    m4.compose(v3t.set(p.pos[0] - pv[0], p.pos[1] - pv[1], p.pos[2] - pv[2]), qt, s3t.set(p.sc ? p.sc[0] : 1, p.sc ? p.sc[1] : 1, p.sc ? p.sc[2] : 1));
+    geo.applyMatrix4(m4);
+    col.set(p.c);
+    const type = p.glow ? 'glow' : metal.has(p.c) ? 'metal' : 'cloth', key = p.g + '|' + type + '|' + (p.dbl ? 1 : 0);
+    let bk = buckets.get(key);
+    if (!bk) { bk = { g: p.g, type, dbl: !!p.dbl, pos: [], nor: [], col: [], idx: [], base: 0 }; buckets.set(key, bk); }
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array, n = geo.attributes.position.count;
+    for (let i = 0; i < P.length; i++) { bk.pos.push(P[i]); bk.nor.push(N[i]); }
+    for (let i = 0; i < n; i++) bk.col.push(col.r, col.g, col.b);
+    for (let i = 0; i < I.length; i++) bk.idx.push(I[i] + bk.base);
+    bk.base += n;
+    geo.dispose();
+  }
+  const glowMats = [];
+  for (const bk of buckets.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(bk.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(bk.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(bk.col, 3));
+    g.setIndex(bk.idx);
+    g.computeBoundingSphere();
+    const side = bk.dbl ? THREE.DoubleSide : THREE.FrontSide;
+    const mat = bk.type === 'glow' ? new THREE.MeshBasicMaterial({ vertexColors: true, side })
+      : bk.type === 'metal' ? new THREE.MeshPhongMaterial({ vertexColors: true, side, specular: 0x666666, shininess: 55 })
+      : new THREE.MeshLambertMaterial({ vertexColors: true, side });
+    if (bk.type === 'glow') glowMats.push(mat);
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false;
+    groups[bk.g].add(m);
   }
 
   // 머리 위 이름표 ([직업] 이름)
@@ -110,9 +134,9 @@ export function createJobNpc({ scene, x, y, z, ry = 0, kind, label, color }) {
       const ey = blinking > 0 ? 0.08 : 1;
       groups.eyeL.scale.y = ey;
       groups.eyeR.scale.y = ey;
-      for (let i = 0; i < glowMeshes.length; i++) {   // 빛나는 부품이 숨 쉬듯 맥동
-        const g = glowMeshes[i], k = 1 + Math.sin(t * 2.6 + i * 1.3) * 0.08;
-        g.m.scale.set(g.base.x * k, g.base.y * k, g.base.z * k);
+      for (let i = 0; i < glowMats.length; i++) {   // 빛나는 부품이 숨 쉬듯 밝아졌다 어두워짐
+        const k = 0.82 + Math.sin(t * 2.6 + i * 1.3) * 0.18;
+        glowMats[i].color.setScalar(k);
       }
     },
   };
