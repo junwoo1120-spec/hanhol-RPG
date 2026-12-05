@@ -2876,20 +2876,17 @@ body.tw-open .toast{z-index:90}
   const jobCur = () => (myJob && JOBS[myJob] ? JOBS[myJob].name : '초보자');
   function jobTalkText() {
     const J = JOBS[talkJob];
-    if (talkMode === 'jskill') return '[T 키 전용 스킬] ' + J.skill.name + '\n' + J.skill.desc;
     if (talkMode === 'jmsg') return jobMsg;
     if (myJob === talkJob) return '이미 ' + J.name + '이군요. 그 길을 계속 걸어가세요.\n(현재 직업: ' + jobCur() + ')';
     return J.intro + '\n\n(전직 조건: Lv.' + JOB_LEVEL_REQ + ' 이상 · 현재 직업: ' + jobCur() + ' · 지금 Lv.' + PLAYER.level + ')';
   }
   function jobTalkChoices() {
     const J = JOBS[talkJob], take = myJob === talkJob ? [] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
-    if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
-    return [...take, { t: '전용 스킬이 궁금합니다', a: 'jskill' }, { t: '그만 이야기하기', a: 'close' }];
+    return [...take, { t: '그만 이야기하기', a: 'close' }];
   }
   function jobTalkAct(a) {
     if (a === 'jback') { talkMode = 'jintro'; renderTalk(); return; }
-    if (a === 'jskill') { talkMode = 'jskill'; renderTalk(); return; }
     if (a === 'jtake') { if (talkPending) return; talkPending = 'job'; socket.emit('job:change', { job: talkJob }); }   // 레벨·거리는 서버가 확인하고 job:result 로 답해요
   }
   function openJobTalk(kind) {
@@ -3189,7 +3186,7 @@ body.tw-open .toast{z-index:90}
         setRemoteWeapon(remote.g.userData.rig, p.eq);          // 장착/해제 모션 재생
       }
 
-      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (p.gm & 16) ? 'iron_sword' : (p.gm & 8) ? 'stone_sword' : (p.gm & 4) ? 'orc_axe' : 'wooden_sword'); }   // 다른 플레이어가 입은 옷
+      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (p.gm & 128) ? 'shadow_dagger' : (p.gm & 64) ? 'star_staff' : (p.gm & 32) ? 'hunter_bow' : (p.gm & 16) ? 'iron_sword' : (p.gm & 8) ? 'stone_sword' : (p.gm & 4) ? 'orc_axe' : 'wooden_sword'); }   // 다른 플레이어가 입은 옷
       remote.eq = !!p.eq;
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
@@ -3251,28 +3248,9 @@ body.tw-open .toast{z-index:90}
     .then((m) => { skillFx = m.createSkillFx(scene); })
     .catch((err) => console.error('스킬 이펙트 로드 실패:', err));
 
-  // ---------- 직업 전용 스킬 (T 칸) ----------
-  // 전직하면 T 칸에 직업 스킬이 들어와요. 피해·범위·쿨타임은 서버(server.js 'jobskill' + jobs.mjs), 여기는 입력과 연출·쿨타임 표시.
-  function applySlotT() {
-    const def = SKILL_SLOTS.find((x) => x.key === 'T'), sk = myJob && JOBS[myJob] ? JOBS[myJob].skill : null;
-    def.id = sk ? sk.id : null;
-    def.name = sk ? sk.name : '없음';
-    def.cd = sk ? sk.cd : 0;
-    if (refreshSkillBar) refreshSkillBar();
-  }
-  socket.on('job', (d) => {
+  socket.on('job', (d) => {   // 서버가 알려주는 현재 직업 (null = 초보자)
     myJob = d && JOBS[d.job] ? d.job : null;
-    applySlotT();
     if (scrEl.classList.contains('open')) renderScr();
-  });
-  let jobFx = null;
-  import('./job-fx.js')
-    .then((m) => { jobFx = m.createJobFx(scene, T); })
-    .catch((err) => console.error('직업 스킬 이펙트 로드 실패:', err));
-  socket.on('jobfx', (d) => {   // 다른 플레이어의 직업 스킬 (이펙트)
-    const remote = d && remotes.get(d.id);
-    if (!remote || !jobFx) return;
-    try { jobFx.play(d.skill, remote.g.position.x, remote.g.position.y, remote.g.position.z, Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); }
   });
 
   // ---------- 대쉬 (Q) ----------
@@ -3318,14 +3296,6 @@ body.tw-open .toast{z-index:90}
     if (uiOpen || dead || held) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
-    if (key === 'T' && myJob && JOBS[myJob] && def.id === JOBS[myJob].skill.id) {   // 직업 전용 스킬: 검이 없어도 씀
-      if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
-      skillReadyAt[def.id] = performance.now() + def.cd * 1000;
-      socket.emit('jobskill', { id: def.id });
-      if (jobFx) { try { jobFx.play(def.id, myAvatar.position.x, myAvatar.position.y, myAvatar.position.z, me.ry); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); } }
-      if ((def.id === 'rage' || def.id === 'shadow') && isWeaponEquipped(myRig)) startWeaponSweep(myRig);   // 검을 들고 있으면 휘두르는 모션도
-      return;
-    }
     if (!isWeaponEquipped(myRig)) return;   // 검을 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
     const left = (skillReadyAt[def.id] || 0) - performance.now();
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
@@ -4149,7 +4119,6 @@ body.tw-open .toast{z-index:90}
     }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
-    if (jobFx) { try { jobFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류 (이펙트만 끕니다):', err); jobFx = null; } }
     if (cave && !curCave && !diving && curRoom < 0) {   // 땅 위에서 동굴 구멍(검은 원) 안으로 들어서면 떨어져 동굴로
       const en = cave.entrance;
       if (Math.abs(me.y - en.y) < 8 && Math.hypot(me.x - en.x, me.z - en.z) < en.dive) {
