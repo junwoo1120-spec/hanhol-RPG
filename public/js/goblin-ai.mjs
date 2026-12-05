@@ -52,9 +52,6 @@ export const SKILLS = {
     DELAY: 0.18,                       // 모션이 시작되고 실제로 맞는 순간까지(초) — weapon.js SWEEP_T 에 맞춤
     COOLDOWN: 10,                      // 쿨타임(초)
   },
-  // ---- 직업 전용 스킬 (T 칸, 부채꼴 타입. 쿨타임·연타 횟수는 jobs.mjs 가 정해요) ----
-  rage: { DAMAGE: 30, REACH: 5.2, ARC_DEG: 170, DELAY: 0.3, COOLDOWN: 12 },     // 전사 '분노의 일격': 앞쪽 넓은 부채꼴 강타
-  shadow: { DAMAGE: 14, REACH: 3.8, ARC_DEG: 140, DELAY: 0.1, COOLDOWN: 9 },    // 도적 '그림자 연타': 한 번에 14, 3연타
 };
 
 export const PLAYER_HP_MAX = 100;
