@@ -10,6 +10,7 @@
 import { PLAYER_ATK, SKILLS, inSquare, dmgMul, rollHit, h32 } from './goblin-ai.mjs';
 
 export const TRIBE = {
+  INVINCIBLE: true,          // true 면 보스·졸병 모두 무적 (플레이어 공격이 안 먹혀서 못 잡아요). 다시 잡을 수 있게 하려면 false
   NAME: '태양의 후예, 우르카툼바',
   MINION_NAME: '부족 전사',
   MINION_COUNT: 15,
@@ -24,7 +25,6 @@ export const TRIBE = {
   MINION_SLACK: 0.8,
 
   BOSS_HP: 3000,
-  BOSS_KILLABLE: false,      // false = 지금은 보스를 쓰러뜨릴 수 없어요 (공격이 들어가도 체력이 안 깎임). 다시 잡을 수 있게 하려면 true
   BOSS_HIT_RADIUS: 2.4,
   BOSS_DAMAGE: 60,           // 지팡이 내려치기
   BOSS_SPEED: 4.6,
@@ -122,6 +122,7 @@ export function createTribeSim({ T, seed }) {
   function applySwing(s, now, players, cb) {
     const pl = players.get(s.pid);
     if (!eligible(pl)) return;
+    if (TRIBE.INVINCIBLE) return;   // 지금은 부족 보스·졸병을 못 잡게 막아둠
     const fx0 = Math.sin(pl.ry), fz0 = Math.cos(pl.ry), cosArc = s.arc ? Math.cos((s.arc / 2) * Math.PI / 180) : 1;
     const inRange = (e, rad) => {
       if (s.sq) return inSquare(e.x, e.z, s.sq, rad);
@@ -137,7 +138,6 @@ export function createTribeSim({ T, seed }) {
       if (phase === 'idle') startFight(now);
       if (m.hp <= 0) { m.hp = 0; m.mode = 3; m.deadAt = now; m.hitAt = 0; if (cb.kill) cb.kill(s.pid, 'minion', [s.pid], null); }
     }
-    if (!TRIBE.BOSS_KILLABLE) return;   // 보스는 아직 못 잡게 막아 둠 (졸병은 잡을 수 있어요)
     if (phase === 'ground' && boss.hp > 0 && inRange(boss, TRIBE.BOSS_HIT_RADIUS)) {   // 의자에 앉아 있는 동안은 무적
       const h = rollHit(pl, s.dmg);
       const eff = Math.min(h.dmg, Math.max(0, boss.hp));
