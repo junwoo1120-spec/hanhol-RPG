@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WEAPON_DESIGNS } from './weapon-designs.mjs';
 
 // ============================================================
 // 무기 시스템 (테스트용 나무검 1종)
@@ -293,6 +294,65 @@ function sharedAxe() {
   return sharedAxeRes;
 }
 
+// ============================================================
+// 1-3) 활 · 지팡이 · 단검 (디자인은 weapon-designs.mjs 의 부품 목록 → 여기서 하나의 메시로 합침)
+//   무기 좌표계는 검과 같아요 (원점 = 손잡이 가운데, 위 = +Y, 앞면 = +Z). 빛나는 부품(수정·룬·보석)은 따로 모아 스스로 빛나는 재질로 그려요.
+// ============================================================
+function designGeometry(parts, glowOnly, scale = 1) {
+  const pos = [], nor = [], col = [], idx = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  let base = 0;
+  for (const p of parts) {
+    if (!!p.glow !== glowOnly) continue;
+    const a = p.a;
+    let g;
+    switch (p.s) {
+      case 'sphere': g = new THREE.SphereGeometry(a.r, 14, 10); break;
+      case 'box': g = new THREE.BoxGeometry(a.w, a.h, a.d); break;
+      case 'cyl': g = new THREE.CylinderGeometry(a.rt, a.rb, a.h, a.seg || 12, 1, !!a.open); break;
+      case 'torus': g = new THREE.TorusGeometry(a.R, a.r, 7, 18, a.arc === undefined ? TAU : a.arc); break;
+      default: continue;
+    }
+    if (p.quat) q.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+    else if (p.rot) q.setFromEuler(e.set(p.rot[0], p.rot[1], p.rot[2], 'XYZ'));
+    else q.identity();
+    m.compose(v.set(p.pos[0], p.pos[1], p.pos[2]), q, s.set(p.sc ? p.sc[0] : 1, p.sc ? p.sc[1] : 1, p.sc ? p.sc[2] : 1));
+    g.applyMatrix4(m);
+    c.set(p.c);
+    const P = g.attributes.position.array, N = g.attributes.normal.array, n = g.attributes.position.count;
+    for (let i = 0; i < P.length; i++) { pos.push(P[i] * scale); nor.push(N[i]); }
+    for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b);
+    const I = g.index.array;
+    for (let i = 0; i < I.length; i++) idx.push(I[i] + base);
+    base += n;
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
+const designCache = {};
+function sharedDesign(kind, scale) {   // 처음 쓸 때 한 번만 만들어 모든 캐릭터가 공유
+  if (!designCache[kind]) {
+    const parts = WEAPON_DESIGNS[kind]();
+    const glowGeo = designGeometry(parts, true, scale);
+    designCache[kind] = {
+      geo: designGeometry(parts, false, scale),
+      mat: new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x555555, shininess: 38 }),
+      glowGeo: glowGeo.index && glowGeo.index.count ? glowGeo : null,
+      glowMat: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+    };
+  }
+  return designCache[kind];
+}
+const sharedBow = () => sharedDesign('hunter_bow', 1);
+const sharedStaff = () => sharedDesign('star_staff', 0.86);   // 지팡이는 캐릭터 키에 맞게 조금 줄임
+const sharedDagger = () => sharedDesign('shadow_dagger', 1);
+
 // 검 좌표계(X=날 폭, Y=날 방향, Z=앞면) → 손 뼈 좌표계 회전
 //   손 뼈에서 +Z = 몸이 바라보는 쪽(손가락이 펼쳐지는 방향) 이므로, 손잡이 축(검 Y)을 손 Z 에 맞추면 주먹이 손잡이를 감싸는 모양이 됨.
 //   팔꿈치를 앞으로 굽히면 손 Z 가 위로 향해서 검날이 위를 보게 됨.
@@ -319,7 +379,10 @@ const WEAPONS = {
   wooden_sword: { build: sharedSword, grip: GRIP },
   iron_sword: { build: sharedIronSword, grip: GRIP },   // 철검 (대장간 제작 장비). 모션은 나무검과 같음
   stone_sword: { build: sharedStoneSword, grip: GRIP },   // 돌 검 (대장간 제작 장비). 모션은 나무검과 같음(공격 속도 동일)
-  orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
+  orc_axe: { build: sharedAxe, grip: GRIP },   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
+  hunter_bow: { build: sharedBow, grip: GRIP },   // 숲지기의 장궁 (궁수 전직 무기). 모션은 나무검과 같음
+  star_staff: { build: sharedStaff, grip: GRIP },   // 별빛 수정 지팡이 (마법사 전직 무기). 모션은 나무검과 같음
+  shadow_dagger: { build: sharedDagger, grip: GRIP }   // 그림자 송곳니 (도적 전직 무기). 모션은 나무검과 같음
 };
 const DEFAULT_WEAPON = 'wooden_sword';
 
@@ -398,6 +461,9 @@ const MOTION = {
 };
 MOTION.iron_sword = MOTION.wooden_sword;   // 철검도 나무검과 같은 모션·같은 공격 속도
 MOTION.stone_sword = MOTION.wooden_sword;   // 돌 검은 나무검과 같은 모션·같은 공격 속도
+MOTION.hunter_bow = MOTION.wooden_sword;     // 활·지팡이·단검도 지금은 나무검과 같은 모션 (전용 모션은 나중에)
+MOTION.star_staff = MOTION.wooden_sword;
+MOTION.shadow_dagger = MOTION.wooden_sword;
 const motionOf = (wp) => MOTION[wp.kind] || MOTION[DEFAULT_WEAPON];
 const PROC_UPPER_Z = 0.61;   // 코드 캐릭터(fallback)는 팔이 곧게 내려가 있어서 GLB(A자 팔)보다 이만큼 덜 모음
 
@@ -442,6 +508,11 @@ function ensureMount(rig, wp) {
   const mesh = new THREE.Mesh(s.geo, s.mat);
   mesh.frustumCulled = false;
   mount.add(mesh);
+  if (s.glowGeo) {   // 스스로 빛나는 부분(수정·룬·보석)
+    const gm = new THREE.Mesh(s.glowGeo, s.glowMat);
+    gm.frustumCulled = false;
+    mesh.add(gm);
+  }
   mount.visible = false;
   parent.add(mount);
   wp.mount = mount;
