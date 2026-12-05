@@ -46,12 +46,14 @@ export const JOB_IDS = Object.keys(JOBS);
 //   kind 'kill'   : mob 종류를 n 마리 잡기 (weapon 이 있으면 그 무기를 든 채로 잡아야 세요. 'sword' = 나무검(아무 무기도 안 낀 상태))
 //   kind 'onehit' : 아무 몬스터나 한 번 때려서 바로 처치하기를 n 번
 //   kind 'arrow'  : 활을 쏴서 mob 에게 화살을 n 번 맞추기 (맞추기만 하면 돼요. 죽이지 않아도 됨)
-//   stat          : { k: 스탯 키, n: 필요한 찍은 포인트 } (완료할 때 확인) / give = 퀘스트를 받을 때 주는 무기 아이템
+//   stat          : { k: 스탯 키, n: 필요한 찍은 포인트 } (완료할 때 확인) / give = 퀘스트를 받을 때 주는 무기 아이템 (퀘스트에 필요한 무기)
+//   reward        : 퀘스트를 완료하면 영구적으로 받는 무기 아이템 (이미 가지고 있으면 또 주지 않아요)
+//   ※ 전직할 때마다 그 직업의 퀘스트를 다시 완료해야 해요 (전직하면 완료 기록이 사라져요)
 export const JOB_QUESTS = {
-  mage: { title: '별빛 시험', kind: 'kill', mob: 'goblin', mobName: '고블린', n: 30, weapon: 'wooden_staff', weaponName: '나무 지팡이', give: 'wooden_staff', stat: { k: 'int', n: 30, name: '마나(INT)' } },
-  warrior: { title: '강철의 시험', kind: 'kill', mob: 'golem', mobName: '골렘', n: 15, weapon: 'sword', weaponName: '나무검', stat: { k: 'str', n: 30, name: '힘(STR)' } },
-  rogue: { title: '그림자의 시험', kind: 'onehit', n: 25, mobName: '아무 몬스터' },
-  archer: { title: '사냥꾼의 시험', kind: 'arrow', mob: 'rabbit', mobName: '토끼', n: 15, weapon: 'wooden_bow', weaponName: '나무 활', give: 'wooden_bow' },
+  mage: { title: '별빛 시험', kind: 'kill', mob: 'goblin', mobName: '고블린', n: 30, weapon: 'wooden_staff', weaponName: '나무 지팡이', give: 'wooden_staff', stat: { k: 'int', n: 30, name: '마나(INT)' }, reward: 'wooden_staff' },
+  warrior: { title: '강철의 시험', kind: 'kill', mob: 'golem', mobName: '골렘', n: 15, weapon: 'sword', weaponName: '나무검', stat: { k: 'str', n: 30, name: '힘(STR)' }, reward: 'wooden_greatsword' },
+  rogue: { title: '그림자의 시험', kind: 'onehit', n: 25, mobName: '아무 몬스터', reward: 'wooden_dagger' },
+  archer: { title: '사냥꾼의 시험', kind: 'arrow', mob: 'rabbit', mobName: '토끼', n: 15, weapon: 'wooden_bow', weaponName: '나무 활', give: 'wooden_bow', reward: 'wooden_bow' },
 };
 export function jobQuestText(job) {   // 퀘스트 창·대화에 보이는 한 줄 목표
   const q = JOB_QUESTS[job];
