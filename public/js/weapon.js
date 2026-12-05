@@ -382,11 +382,25 @@ function sharedBow() {   // 나무 활: 휘어진 나무 몸통 + 가죽 손잡�
   return sharedBowRes;
 }
 
+// 나무 대검(검사 전직 보상): 나무검 모양을 더 크게 / 나무 단검(도적 전직 보상): 나무검 모양을 짧고 가늘게. 손잡이 가운데(원점) 기준으로 키워요
+let sharedGreatRes = null;
+function sharedGreatsword() {
+  if (!sharedGreatRes) { const base = sharedSword(), g = base.geo.clone(); g.scale(1.35, 1.55, 1.35); sharedGreatRes = { geo: g, mat: base.mat }; }
+  return sharedGreatRes;
+}
+let sharedDaggerRes = null;
+function sharedDagger() {
+  if (!sharedDaggerRes) { const base = sharedSword(), g = base.geo.clone(); g.scale(0.8, 0.5, 0.8); sharedDaggerRes = { geo: g, mat: base.mat }; }
+  return sharedDaggerRes;
+}
+
 // 무기 종류 표 (나중에 무기를 더할 때 여기에 추가)
 const WEAPONS = {
   wooden_sword: { build: sharedSword, grip: GRIP },
   iron_sword: { build: sharedIronSword, grip: GRIP },   // 철검 (대장간 제작 장비). 모션은 나무검과 같음
   stone_sword: { build: sharedStoneSword, grip: GRIP },   // 돌 검 (대장간 제작 장비). 모션은 나무검과 같음(공격 속도 동일)
+  wooden_greatsword: { build: sharedGreatsword, grip: GRIP },   // 나무 대검 (검사 전직 보상)
+  wooden_dagger: { build: sharedDagger, grip: GRIP },   // 나무 단검 (도적 전직 보상)
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
   wooden_bow: { build: sharedBow, grip: GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션
   orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
@@ -469,6 +483,8 @@ const MOTION = {
 MOTION.iron_sword = MOTION.wooden_sword;   // 철검도 나무검과 같은 모션·같은 공격 속도
 MOTION.stone_sword = MOTION.wooden_sword;   // 돌 검은 나무검과 같은 모션·같은 공격 속도
 MOTION.wooden_staff = MOTION.wooden_sword;   // 나무 지팡이도 나무검처럼 휘둘러요
+MOTION.wooden_greatsword = { ...MOTION.wooden_sword, atk: { cooldown: 0.85, windup: 0.20, swing: 0.16, follow: 0.14, recover: 0.24, buffer: 0.15 } };   // 대검은 조금 느리고 묵직하게
+MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: { cooldown: 0.6, windup: 0.12, swing: 0.12, follow: 0.10, recover: 0.18, buffer: 0.15 } };   // 단검은 빠르게 (서버 최소 간격 0.55초보다 길게 유지)
 // 나무 활: 활을 앞으로 내밀고 당겼다가 놓는 짧은 모션 (windup = 당김, swing = 놓는 순간 → 이때 화살이 나가요). 휩쓸기·내려찍기는 서버가 막아서 쓰지 않아요
 const BOW_SHOT = {
   windup: [-0.80, 0.15, 0.55, -0.85, 0, 0.35, 0.45, 0.30, 0.15, 0.04, 0.30, 0],
