@@ -1047,36 +1047,20 @@ io.on('connection', (socket) => {
     if (!J || !npc) return;
     const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
     if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
-    if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
+    const wid = JOBS_MOD.JOB_WEAPON && JOBS_MOD.JOB_WEAPON[d.job];   // 직업 무기: 아직 없으면 한 번 줘요 (가방이 가득 차면 다음에 다시 말을 걸면 받아요)
+    const needGift = !!(wid && ITEMS_MOD && ITEMS_MOD.ITEMS[wid] && p.gear.weapon !== wid && !p.inv.some((i) => i.id === wid));
+    if (p.job === d.job && !needGift) return reply(false, '이미 ' + J.name + '입니다.');
     if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
+    const changed = p.job !== d.job;
     p.job = d.job;
-    p.skillCd = p.skillCd || {};
-    p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
-    saveProfile(p); sendJob(p);
-    reply(true, J.name + '(으)로 전직했습니다! T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.');
-  });
-  // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
-  socket.on('jobskill', (d) => {
-    const p = players.get(socket.id);
-    if (!p || p.dead || !JOBS_MOD || !p.job || !d || typeof d.id !== 'string') return;
-    const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
-    if (!J || J.id !== d.id) return;
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim].filter(Boolean);
-    if (!sims.length) return;
-    const now = Date.now();
-    p.skillCd = p.skillCd || {};
-    if (now < (p.skillCd.job || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
-    p.skillCd.job = now + J.cd * 1000;
-    socket.broadcast.emit('jobfx', { id: socket.id, skill: J.id, x: p.x, y: p.y, z: p.z, ry: p.ry });
-    if (J.kind === 'arc') {
-      const hits = J.hits || 1, gap = (J.gap || 0.15) * 1000;
-      for (let i = 0; i < hits; i++) for (const s of sims) s.playerSkill(p, J.id, now + i * gap);
-    } else {   // 내 앞 ahead m 지점을 중심으로 한 정사각형, delay 초 뒤 피해
-      const sq = { cx: p.x + Math.sin(p.ry) * J.ahead, cz: p.z + Math.cos(p.ry) * J.ahead, ry: p.ry, half: J.size / 2, dmg: J.dmg, delay: J.delay };
-      for (const s of sims) s.playerSquare(p, now, sq);
+    let gift = '';
+    if (needGift) {
+      if (addItem(p, wid, 1)) { sendInv(p); gift = ' ' + ITEMS_MOD.ITEMS[wid].name + '을(를) 받았어요.'; }
+      else gift = ' 가방이 가득 차서 ' + ITEMS_MOD.ITEMS[wid].name + '을(를) 못 받았어요. 자리를 비우고 다시 말을 걸어 주세요.';
     }
+    saveProfile(p); sendJob(p);
+    reply(true, (changed ? J.name + '(으)로 전직했습니다!' : J.name + ' 무기를 다시 챙겨 드렸어요.') + gift);
   });
-
   // 대쉬 (Q): 이동 자체는 클라이언트가 하고(5m), 서버는 쿨타임(1초)만 확인해서 다른 플레이어에게 이펙트를 알려줌
   socket.on('dash', (d) => {
     const p = players.get(socket.id);
@@ -1364,7 +1348,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? (p.gear.weapon === 'stone_sword' ? 8 : p.gear.weapon === 'iron_sword' ? 16 : 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? ({ stone_sword: 8, iron_sword: 16, hunter_bow: 32, star_staff: 64, shadow_dagger: 128 }[p.gear.weapon] || 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
