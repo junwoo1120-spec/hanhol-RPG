@@ -1109,6 +1109,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let runOn = false;       // 달리기 켜짐
   let idleTime = 0;
   let uiOpen = false;      // 인벤토리/장비/스킬/특성 창이 열려 있는지
+  let jqFreePass = false;  // true 면 전직 퀘스트 없이 바로 전직 (jobs.mjs 의 JOB_QUEST_BYPASS_NICKS 닉네임)
   let myJq = {};           // 전직 퀘스트 진행 { 직업id: { st: 'active'|'done', n } } (서버가 알려줘요)
   let myJob = null;        // 전직한 직업 id ('warrior' | 'archer' | 'mage' | 'rogue' | null = 초보자)
   let talkJob = null;      // 지금 대화 중인 전직 NPC 의 직업 (이장과 대화 중이면 null)
@@ -2904,7 +2905,7 @@ body.tw-open .toast{z-index:90}
   }
   // ---------- 전직 NPC 대화 (이장과 같은 대화창을 같이 써요) ----------
   const jobCur = () => (myJob && JOBS[myJob] ? JOBS[myJob].name : '초보자');
-  socket.on('jq', (d) => { myJq = (d && d.jq) || {}; refreshQuests(); });
+  socket.on('jq', (d) => { myJq = (d && d.jq) || {}; jqFreePass = !!(d && d.free); refreshQuests(); });
   function jqInfo(job) {   // 퀘스트 진행 글 (대화창용)
     const q = JOB_QUESTS[job], st = myJq[job];
     if (!q) return '';
@@ -2919,13 +2920,13 @@ body.tw-open .toast{z-index:90}
     if (talkMode === 'jskill') return '[T 키 전용 스킬] ' + J.skill.name + '\n' + J.skill.desc;
     if (talkMode === 'jmsg') return jobMsg;
     if (myJob === talkJob) return '이미 ' + J.name + '이군요. 그 길을 계속 걸어가세요.\n(현재 직업: ' + jobCur() + ')';
-    return J.intro + '\n\n' + jqInfo(talkJob) + '\n(현재 직업: ' + jobCur() + ')';
+    return J.intro + '\n\n' + (jqFreePass ? '(전직 퀘스트 없이 바로 전직할 수 있어요 · Lv.' + JOB_LEVEL_REQ + ' 이상)' : jqInfo(talkJob)) + '\n(현재 직업: ' + jobCur() + ')';
   }
   function jobTalkChoices() {
     const J = JOBS[talkJob], jst = myJq[talkJob];
     // 전직 퀘스트: 받기 → 진행 → 완료 → 전직 (한 번 완료하면 언제든 다시 전직 가능)
     const gv = JOB_QUESTS[talkJob] && JOB_QUESTS[talkJob].give, lost = gv && ITEMS[gv] && !invItems.some((i) => i.id === gv) && gearEq.weapon !== gv;   // 퀘스트 무기를 잃어버렸으면 다시 받을 수 있어요
-    const take = myJob === talkJob ? [] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
+    const take = myJob === talkJob ? [] : jqFreePass ? [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
     if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     return [...take, ...(JOB_SKILLS_ENABLED ? [{ t: '전용 스킬이 궁금합니다', a: 'jskill' }] : []), { t: '그만 이야기하기', a: 'close' }];
@@ -3107,7 +3108,7 @@ body.tw-open .toast{z-index:90}
         const def = (r.result && ITEMS[r.result]) || r;
         return '<div class="cf-row' + (r.craftable ? '' : ' off') + '"' + (r.craftable ? ' data-cf="open" data-id="' + r.id + '"' : '') + '>' +
           '<div class="cf-ic">' + iconHtml(def, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(r.name) + (r.craftable ? ' 제작' : '') + '</div>' +
-          '<div class="cf-sub">' + (r.craftable ? (def.dmg ? '공격력 나무검의 ' + def.dmg + '배 · ' : '') + '눌러서 필요한 재료 보기' : esc(r.note || '아직 만들 수 없어요')) + '</div></div>' +
+          '<div class="cf-sub">' + (r.craftable ? (def.dmg ? '공격력 ×' + def.dmg + (def.spd && def.spd !== 1 ? ' · 공속 ×' + def.spd : '') + ' · ' : '') + '눌러서 재료 보기' : esc(r.note || '아직 만들 수 없어요')) + '</div></div>' +
           (r.craftable ? '<span class="cf-go">›</span>' : '<span class="cf-tag">' + esc(r.tag || '준비 중') + '</span>') + '</div>';
       }).join('');
       craftEl.innerHTML = '<div class="cf-box">' + head + '<div class="cf-tabs">' + tabs + '</div><div class="cf-job">현재 직업: ' + esc(jobCur()) + ' · 내 직업에 맞는 무기만 만들 수 있어요</div><div class="cf-sec">' + (cat ? esc(cat.name) + ' 제작 목록' : '제작 목록') + '</div><div class="cf-body">' + body + '</div></div>';
@@ -3116,7 +3117,7 @@ body.tw-open .toast{z-index:90}
       const enough = r.mats.every((m) => haveN(m.id) >= m.n);
       body += '<div class="cf-info2"><div style="display:flex;align-items:center;gap:12px"><div class="cf-ic">' + iconHtml(res, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(res.name) + '</div></div></div>' +
         (res.desc ? '<div class="cf-desc">' + res.desc + '</div>' : '') +
-        (res.dmg ? '<div>공격력 <b>나무검의 ' + res.dmg + '배</b></div>' : '') +
+        (res.dmg ? '<div>공격력 <b>나무검의 ' + res.dmg + '배</b>' + (res.spd && res.spd !== 1 ? ' · 공격 속도 <b>나무검의 ' + res.spd + '배</b>' : '') + '</div>' : '') +
         '<div>제작 시간 <b>' + r.time + '초</b></div></div>' +
         '<div class="cf-sec" style="padding:6px 4px 8px">필요 재료</div>' +
         r.mats.map((m) => { const d = ITEMS[m.id], n = haveN(m.id); return '<div class="cf-mat"><div class="cf-ic sm">' + iconHtml(d, 34) + '</div><div class="cf-nm">' + esc(d.name) + '</div><div class="cf-cnt ' + (n >= m.n ? 'ok' : 'no') + '">' + n + ' / ' + m.n + '</div></div>'; }).join('');
