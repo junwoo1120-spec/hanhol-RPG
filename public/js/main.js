@@ -419,7 +419,38 @@ const auth = createAuth({
   msg: $('msg'),
   onLogin: (nick, token) => { authToken = token; showModeSelect(nick); },
 });
-auth.show();   // 저장된 로그인이 있으면 자동으로 알아봐요
+
+// ---- 타이틀 화면 → '게임 시작하기' → (항공 영상 배경) 로그인 → 조작 방식 선택 → 접속 ----
+// 항공 영상은 영상 파일이 아니라 title-scene.js 가 게임 속 세계(시작마을·자연·바다)를 직접 그려요. 못 불러와도 검은 배경으로 계속 진행돼요.
+let titleScene = null, titleGone = false;   // titleGone: 게임에 이미 들어갔으면 늦게 도착한 배경은 바로 치워요
+async function startAerial() {
+  try {
+    const [mod, r] = await Promise.all([import('./title-scene.js'), fetch('/api/seed').then((res) => res.json())]);
+    const t = await mod.createTitleScene({ seed: r.seed });
+    if (titleGone) { t.dispose(); return; }
+    titleScene = t;
+    document.body.classList.add('aerial');
+  } catch (err) {
+    console.error('항공 영상 배경 실패 (배경 없이 계속):', err);
+  }
+}
+function stopAerial() {
+  titleGone = true;
+  document.body.classList.remove('aerial');
+  if (titleScene) { try { titleScene.dispose(); } catch (err) { /* 무시 */ } titleScene = null; }
+}
+$('login').style.display = 'none';
+const titleEl = $('title');
+function leaveTitle() {
+  if (!titleEl || titleEl.classList.contains('hide')) return;
+  titleEl.classList.add('hide');
+  setTimeout(() => titleEl.remove(), 800);
+  startAerial();                    // 하늘에서 본 월드를 로그인 화면 뒤에 깔아요
+  $('login').style.display = 'flex';
+  auth.show();                      // 저장된 로그인이 있으면 자동으로 알아봐요 (바로 조작 방식 선택으로)
+}
+if (titleEl && $('titleStart')) $('titleStart').addEventListener('click', leaveTitle);
+else { $('login').style.display = 'flex'; auth.show(); }   // 타이틀 화면이 없으면 예전처럼 바로 로그인
 
 async function connect(nick, mode) {
   $('msg').textContent = '서버에 연결 중...';
@@ -469,6 +500,7 @@ async function connect(nick, mode) {
 }
 
 function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax: initExpMax, gold: initGold }, nick, mode) {
+  stopAerial();   // 시작 화면의 항공 영상 배경을 끄고 진짜 게임 화면을 만들어요
   const touchMode = mode === 'touch';
   let uiScale = touchMode ? computeUiScale() : 1;
   document.body.classList.add(touchMode ? 'touch' : 'kbd');
