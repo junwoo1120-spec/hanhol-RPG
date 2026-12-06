@@ -8,6 +8,10 @@
 
 export const JOB_LEVEL_REQ = 20;   // 전직 가능 레벨
 
+// 전직 전용 스킬(T 칸) 사용 여부. false 면 전직해도 스킬이 생기지 않아요 (아래 JOBS 의 skill 데이터는 그대로 남아 있음).
+// 다시 켜고 싶으면 true 로만 바꾸면 돼요.
+export const JOB_SKILLS_ENABLED = false;
+
 // 전직 NPC 위치 (여관 앞 광장). ry = 바라보는 방향 (π = 마을 광장 쪽)
 export const JOB_NPCS = {
   warrior: { x: -14, z: 30, ry: Math.PI },
