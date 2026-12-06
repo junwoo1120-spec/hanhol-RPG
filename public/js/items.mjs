@@ -59,6 +59,11 @@ export const ITEMS = {
   // 철 (골렘이 떨어뜨림) · 철검 (대장간 제작: 마정석 300개 + 철 50개). 철검은 돌 검보다 희고 반짝이는 은빛이에요. 공격력 배율 dmg 는 여기서 바꿔요
   iron: { name: '철', kind: 'material', icon: '🔩', img: '/ui/iron.png', label: '재료', desc: '단단하고 묵직한 철 덩어리입니다.<br>대장간에서 무기를 만들 때 쓰여요.' },
   iron_sword: { name: '철검', kind: 'gear', slot: 'weapon', weapon: 'iron_sword', dmg: 3, stack: false, icon: '⚔️', img: '/ui/iron_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>철검으로 바뀌어요.<br>공격력이 나무검의 3배예요.', desc: '단단한 철을 벼려 만든 검입니다.<br>돌 검보다 희고 반짝입니다.' },
+  // 대검·단검 (대장간 제작). 검과 같은 재료·시간으로 만들고, 공격력 = 검 배율 × (대검 1.5 / 단검 1). 나무 대검·나무 단검은 전직 퀘스트 보상
+  stone_greatsword: { name: '돌 대검', kind: 'gear', slot: 'weapon', weapon: 'stone_greatsword', dmg: 2.1, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 돌 양날검이에요.<br>공격력이 나무검의 2.1배예요.', desc: '단단한 돌을 갈아 만든 양날 대검입니다.<br>두 손으로 잡고 휘둘러요.' },
+  iron_greatsword: { name: '철 대검', kind: 'gear', slot: 'weapon', weapon: 'iron_greatsword', dmg: 4.5, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 철 양날검이에요.<br>공격력이 나무검의 4.5배예요.', desc: '단단한 철을 벼려 만든 양날 대검입니다.<br>희고 묵직하게 빛나요.' },
+  stone_dagger: { name: '돌 단검', kind: 'gear', slot: 'weapon', weapon: 'stone_dagger', dmg: 1.4, stack: false, icon: '🔪', label: '무기', note: '짧고 가벼운 돌 단검이에요.<br>공격력이 나무검의 1.4배예요.', desc: '돌을 갈아 만든 단검입니다.<br>작고 가벼워요.' },
+  iron_dagger: { name: '철 단검', kind: 'gear', slot: 'weapon', weapon: 'iron_dagger', dmg: 3, stack: false, icon: '🔪', label: '무기', note: '짧고 날카로운 철 단검이에요.<br>공격력이 나무검의 3배예요.', desc: '철을 벼려 만든 단검입니다.<br>작지만 날이 서 있어요.' },
   orc_heart: { name: '오크 심장', kind: 'material', icon: '❤️', img: '/ui/orc_heart.png', label: '재료', desc: '오크의 거대한 심장 입니다.<br>어딘가에 쓰일지도 모릅니다...' },
   // 고릴라 전리품 (그림 파일이 없어서 이모지로 보여요. /ui/gorilla_hide.png, /ui/gorilla_skull.png 를 올리고 img 를 추가하면 그림으로 바뀌어요)
   gorilla_hide: { name: '고릴라의 두꺼운 가죽', kind: 'material', icon: '🟫', label: '재료', desc: '고릴라의 두꺼운 가죽입니다.' },
@@ -67,13 +72,36 @@ export const ITEMS = {
   goblin_pants: { name: '고블린 바지', kind: 'gear', slot: 'pants', hp: 5, stack: false, icon: '👖', img: '/ui/items/goblin_pants.png', label: '바지', desc: '고블린이 입던 바지 입니다.<br>더럽습니다.' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기' };
+// 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
+export const WEAPON_IDS = Object.keys(ITEMS).filter((k) => ITEMS[k].kind === 'gear' && ITEMS[k].slot === 'weapon');
 
 // 대장간 제작 목록 (제작대에서 E). time = 제작 시간(초), mats = 필요 재료, result = 완성되는 아이템.
 // craftable: false 면 목록에만 보이고 아직 만들 수 없어요. 재료·시간을 바꾸려면 여기만 고치면 돼요 (서버와 화면이 같이 읽어요)
+// 대장간 분류: 자기 직업에 맞는 분류만 보여요 (jobs 에 null = 전직 전 초보자). 아래 CRAFT_RECIPES 의 cat 이 이 id 예요
+export const CRAFT_CATEGORIES = [
+  { id: 'sword', name: '검', icon: '🗡️', jobs: [null, 'warrior'] },
+  { id: 'greatsword', name: '대검', icon: '⚔️', jobs: ['warrior'] },
+  { id: 'dagger', name: '단검', icon: '🔪', jobs: ['rogue'] },
+  { id: 'bow', name: '활', icon: '🏹', jobs: ['archer'] },
+  { id: 'staff', name: '지팡이', icon: '🪄', jobs: ['mage'] },
+];
+// 검·대검·단검은 나무/돌/철이 재료·시간이 모두 같아요. 활·지팡이는 모양(목록)만 만들어 뒀고 craftable: false (나중에 추가). tag/note = 목록에 보이는 작은 글
+const SWORD_MATS = { stone: { time: 30, mats: [{ id: 'mana_low', n: 5 }, { id: 'rabbit_liver', n: 5 }] }, iron: { time: 120, mats: [{ id: 'mana_low', n: 300 }, { id: 'iron', n: 50 }] } };
+const swordTiers = (cat, wood, stone, iron, woodNote) => [
+  { id: wood.id, cat, name: wood.name, icon: wood.icon, craftable: false, tag: wood.tag, note: woodNote },
+  { id: stone.id, cat, name: stone.name, result: stone.id, craftable: true, ...SWORD_MATS.stone },
+  { id: iron.id, cat, name: iron.name, result: iron.id, craftable: true, ...SWORD_MATS.iron },
+];
 export const CRAFT_RECIPES = [
-  { id: 'wooden_sword', name: '나무검', icon: '🗡️', craftable: false },
-  { id: 'stone_sword', name: '돌 검', result: 'stone_sword', time: 30, craftable: true, mats: [{ id: 'mana_low', n: 5 }, { id: 'rabbit_liver', n: 5 }] },
-  { id: 'iron_sword', name: '철검', result: 'iron_sword', time: 120, craftable: true, mats: [{ id: 'mana_low', n: 300 }, { id: 'iron', n: 50 }] },
+  ...swordTiers('sword', { id: 'wooden_sword', name: '나무검', icon: '🗡️', tag: '기본' }, { id: 'stone_sword', name: '돌 검' }, { id: 'iron_sword', name: '철검' }, '처음부터 가지고 있는 기본 무기예요'),
+  ...swordTiers('greatsword', { id: 'wooden_greatsword', name: '나무 대검', icon: '⚔️', tag: '보상' }, { id: 'stone_greatsword', name: '돌 대검' }, { id: 'iron_greatsword', name: '철 대검' }, '검사 전직 퀘스트 보상으로 받아요'),
+  ...swordTiers('dagger', { id: 'wooden_dagger', name: '나무 단검', icon: '🔪', tag: '보상' }, { id: 'stone_dagger', name: '돌 단검' }, { id: 'iron_dagger', name: '철 단검' }, '도적 전직 퀘스트 보상으로 받아요'),
+  { id: 'wooden_bow', cat: 'bow', name: '나무 활', icon: '🏹', craftable: false, tag: '보상', note: '궁수 전직 퀘스트 보상으로 받아요' },
+  { id: 'stone_bow', cat: 'bow', name: '돌 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
+  { id: 'iron_bow', cat: 'bow', name: '철 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
+  { id: 'wooden_staff', cat: 'staff', name: '나무 지팡이', icon: '🪄', craftable: false, tag: '보상', note: '마법사 전직 퀘스트 보상으로 받아요' },
+  { id: 'stone_staff', cat: 'staff', name: '돌 지팡이', icon: '🪄', craftable: false, note: '나중에 만들 수 있게 돼요' },
+  { id: 'iron_staff', cat: 'staff', name: '철 지팡이', icon: '🪄', craftable: false, note: '나중에 만들 수 있게 돼요' },
 ];
 // ---------- 퀘스트 (마을 이장이 줘요) ----------
 // 메인퀘스트는 main_1 → main_2 → main_3 순서로 이어져요 (prev = 먼저 끝내야 하는 퀘스트).
