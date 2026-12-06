@@ -7,6 +7,7 @@ const server = http.createServer(app);
 const io = new Server(server);
 // .mjs 파일(goblin.mjs)을 자바스크립트로 인식시키기. 안 하면 브라우저가 모듈 로드를 거부해요.
 try { if (express.static.mime) express.static.mime.define({ 'application/javascript': ['mjs'] }); } catch (e) { /* 무시 */ }
+app.get('/api/seed', (req, res) => res.json({ seed: SEED }));   // 시작 화면의 항공 영상이 실제 월드와 같은 지형을 그리도록 월드 seed 를 알려줘요 (로그인 전에도 필요)
 app.use(express.static('public', { setHeaders: (res, fp) => { if (/\.(html|js|mjs)$/.test(fp)) res.setHeader('Cache-Control', 'no-cache'); } }));   // 코드 파일은 매번 새 버전인지 확인 (예전 items.mjs 가 브라우저에 남아 퀘스트가 안 이어지던 문제 방지)
 // ---------- 회원가입 / 로그인 (accounts.js) ----------
 const acc = require('./accounts.js');
