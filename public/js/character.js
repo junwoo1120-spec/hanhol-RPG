@@ -527,6 +527,19 @@ const ARM_KEYS = [
   { t: 0.75, u: [0.35, -0.25, 0.85], f: [-0.25, 0.80, 0.55] }, // 가슴 아래로 당김
   { t: 1.00, u: [0.12, 1, -0.10], f: [0.08, 1, -0.12] },    // 다시 앞으로 쭉
 ];
+// 자유형(크롤): 팔을 번갈아 앞으로 뻗고 → 가슴 아래로 당기고 → 물 밖으로 들어 올려 다시 앞으로. 오른팔은 반 박자 늦게. 발은 빠르게 번갈아 참
+const FREE_ARM_KEYS = [
+  { t: 0.00, u: [0.12, 1, -0.10], f: [0.08, 1, -0.12] },     // 앞으로 쭉 뻗음 (입수)
+  { t: 0.25, u: [0.22, 0.30, 0.90], f: [0.10, -0.20, 0.95] },  // 가슴 아래로 당김
+  { t: 0.50, u: [0.22, -0.90, 0.35], f: [0.15, -0.95, 0.15] }, // 허벅지 쪽까지 밀어냄
+  { t: 0.75, u: [0.45, -0.10, -0.95], f: [0.30, 0.50, -0.80] }, // 팔꿈치를 높이 들어 물 밖으로 회수
+  { t: 1.00, u: [0.12, 1, -0.10], f: [0.08, 1, -0.12] },
+];
+const FREE_LEG_KEYS = [   // 물장구(플러터킥): 한쪽이 내려가면 다른 쪽이 올라감
+  { t: 0.00, th: [0.05, -1, 0.22], sh: [0.04, -1, 0.10] },
+  { t: 0.50, th: [0.05, -1, -0.22], sh: [0.04, -1, -0.10] },
+  { t: 1.00, th: [0.05, -1, 0.22], sh: [0.04, -1, 0.10] },
+];
 const LEG_KEYS = [
   { t: 0.00, th: [0.05, -1, 0.02], sh: [0.03, -1, 0] },
   { t: 0.55, th: [0.05, -1, 0.02], sh: [0.03, -1, 0] },
@@ -564,22 +577,25 @@ function swimGlb(rig, w) {
   q('neck').setFromAxisAngle(AX, -0.5 - 0.25 * lift);                    // 고개를 들어 앞을 봄
   q('head').setFromAxisAngle(AX, -0.4 - 0.2 * lift);
 
+  const free = !!rig.swimFree, AK = free ? FREE_ARM_KEYS : ARM_KEYS, LK = free ? FREE_LEG_KEYS : LEG_KEYS;
   for (const side of [1, -1]) {
     const S = side > 0 ? 'L' : 'R';
-    sampleKeys(ARM_KEYS, ph, 'u', side, _v);
+    const aph = free && side < 0 ? (ph + 0.5) % 1 : ph;                                // 자유형은 오른팔이 반 박자 뒤
+    const lph = free ? ((ph * 3 + (side < 0 ? 0.5 : 0)) % 1) : ph;                     // 자유형 발차기는 팔보다 3배 빠르게
+    sampleKeys(AK, aph, 'u', side, _v);
     _r.copy(R_UA); _r.x *= side;
     _qa.setFromUnitVectors(_r, _v);
     q('upper_arm_' + S).copy(q('spine_01')).invert().multiply(_qa);
-    sampleKeys(ARM_KEYS, ph, 'f', side, _v);
+    sampleKeys(AK, aph, 'f', side, _v);
     _r.copy(R_FA); _r.x *= side;
     _qb.setFromUnitVectors(_r, _v);
     q('forearm_' + S).copy(_qa).invert().multiply(_qb);
     q('hand_' + S).identity();
 
-    sampleKeys(LEG_KEYS, ph, 'th', side, _v);
+    sampleKeys(LK, lph, 'th', side, _v);
     _qa.setFromUnitVectors(R_LEG, _v);
     q('thigh_' + S).copy(_qa);
-    sampleKeys(LEG_KEYS, ph, 'sh', side, _v);
+    sampleKeys(LK, lph, 'sh', side, _v);
     _qb.setFromUnitVectors(R_LEG, _v);
     q('shin_' + S).copy(_qa).invert().multiply(_qb);
     q('foot_' + S).setFromAxisAngle(AX, 0.9);                            // 발끝을 뒤로 쭉
@@ -589,6 +605,20 @@ function swimGlb(rig, w) {
 
 function swimProc(rig, w) {   // 코드로 만든 캐릭터용 간단 버전
   const ph = rig.swimPh, c = 0.5 - 0.5 * Math.cos(ph * TAU);
+  if (rig.swimFree) {   // 자유형: 팔을 번갈아 크게 돌리고 발은 빠르게 번갈아 참
+    rig.hips.rotation.x = rig.swimPitch * w;
+    for (const side of [1, -1]) {
+      const j = side > 0 ? rig.L : rig.R, phi = ph + (side > 0 ? 0 : 0.5), a = phi * TAU;
+      j.shoulder.rotation.x = lerp(j.shoulder.rotation.x, -2.0 - 1.1 * Math.cos(a), w);
+      j.shoulder.rotation.z = lerp(j.shoulder.rotation.z, side * (0.15 + 0.35 * Math.max(0, Math.sin(a))), w);
+      j.elbow.rotation.x = lerp(j.elbow.rotation.x, -0.3 - 0.9 * Math.max(0, Math.sin(a)), w);
+      const k = Math.sin(ph * TAU * 3 + (side > 0 ? 0 : Math.PI));
+      j.hip.rotation.x = lerp(j.hip.rotation.x, -0.1 + 0.35 * k, w);
+      j.knee.rotation.x = lerp(j.knee.rotation.x, 0.2 + 0.25 * Math.max(0, k), w);
+      j.ankle.rotation.x = lerp(j.ankle.rotation.x, 0.5, w);
+    }
+    return;
+  }
   rig.hips.rotation.x = rig.swimPitch * w;
   for (const side of [1, -1]) {
     const j = side > 0 ? rig.L : rig.R;
@@ -602,7 +632,7 @@ function swimProc(rig, w) {   // 코드로 만든 캐릭터용 간단 버전
   }
 }
 
-// swim = null(수영 아님) 또는 { sp: 수평 속도, vy: 수직 속도 }
+// swim = null(수영 아님) 또는 { sp: 수평 속도, vy: 수직 속도, fast: true 면 자유형(달리기 켜고 헤엄칠 때) }
 function swimLayer(rig, dt, swim) {
   dt = Math.min(Math.max(dt, 0), 0.1);
   rig.swimW = damp(rig.swimW || 0, swim ? 1 : 0, swim ? 9 : 7, dt);
@@ -613,7 +643,8 @@ function swimLayer(rig, dt, swim) {
   const w = rig.swimW;
   const sp = swim ? swim.sp : 0, vy = swim ? swim.vy : 0;
   const move = clamp(sp / 4, 0, 1);
-  rig.swimPh = ((rig.swimPh || 0) + (dt * (0.5 + 0.7 * move)) / SWIM_PERIOD) % 1;   // 가만히 있으면 천천히
+  rig.swimFree = !!(swim && swim.fast && sp > 1);   // 달리기를 켜고 움직이는 중이면 자유형
+  rig.swimPh = ((rig.swimPh || 0) + (dt * (0.5 + 0.7 * move) * (rig.swimFree ? 1.9 : 1)) / SWIM_PERIOD) % 1;   // 가만히 있으면 천천히, 자유형은 더 빠르게
   // 위로 가면 몸을 세우고, 아래로 가면 머리를 숙임
   const tilt = clamp(Math.PI / 2 - Math.atan2(vy, Math.max(sp, 2)), 0.3, 2.9);
   rig.swimPitch = damp(rig.swimPitch ?? Math.PI / 2, tilt, 6, dt);
