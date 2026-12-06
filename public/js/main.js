@@ -15,7 +15,7 @@ import { createMosquitoFx } from './mosquito-fx.js';
 import { createStatusUI } from './status-ui.js';
 import { createVillageChief } from './npc.js';
 import { createJobNpc } from './npc-jobs.js';
-import { JOBS, JOB_NPCS, JOB_LEVEL_REQ, JOB_TALK_RANGE, JOB_QUESTS, jobQuestText } from './jobs.mjs';
+import { JOBS, JOB_NPCS, JOB_LEVEL_REQ, JOB_TALK_RANGE, JOB_QUESTS, JOB_SKILLS_ENABLED, jobQuestText } from './jobs.mjs';
 import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
@@ -2928,7 +2928,7 @@ body.tw-open .toast{z-index:90}
     const take = myJob === talkJob ? [] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
     if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
-    return [...take, { t: '전용 스킬이 궁금합니다', a: 'jskill' }, { t: '그만 이야기하기', a: 'close' }];
+    return [...take, ...(JOB_SKILLS_ENABLED ? [{ t: '전용 스킬이 궁금합니다', a: 'jskill' }] : []), { t: '그만 이야기하기', a: 'close' }];
   }
   function jobTalkAct(a) {
     if (a === 'jback') { talkMode = 'jintro'; renderTalk(); return; }
@@ -3319,7 +3319,7 @@ body.tw-open .toast{z-index:90}
   // ---------- 직업 전용 스킬 (T 칸) ----------
   // 전직하면 T 칸에 직업 스킬이 들어와요. 피해·범위·쿨타임은 서버(server.js 'jobskill' + jobs.mjs), 여기는 입력과 연출·쿨타임 표시.
   function applySlotT() {
-    const def = SKILL_SLOTS.find((x) => x.key === 'T'), sk = myJob && JOBS[myJob] ? JOBS[myJob].skill : null;
+    const def = SKILL_SLOTS.find((x) => x.key === 'T'), sk = JOB_SKILLS_ENABLED && myJob && JOBS[myJob] ? JOBS[myJob].skill : null;   // JOB_SKILLS_ENABLED 가 false 면 T 칸은 늘 비어 있음
     def.id = sk ? sk.id : null;
     def.name = sk ? sk.name : '없음';
     def.cd = sk ? sk.cd : 0;
@@ -3915,7 +3915,7 @@ body.tw-open .toast{z-index:90}
       const statMove = 1 + (PLAYER.st.move || 0);   // AGI 스탯 이동 속도 (만렙 전부 찍으면 2배)
       let speed =
         7 * SPEED_SCALE * (running ? RUN_MULT : 1) * (fast ? fastMult : 1) * mag * statMove;
-      if (swimming) speed = 7 * SPEED_SCALE * (running ? 0.8 : 0.58) * (fast ? fastMult : 1) * mag * statMove;   // 헤엄은 걷기보다 느림
+      if (swimming) speed = 7 * SPEED_SCALE * (running ? 1.35 : 0.58) * (fast ? fastMult : 1) * mag * statMove;   // 평영(기본)은 걷기보다 느리고, 달리기를 켜면 자유형으로 훨씬 빠르게
       else if (waterDepth > 0.3) speed *= 1 - 0.35 * Math.min(1, waterDepth / 2);                        // 물에 잠길수록 느려짐
 
       const dirX = mx / len;
@@ -3954,7 +3954,7 @@ body.tw-open .toast{z-index:90}
       idleTime = 0;
     } else {
       idleTime += dt;
-      if (RUN_TOGGLE && runOn && idleTime > 0.4) setRun(false); // 멈추면 달리기 해제
+      // (멈춰도 달리기는 그대로 켜져 있어요. 다시 Ctrl 이나 달리기 버튼을 눌러야 꺼져요)
     }
 
     // 시프트락: 항상 카메라가 보는 방향을 바라봄 (이동은 수평 이동)
@@ -4046,7 +4046,7 @@ body.tw-open .toast{z-index:90}
       myAvatar.position.y = held.avY;
     }
     animateHumanoid(myAvatar, dt, dead ? 0 : dashFrame ? 13 : moved / Math.max(dt, 1e-4), swimming ? true : grounded, swimming ? 0 : vy,
-      swimming ? { sp: moved / Math.max(dt, 1e-4), vy: swimVy } : null);
+      swimming ? { sp: moved / Math.max(dt, 1e-4), vy: swimVy, fast: RUN_TOGGLE ? runOn : !!(keys.ControlLeft || keys.ControlRight) } : null);
     if (mosqFx) {   // 정글 모기떼 (땅 위 정글 안에서만 보임)
       try { mosqFx.update(dt, me, curRoom < 0 && !curCave && T.biome(me.x, me.z) === 'forest'); }
       catch (err) { console.error('모기 오류 (모기만 끕니다):', err); mosqFx = null; }
