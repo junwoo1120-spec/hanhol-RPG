@@ -51,25 +51,28 @@ export const ITEMS = {
   wooden_staff: { name: '나무 지팡이', kind: 'gear', slot: 'weapon', weapon: 'wooden_staff', dmg: 1, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 지팡이로 바뀌어요.<br>공격력은 나무검과 같아요.', desc: '마법사 전직 퀘스트에서 받은 나무 지팡이입니다.<br>끝에 작은 구슬이 박혀 있어요.' },
   wooden_bow: { name: '나무 활', kind: 'gear', slot: 'weapon', weapon: 'wooden_bow', dmg: 1, stack: false, icon: '🏹', label: '무기', note: '장착하고 공격하면 화살이 나가요.<br>화살 데미지는 평타의 0.65배,<br>사거리는 평타의 5배예요.', desc: '궁수 전직 퀘스트에서 받은 나무 활입니다.<br>공격하면 화살이 날아가요.<br>(데미지 평타의 0.65배 · 사거리 5배)' },
   // 전직 퀘스트를 완료하면 영구적으로 받는 무기 (한 번 받으면 계속 가져요). 공격력 배율 dmg 는 여기서 바꿔요
-  wooden_greatsword: { name: '나무 대검', kind: 'gear', slot: 'weapon', weapon: 'wooden_greatsword', dmg: 1.5, stack: false, icon: '🗡️', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 대검으로 바뀌어요.<br>두 손으로 잡는 양날검이고<br>공격력이 나무검의 1.5배예요.', desc: '검사 전직 퀘스트를 완료하고 받은 나무 대검입니다.<br>양쪽에 날이 선 곧은 칼로, 두 손으로 잡고 휘둘러요.' },
-  wooden_dagger: { name: '나무 단검', kind: 'gear', slot: 'weapon', weapon: 'wooden_dagger', dmg: 1, stack: false, icon: '🔪', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 단검으로 바뀌어요.<br>공격력은 나무검과 같아요.', desc: '도적 전직 퀘스트를 완료하고 받은 나무 단검입니다.<br>작고 가벼워요.' },
+  wooden_greatsword: { name: '나무 대검', kind: 'gear', slot: 'weapon', weapon: 'wooden_greatsword', dmg: 1.5, spd: 0.6, stack: false, icon: '🗡️', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 대검으로 바뀌어요.<br>두 손으로 잡는 양날검이고<br>공격력은 나무검의 1.5배,<br>공격 속도는 0.6배(느림)예요.', desc: '검사 전직 퀘스트를 완료하고 받은 나무 대검입니다.<br>양쪽에 날이 선 곧은 칼로, 두 손으로 잡고 휘둘러요.' },
+  wooden_dagger: { name: '나무 단검', kind: 'gear', slot: 'weapon', weapon: 'wooden_dagger', dmg: 0.8, spd: 1.3, stack: false, icon: '🔪', label: '무기', note: '장착하면 들고 있는 무기가<br>나무 단검으로 바뀌어요.<br>공격력은 나무검의 0.8배,<br>공격 속도는 1.3배(빠름)예요.', desc: '도적 전직 퀘스트를 완료하고 받은 나무 단검입니다.<br>작고 가벼워요.' },
   orc_axe: { name: '오크 도끼', kind: 'gear', slot: 'weapon', weapon: 'orc_axe', dmg: 2.2, stack: false, icon: '🪓', img: '/ui/orc_axe.png', label: '무기', note: '장착하면 들고 있는 무기가<br>오크 도끼로 바뀌어요.<br>공격력이 나무검의 2.2배예요.', desc: '오크가 쓰던 낡은 도끼 입니다.<br>나무검보다 2.2배 강합니다.' },
   // 제작 무기: 대장간 제작대에서 만들어요 (CRAFT_RECIPES). 장착하면 손에 드는 무기가 돌 검으로 바뀌고, 공격력(평타·스킬 전부)이 dmg 배가 돼요 (돌 검 1.4배, 오크 도끼 2.2배). 공격 속도는 나무검과 같아요
   stone_sword: { name: '돌 검', kind: 'gear', slot: 'weapon', weapon: 'stone_sword', dmg: 1.4, stack: false, icon: '🗡️', img: '/ui/stone_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>돌 검으로 바뀌어요.<br>공격력이 나무검의 1.4배예요.', desc: '단단한 돌을 갈아 만든 검입니다.<br>나무검보다 1.4배 강합니다.' },
   // 철 (골렘이 떨어뜨림) · 철검 (대장간 제작: 마정석 300개 + 철 50개). 철검은 돌 검보다 희고 반짝이는 은빛이에요. 공격력 배율 dmg 는 여기서 바꿔요
   iron: { name: '철', kind: 'material', icon: '🔩', img: '/ui/iron.png', label: '재료', desc: '단단하고 묵직한 철 덩어리입니다.<br>대장간에서 무기를 만들 때 쓰여요.' },
   iron_sword: { name: '철검', kind: 'gear', slot: 'weapon', weapon: 'iron_sword', dmg: 3, stack: false, icon: '⚔️', img: '/ui/iron_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>철검으로 바뀌어요.<br>공격력이 나무검의 3배예요.', desc: '단단한 철을 벼려 만든 검입니다.<br>돌 검보다 희고 반짝입니다.' },
-  // 대검·단검 (대장간 제작). 검과 같은 재료·시간으로 만들고, 공격력 = 검 배율 × (대검 1.5 / 단검 1). 나무 대검·나무 단검은 전직 퀘스트 보상
-  stone_greatsword: { name: '돌 대검', kind: 'gear', slot: 'weapon', weapon: 'stone_greatsword', dmg: 2.1, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 돌 양날검이에요.<br>공격력이 나무검의 2.1배예요.', desc: '단단한 돌을 갈아 만든 양날 대검입니다.<br>두 손으로 잡고 휘둘러요.' },
-  iron_greatsword: { name: '철 대검', kind: 'gear', slot: 'weapon', weapon: 'iron_greatsword', dmg: 4.5, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 철 양날검이에요.<br>공격력이 나무검의 4.5배예요.', desc: '단단한 철을 벼려 만든 양날 대검입니다.<br>희고 묵직하게 빛나요.' },
-  stone_dagger: { name: '돌 단검', kind: 'gear', slot: 'weapon', weapon: 'stone_dagger', dmg: 1.4, stack: false, icon: '🔪', label: '무기', note: '짧고 가벼운 돌 단검이에요.<br>공격력이 나무검의 1.4배예요.', desc: '돌을 갈아 만든 단검입니다.<br>작고 가벼워요.' },
-  iron_dagger: { name: '철 단검', kind: 'gear', slot: 'weapon', weapon: 'iron_dagger', dmg: 3, stack: false, icon: '🔪', label: '무기', note: '짧고 날카로운 철 단검이에요.<br>공격력이 나무검의 3배예요.', desc: '철을 벼려 만든 단검입니다.<br>작지만 날이 서 있어요.' },
+  // 대검·단검 (대장간 제작). 공격력 = 검 배율 × (대검 1.5 / 단검 0.8), 공격 속도 spd = 대검 0.6배(느림) / 단검 1.3배(빠름). 나무 대검·나무 단검은 전직 퀘스트 보상
+  // spd 가 없으면 나무검과 같은 속도(1). weapon.js 의 GREAT_SPD / DAGGER_SPD 도 같은 값으로 맞춰요
+  stone_greatsword: { name: '돌 대검', kind: 'gear', slot: 'weapon', weapon: 'stone_greatsword', dmg: 2.1, spd: 0.6, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 돌 양날검이에요.<br>공격력은 나무검의 2.1배,<br>공격 속도는 0.6배(느림)예요.', desc: '단단한 돌을 갈아 만든 양날 대검입니다.<br>두 손으로 잡고 휘둘러요.' },
+  iron_greatsword: { name: '철 대검', kind: 'gear', slot: 'weapon', weapon: 'iron_greatsword', dmg: 4.5, spd: 0.6, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 철 양날검이에요.<br>공격력은 나무검의 4.5배,<br>공격 속도는 0.6배(느림)예요.', desc: '단단한 철을 벼려 만든 양날 대검입니다.<br>희고 묵직하게 빛나요.' },
+  stone_dagger: { name: '돌 단검', kind: 'gear', slot: 'weapon', weapon: 'stone_dagger', dmg: 1.12, spd: 1.3, stack: false, icon: '🔪', label: '무기', note: '짧고 가벼운 돌 단검이에요.<br>공격력은 나무검의 1.12배,<br>공격 속도는 1.3배(빠름)예요.', desc: '돌을 갈아 만든 단검입니다.<br>작고 가벼워요.' },
+  iron_dagger: { name: '철 단검', kind: 'gear', slot: 'weapon', weapon: 'iron_dagger', dmg: 2.4, spd: 1.3, stack: false, icon: '🔪', label: '무기', note: '짧고 날카로운 철 단검이에요.<br>공격력은 나무검의 2.4배,<br>공격 속도는 1.3배(빠름)예요.', desc: '철을 벼려 만든 단검입니다.<br>작지만 날이 서 있어요.' },
   orc_heart: { name: '오크 심장', kind: 'material', icon: '❤️', img: '/ui/orc_heart.png', label: '재료', desc: '오크의 거대한 심장 입니다.<br>어딘가에 쓰일지도 모릅니다...' },
   // 고릴라 전리품 (그림 파일이 없어서 이모지로 보여요. /ui/gorilla_hide.png, /ui/gorilla_skull.png 를 올리고 img 를 추가하면 그림으로 바뀌어요)
   gorilla_hide: { name: '고릴라의 두꺼운 가죽', kind: 'material', icon: '🟫', label: '재료', desc: '고릴라의 두꺼운 가죽입니다.' },
   gorilla_skull: { name: '고릴라의 두개골', kind: 'material', icon: '💀', label: '재료', desc: '고릴라의 단단한 두개골 입니다.' },
   goblin_armor: { name: '고블린 갑옷', kind: 'gear', slot: 'armor', hp: 5, stack: false, icon: '🦺', img: '/ui/items/goblin_armor.png', label: '갑옷', desc: '고블린이 입던 갑옷 입니다.<br>더럽습니다.' },
   goblin_pants: { name: '고블린 바지', kind: 'gear', slot: 'pants', hp: 5, stack: false, icon: '👖', img: '/ui/items/goblin_pants.png', label: '바지', desc: '고블린이 입던 바지 입니다.<br>더럽습니다.' },
+  // 마법사 두 번째 지팡이 (나무 지팡이 다음 단계, 대장간 제작: 골렘 코어 1 + 마정석 50 + 철 10 + 슬라임 점액 100). 공격력 배율 dmg 는 여기서 바꿔요
+  mana_staff: { name: '마정석 지팡이', kind: 'gear', slot: 'weapon', weapon: 'mana_staff', dmg: 2, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>마정석 지팡이로 바뀌어요.<br>공격력이 나무검의 2배예요.', desc: '골렘 코어와 마정석을 철 장식에 박아 만든 지팡이입니다.<br>끝의 커다란 수정이 푸르게 빛나요.' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
@@ -87,21 +90,21 @@ export const CRAFT_CATEGORIES = [
 ];
 // 검·대검·단검은 나무/돌/철이 재료·시간이 모두 같아요. 활·지팡이는 모양(목록)만 만들어 뒀고 craftable: false (나중에 추가). tag/note = 목록에 보이는 작은 글
 const SWORD_MATS = { stone: { time: 30, mats: [{ id: 'mana_low', n: 5 }, { id: 'rabbit_liver', n: 5 }] }, iron: { time: 120, mats: [{ id: 'mana_low', n: 300 }, { id: 'iron', n: 50 }] } };
-const swordTiers = (cat, wood, stone, iron, woodNote) => [
+const scaleMats = (mats, f) => mats.map((m) => ({ id: m.id, n: Math.max(1, Math.round(m.n * f)) }));   // 재료 개수에 배수를 곱해요 (소수는 반올림)
+const swordTiers = (cat, wood, stone, iron, woodNote, matMul = 1) => [
   { id: wood.id, cat, name: wood.name, icon: wood.icon, craftable: false, tag: wood.tag, note: woodNote },
-  { id: stone.id, cat, name: stone.name, result: stone.id, craftable: true, ...SWORD_MATS.stone },
-  { id: iron.id, cat, name: iron.name, result: iron.id, craftable: true, ...SWORD_MATS.iron },
+  { id: stone.id, cat, name: stone.name, result: stone.id, craftable: true, time: SWORD_MATS.stone.time, mats: scaleMats(SWORD_MATS.stone.mats, matMul) },
+  { id: iron.id, cat, name: iron.name, result: iron.id, craftable: true, time: SWORD_MATS.iron.time, mats: scaleMats(SWORD_MATS.iron.mats, matMul) },
 ];
 export const CRAFT_RECIPES = [
   ...swordTiers('sword', { id: 'wooden_sword', name: '나무검', icon: '🗡️', tag: '기본' }, { id: 'stone_sword', name: '돌 검' }, { id: 'iron_sword', name: '철검' }, '처음부터 가지고 있는 기본 무기예요'),
-  ...swordTiers('greatsword', { id: 'wooden_greatsword', name: '나무 대검', icon: '⚔️', tag: '보상' }, { id: 'stone_greatsword', name: '돌 대검' }, { id: 'iron_greatsword', name: '철 대검' }, '검사 전직 퀘스트 보상으로 받아요'),
-  ...swordTiers('dagger', { id: 'wooden_dagger', name: '나무 단검', icon: '🔪', tag: '보상' }, { id: 'stone_dagger', name: '돌 단검' }, { id: 'iron_dagger', name: '철 단검' }, '도적 전직 퀘스트 보상으로 받아요'),
+  ...swordTiers('greatsword', { id: 'wooden_greatsword', name: '나무 대검', icon: '⚔️', tag: '보상' }, { id: 'stone_greatsword', name: '돌 대검' }, { id: 'iron_greatsword', name: '철 대검' }, '검사 전직 퀘스트 보상으로 받아요', 1.5),   // 대검 재료 = 검의 1.5배
+  ...swordTiers('dagger', { id: 'wooden_dagger', name: '나무 단검', icon: '🔪', tag: '보상' }, { id: 'stone_dagger', name: '돌 단검' }, { id: 'iron_dagger', name: '철 단검' }, '도적 전직 퀘스트 보상으로 받아요', 0.8),   // 단검 재료 = 검의 0.8배
   { id: 'wooden_bow', cat: 'bow', name: '나무 활', icon: '🏹', craftable: false, tag: '보상', note: '궁수 전직 퀘스트 보상으로 받아요' },
   { id: 'stone_bow', cat: 'bow', name: '돌 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
   { id: 'iron_bow', cat: 'bow', name: '철 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
   { id: 'wooden_staff', cat: 'staff', name: '나무 지팡이', icon: '🪄', craftable: false, tag: '보상', note: '마법사 전직 퀘스트 보상으로 받아요' },
-  { id: 'stone_staff', cat: 'staff', name: '돌 지팡이', icon: '🪄', craftable: false, note: '나중에 만들 수 있게 돼요' },
-  { id: 'iron_staff', cat: 'staff', name: '철 지팡이', icon: '🪄', craftable: false, note: '나중에 만들 수 있게 돼요' },
+  { id: 'mana_staff', cat: 'staff', name: '마정석 지팡이', result: 'mana_staff', time: 120, craftable: true, mats: [{ id: 'golem_core', n: 1 }, { id: 'mana_low', n: 50 }, { id: 'iron', n: 10 }, { id: 'slime_goo', n: 100 }] },   // 나무 지팡이 다음 단계
 ];
 // ---------- 퀘스트 (마을 이장이 줘요) ----------
 // 메인퀘스트는 main_1 → main_2 → main_3 순서로 이어져요 (prev = 먼저 끝내야 하는 퀘스트).
