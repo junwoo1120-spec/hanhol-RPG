@@ -385,36 +385,50 @@ function sharedBow() {   // 나무 활: 휘어진 나무 몸통 + 가죽 손잡�
 // 나무 대검(검사 전직 보상): 나무검 모양을 더 크게 / 나무 단검(도적 전직 보상): 나무검 모양을 짧고 가늘게. 손잡이 가운데(원점) 기준으로 키워요
 // 나무 대검: 두 손으로 잡는 양날 직검. 손잡이 가운데가 원점(오른손), 왼손은 그 아래 GREAT_GRIP_LOW 지점을 잡아요
 const GREAT_GRIP_LOW = 0.15;
-let sharedGreatRes = null;
-function sharedGreatsword() {
-  if (!sharedGreatRes) {
+// 재질별 색: wood(나무) / stone(돌) / iron(철). 모양은 모두 같고 색과 재질감만 달라요
+const GREAT_PAL = {
+  wood: { blade: 0xb08a55, edge: 0xd9bb85, fuller: 0x8c6a3c, guard: 0x5a3b22, grip: 0x3b2616, wrap: 0x6b4a2c },
+  stone: { blade: 0x8d8f93, edge: 0xb9bbbf, fuller: 0x6b6d71, guard: 0x4a4c50, grip: 0x2f2a26, wrap: 0x55504a },
+  iron: { blade: 0xd8dde3, edge: 0xf6f8fa, fuller: 0xa5adb6, guard: 0x3d424a, grip: 0x2a2622, wrap: 0x4a4540 },
+};
+const greatCache = {};
+function sharedGreat(tier) {
+  if (!greatCache[tier]) {
+    const P = GREAT_PAL[tier];
     const tip = new THREE.ConeGeometry(0.0919, 0.17, 4); tip.rotateY(Math.PI / 4); tip.scale(1, 1, 0.3);   // 납작하고 뾰족한 칼끝 (양날)
-    const wood = 0xb08a55, edge = 0xd9bb85, fuller = 0x8c6a3c, dark = 0x5a3b22, leather = 0x3b2616, wrap = 0x6b4a2c;
     const parts = [
-      { g: bx(0.13, 0.78, 0.026), at: [0, 0.49, 0], hex: wood },                         // 넓은 날
-      { g: bx(0.014, 0.78, 0.034), at: [0.067, 0.49, 0], hex: edge },                    // 오른쪽 날(양날)
-      { g: bx(0.014, 0.78, 0.034), at: [-0.067, 0.49, 0], hex: edge },                   // 왼쪽 날(양날)
-      { g: bx(0.022, 0.70, 0.034), at: [0, 0.47, 0], hex: fuller },                      // 가운데 홈(블러드 그루브) 줄
-      { g: tip, at: [0, 0.97, 0], hex: wood },
-      { g: bx(0.36, 0.046, 0.055), at: [0, 0.078, 0], hex: dark },                       // 가로 날밑
-      { g: bx(0.05, 0.07, 0.06), at: [0.19, 0.088, 0], rz: -0.35, hex: dark },           // 날밑 끝(위로 살짝 휨)
-      { g: bx(0.05, 0.07, 0.06), at: [-0.19, 0.088, 0], rz: 0.35, hex: dark },
-      { g: cy(0.027, 0.027, 0.38, 8), at: [0, -0.12, 0], hex: leather },                 // 두 손으로 잡는 긴 손잡이
-      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.02, 0], hex: wrap },
-      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.09, 0], hex: wrap },
-      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.16, 0], hex: wrap },
-      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.23, 0], hex: wrap },
-      { g: new THREE.OctahedronGeometry(0.052).scale(1, 0.8, 1), at: [0, -0.33, 0], hex: dark },   // 자루 끝 장식
+      { g: bx(0.13, 0.78, 0.026), at: [0, 0.49, 0], hex: P.blade },                         // 넓은 날
+      { g: bx(0.014, 0.78, 0.034), at: [0.067, 0.49, 0], hex: P.edge },                     // 오른쪽 날(양날)
+      { g: bx(0.014, 0.78, 0.034), at: [-0.067, 0.49, 0], hex: P.edge },                    // 왼쪽 날(양날)
+      { g: bx(0.022, 0.70, 0.034), at: [0, 0.47, 0], hex: P.fuller },                       // 가운데 홈 줄
+      { g: tip, at: [0, 0.97, 0], hex: P.blade },
+      { g: bx(0.36, 0.046, 0.055), at: [0, 0.078, 0], hex: P.guard },                       // 가로 날밑
+      { g: bx(0.05, 0.07, 0.06), at: [0.19, 0.088, 0], rz: -0.35, hex: P.guard },           // 날밑 끝(위로 살짝 휨)
+      { g: bx(0.05, 0.07, 0.06), at: [-0.19, 0.088, 0], rz: 0.35, hex: P.guard },
+      { g: cy(0.027, 0.027, 0.38, 8), at: [0, -0.12, 0], hex: P.grip },                     // 두 손으로 잡는 긴 손잡이
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.02, 0], hex: P.wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.09, 0], hex: P.wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.16, 0], hex: P.wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.23, 0], hex: P.wrap },
+      { g: new THREE.OctahedronGeometry(0.052).scale(1, 0.8, 1), at: [0, -0.33, 0], hex: P.guard },   // 자루 끝 장식
     ];
-    sharedGreatRes = { geo: buildPartsGeometry(parts), mat: partsMat() };
+    const mat = tier === 'iron' ? new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 90, specular: 0x777777 }) : partsMat();   // 철은 반짝이게
+    greatCache[tier] = { geo: buildPartsGeometry(parts), mat };
   }
-  return sharedGreatRes;
+  return greatCache[tier];
 }
-let sharedDaggerRes = null;
-function sharedDagger() {
-  if (!sharedDaggerRes) { const base = sharedSword(), g = base.geo.clone(); g.scale(0.8, 0.5, 0.8); sharedDaggerRes = { geo: g, mat: base.mat }; }
-  return sharedDaggerRes;
+const sharedGreatsword = () => sharedGreat('wood');
+const sharedStoneGreatsword = () => sharedGreat('stone');
+const sharedIronGreatsword = () => sharedGreat('iron');
+
+const daggerCache = {};
+function sharedDaggerOf(key, baseFn) {   // 단검: 같은 재질 검 모양을 짧고 가늘게 줄인 것
+  if (!daggerCache[key]) { const base = baseFn(), g = base.geo.clone(); g.scale(0.8, 0.5, 0.8); daggerCache[key] = { geo: g, mat: base.mat }; }
+  return daggerCache[key];
 }
+const sharedDagger = () => sharedDaggerOf('wood', sharedSword);
+const sharedStoneDagger = () => sharedDaggerOf('stone', sharedStoneSword);
+const sharedIronDagger = () => sharedDaggerOf('iron', sharedIronSword);
 
 // 무기 종류 표 (나중에 무기를 더할 때 여기에 추가)
 const WEAPONS = {
@@ -422,7 +436,11 @@ const WEAPONS = {
   iron_sword: { build: sharedIronSword, grip: GRIP },   // 철검 (대장간 제작 장비). 모션은 나무검과 같음
   stone_sword: { build: sharedStoneSword, grip: GRIP },   // 돌 검 (대장간 제작 장비). 모션은 나무검과 같음(공격 속도 동일)
   wooden_greatsword: { build: sharedGreatsword, grip: GRIP },   // 나무 대검 (검사 전직 보상)
+  stone_greatsword: { build: sharedStoneGreatsword, grip: GRIP },   // 돌 대검 (대장간 제작)
+  iron_greatsword: { build: sharedIronGreatsword, grip: GRIP },   // 철 대검 (대장간 제작)
   wooden_dagger: { build: sharedDagger, grip: GRIP },   // 나무 단검 (도적 전직 보상)
+  stone_dagger: { build: sharedStoneDagger, grip: GRIP },   // 돌 단검 (대장간 제작)
+  iron_dagger: { build: sharedIronDagger, grip: GRIP },   // 철 단검 (대장간 제작)
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
   wooden_bow: { build: sharedBow, grip: GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션
   orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
@@ -524,6 +542,8 @@ const GREAT_SLASH = [
 ];
 MOTION.wooden_greatsword = { ...MOTION.wooden_sword, twoHand: true, ready: GREAT_READY, run: GREAT_RUN, slash: GREAT_SLASH, atk: { cooldown: 0.85, windup: 0.24, swing: 0.17, follow: 0.14, recover: 0.26, buffer: 0.15 } };
 MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: { cooldown: 0.6, windup: 0.12, swing: 0.12, follow: 0.10, recover: 0.18, buffer: 0.15 } };   // 단검은 빠르게 (서버 최소 간격 0.55초보다 길게 유지)
+MOTION.stone_greatsword = MOTION.wooden_greatsword; MOTION.iron_greatsword = MOTION.wooden_greatsword;   // 돌·철 대검도 같은 두 손 모션
+MOTION.stone_dagger = MOTION.wooden_dagger; MOTION.iron_dagger = MOTION.wooden_dagger;   // 돌·철 단검도 같은 빠른 모션
 // 나무 활: 활을 앞으로 내밀고 당겼다가 놓는 짧은 모션 (windup = 당김, swing = 놓는 순간 → 이때 화살이 나가요). 휩쓸기·내려찍기는 서버가 막아서 쓰지 않아요
 const BOW_SHOT = {
   windup: [-0.80, 0.15, 0.55, -0.85, 0, 0.35, 0.45, 0.30, 0.15, 0.04, 0.30, 0],
