@@ -54,7 +54,7 @@ export function createSlamFx(scene, T, opt) {
   const fill = new THREE.Mesh(mkGrid(N), fillMat), inner = new THREE.Mesh(mkGrid(N), innerMat), edge = new THREE.Mesh(borderGeo, edgeMat);
   const tele = new THREE.Group(); tele.add(fill, inner, edge); tele.visible = false;
   for (const m of [fill, inner, edge]) { m.frustumCulled = false; m.renderOrder = 6; }
-  scene.add(tele);
+  tele.userData.keepInCave = true; scene.add(tele);
 
   // 땅 조각 (인스턴스 64개: 흙덩이·바위)
   const CH = 64;
@@ -64,7 +64,7 @@ export function createSlamFx(scene, T, opt) {
   const chunks = new THREE.InstancedMesh(chunkGeo, chunkMat, CH);
   chunks.frustumCulled = false; chunks.count = 0; chunks.visible = false;
   chunks.setColorAt(0, new THREE.Color(0x3b2a20));
-  scene.add(chunks);
+  chunks.userData.keepInCave = true; scene.add(chunks);
   const SOIL = [0x3b2a20, 0x4a382c, 0x33261e, 0x5b5852, 0x6b665e].map((h) => new THREE.Color(h));
   const items = [];
   const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
@@ -76,7 +76,7 @@ export function createSlamFx(scene, T, opt) {
   // 흙먼지
   const puffs = [];
   const puffGeo = new THREE.SphereGeometry(1, 8, 6);
-  for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0x80705c, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); puffs.push({ m, t: 9, vx: 0, vz: 0, r: 1 }); }
+  for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0x80705c, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; m.userData.keepInCave = true; scene.add(m); puffs.push({ m, t: 9, vx: 0, vz: 0, r: 1 }); }
 
   let c = null, t = 0, impacted = false, after = 0;
   const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
@@ -125,7 +125,7 @@ export function createSlamFx(scene, T, opt) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx);
-    crack = new THREE.Mesh(g, crackMat); crack.frustumCulled = false; crack.renderOrder = 4; crackMat.opacity = 0.92; scene.add(crack);
+    crack = new THREE.Mesh(g, crackMat); crack.frustumCulled = false; crack.renderOrder = 4; crackMat.opacity = 0.92; crack.userData.keepInCave = true; scene.add(crack);
     // 흙먼지
     for (const p of puffs) {
       const a = rnd(0, TAU), r = rnd(1, HALF * 0.9), [x, z] = toWorld(c, Math.cos(a) * r, Math.sin(a) * r);
