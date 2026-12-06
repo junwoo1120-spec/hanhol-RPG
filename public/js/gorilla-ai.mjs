@@ -287,7 +287,7 @@ export function createGorillaSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
     swings.push({ pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half } });
+    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
   function playerSkill(pl, id, nowMs) {
     const k = SKILLS[id];
