@@ -383,9 +383,31 @@ function sharedBow() {   // 나무 활: 휘어진 나무 몸통 + 가죽 손잡�
 }
 
 // 나무 대검(검사 전직 보상): 나무검 모양을 더 크게 / 나무 단검(도적 전직 보상): 나무검 모양을 짧고 가늘게. 손잡이 가운데(원점) 기준으로 키워요
+// 나무 대검: 두 손으로 잡는 양날 직검. 손잡이 가운데가 원점(오른손), 왼손은 그 아래 GREAT_GRIP_LOW 지점을 잡아요
+const GREAT_GRIP_LOW = 0.15;
 let sharedGreatRes = null;
 function sharedGreatsword() {
-  if (!sharedGreatRes) { const base = sharedSword(), g = base.geo.clone(); g.scale(1.35, 1.55, 1.35); sharedGreatRes = { geo: g, mat: base.mat }; }
+  if (!sharedGreatRes) {
+    const tip = new THREE.ConeGeometry(0.0919, 0.17, 4); tip.rotateY(Math.PI / 4); tip.scale(1, 1, 0.3);   // 납작하고 뾰족한 칼끝 (양날)
+    const wood = 0xb08a55, edge = 0xd9bb85, fuller = 0x8c6a3c, dark = 0x5a3b22, leather = 0x3b2616, wrap = 0x6b4a2c;
+    const parts = [
+      { g: bx(0.13, 0.78, 0.026), at: [0, 0.49, 0], hex: wood },                         // 넓은 날
+      { g: bx(0.014, 0.78, 0.034), at: [0.067, 0.49, 0], hex: edge },                    // 오른쪽 날(양날)
+      { g: bx(0.014, 0.78, 0.034), at: [-0.067, 0.49, 0], hex: edge },                   // 왼쪽 날(양날)
+      { g: bx(0.022, 0.70, 0.034), at: [0, 0.47, 0], hex: fuller },                      // 가운데 홈(블러드 그루브) 줄
+      { g: tip, at: [0, 0.97, 0], hex: wood },
+      { g: bx(0.36, 0.046, 0.055), at: [0, 0.078, 0], hex: dark },                       // 가로 날밑
+      { g: bx(0.05, 0.07, 0.06), at: [0.19, 0.088, 0], rz: -0.35, hex: dark },           // 날밑 끝(위로 살짝 휨)
+      { g: bx(0.05, 0.07, 0.06), at: [-0.19, 0.088, 0], rz: 0.35, hex: dark },
+      { g: cy(0.027, 0.027, 0.38, 8), at: [0, -0.12, 0], hex: leather },                 // 두 손으로 잡는 긴 손잡이
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.02, 0], hex: wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.09, 0], hex: wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.16, 0], hex: wrap },
+      { g: cy(0.031, 0.031, 0.014, 8), at: [0, -0.23, 0], hex: wrap },
+      { g: new THREE.OctahedronGeometry(0.052).scale(1, 0.8, 1), at: [0, -0.33, 0], hex: dark },   // 자루 끝 장식
+    ];
+    sharedGreatRes = { geo: buildPartsGeometry(parts), mat: partsMat() };
+  }
   return sharedGreatRes;
 }
 let sharedDaggerRes = null;
@@ -483,7 +505,24 @@ const MOTION = {
 MOTION.iron_sword = MOTION.wooden_sword;   // 철검도 나무검과 같은 모션·같은 공격 속도
 MOTION.stone_sword = MOTION.wooden_sword;   // 돌 검은 나무검과 같은 모션·같은 공격 속도
 MOTION.wooden_staff = MOTION.wooden_sword;   // 나무 지팡이도 나무검처럼 휘둘러요
-MOTION.wooden_greatsword = { ...MOTION.wooden_sword, atk: { cooldown: 0.85, windup: 0.20, swing: 0.16, follow: 0.14, recover: 0.24, buffer: 0.15 } };   // 대검은 조금 느리고 묵직하게
+// 대검: 두 손으로 자루를 잡고(왼손은 자동으로 따라감) 몸 전체를 크게 비틀어 휘둘러요. 조금 느리고 묵직함
+const GREAT_READY = [-0.50, 0, 0.78,  -1.25, 0, 0.45,   0.50, 0.25, 0.15,   0.03, 0.10, 0];   // 몸 앞쪽 가운데로 세워 든 두 손 자세
+const GREAT_RUN =   [-0.50, 0, 0.80,  -1.50, 0, 0.50,   0.75, 0.25, 0.00,   0.06, 0.08, 0];
+const GREAT_SLASH = [
+  { // 0) 오른쪽 어깨 위로 크게 들었다가 → 왼쪽 아래로 베어 내림
+    windup: [-2.30, 0.25, 0.80,  -0.45, 0, 0.20,   0.00, 0.0, 0,  -0.10, -0.80, 0],
+    mid:    [-1.25, 0.10, 0.95,  -0.35, 0, 0.10,   0.70, -0.3, 0,   0.14,  0.20, 0],
+    end:    [-0.55, -0.1, 1.05,  -0.10, 0, 0.10,   1.10, -0.6, 0,   0.30,  0.60, 0],
+    follow: [-0.50, -0.1, 1.05,  -0.15, 0, 0.10,   1.10, -0.6, 0,   0.30,  0.55, 0]
+  },
+  { // 1) 왼쪽 위로 들었다가 → 오른쪽 아래로 되받아 벰
+    windup: [-2.10, -0.3, 1.50,  -0.50, 0, 0.25,   0.20, 0.0, 0,  -0.10,  0.80, 0],
+    mid:    [-1.25, -0.1, 0.75,  -0.35, 0, 0.10,   0.70, 0.3, 0,   0.14, -0.15, 0],
+    end:    [-0.55,  0.1, 0.35,  -0.10, 0, 0.00,   1.10, -0.6, 0,   0.30, -0.60, 0],
+    follow: [-0.50,  0.1, 0.35,  -0.15, 0, 0.00,   1.10, -0.6, 0,   0.30, -0.55, 0]
+  }
+];
+MOTION.wooden_greatsword = { ...MOTION.wooden_sword, twoHand: true, ready: GREAT_READY, run: GREAT_RUN, slash: GREAT_SLASH, atk: { cooldown: 0.85, windup: 0.24, swing: 0.17, follow: 0.14, recover: 0.26, buffer: 0.15 } };
 MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: { cooldown: 0.6, windup: 0.12, swing: 0.12, follow: 0.10, recover: 0.18, buffer: 0.15 } };   // 단검은 빠르게 (서버 최소 간격 0.55초보다 길게 유지)
 // 나무 활: 활을 앞으로 내밀고 당겼다가 놓는 짧은 모션 (windup = 당김, swing = 놓는 순간 → 이때 화살이 나가요). 휩쓸기·내려찍기는 서버가 막아서 쓰지 않아요
 const BOW_SHOT = {
@@ -733,7 +772,8 @@ export function updateWeapon(rig, dt, loco) {
   // ---- 기본 자세(들고 있는 자세 + 걷기/달리기 흔들림) ----
   const base = wp.base, pose = wp.pose;
   const r = wp.runAmt, m = wp.moveAmt;
-  for (let i = 0; i < 12; i++) base[i] = lerp(POSE.ready[i], POSE.run[i], r);
+  const RDY = MO.ready || POSE.ready, RUN = MO.run || POSE.run;   // 무기마다 들고 있는 자세를 따로 정할 수 있어요 (대검 = 두 손 자세)
+  for (let i = 0; i < 12; i++) base[i] = lerp(RDY[i], RUN[i], r);
   const amp = lerp(WEAPON_CFG.pump.walk, WEAPON_CFG.pump.run, r) * m;
   const s = Math.sin(wp.phase * TAU);
   const dux = -amp * s;                                   // 다리와 같은 박자로 위팔이 앞뒤로
@@ -790,6 +830,55 @@ export function updateWeapon(rig, dt, loco) {
   if (wp.scale !== sc) setMountScale(wp, sc);
 
   applyPose(rig, pose, wp.armW);
+  if (MO.twoHand) holdWithLeftHand(rig, wp, wp.armW);   // 두 손 무기(대검): 왼손도 자루를 잡음
+}
+
+// ---------- 두 손 무기: 왼손이 자루를 따라가도록 왼팔을 풀어 줌 (2마디 팔 IK) ----------
+const ik = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), e: new THREE.Vector3(), t: new THREE.Vector3(), l: new THREE.Vector3(), h: new THREE.Vector3(),
+  qd: new THREE.Quaternion(), qw: new THREE.Quaternion(), qp: new THREE.Quaternion(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion() };
+function aimBone(bone, childPos, wantPos) {   // bone 에서 childPos 를 향하던 방향이 wantPos 를 향하도록 bone 을 돌림
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldPosition(ik.a);
+  ik.b.copy(childPos).sub(ik.a);
+  ik.c.copy(wantPos).sub(ik.a);
+  if (ik.b.lengthSq() < 1e-10 || ik.c.lengthSq() < 1e-10) return;
+  ik.qd.setFromUnitVectors(ik.b.normalize(), ik.c.normalize());
+  bone.getWorldQuaternion(ik.qw).premultiply(ik.qd);
+  if (bone.parent) { bone.parent.getWorldQuaternion(ik.qp).invert(); bone.quaternion.copy(ik.qp.multiply(ik.qw)); } else bone.quaternion.copy(ik.qw);
+  bone.updateMatrixWorld(true);
+}
+function leftArmOf(rig) {   // [어깨, 팔꿈치, 손목, 오른쪽 어깨] (없으면 null)
+  if (rig.kind === 'glb') { const s = rig.sw; return s && s.upper_arm_L && s.forearm_L && s.hand_L && s.upper_arm_R ? [s.upper_arm_L, s.forearm_L, s.hand_L, s.upper_arm_R] : null; }
+  return rig.L && rig.L.shoulder && rig.L.elbow && rig.L.wrist && rig.R ? [rig.L.shoulder, rig.L.elbow, rig.L.wrist, rig.R.shoulder] : null;
+}
+function holdWithLeftHand(rig, wp, w) {   // 왼손을 자루 아래쪽 잡는 곳에 붙임 (w = 0~1 섞는 정도)
+  const arm = leftArmOf(rig);
+  if (!arm || !wp.mount || w < 0.01) return;
+  const [S, E, H, SR] = arm;
+  wp.mount.updateWorldMatrix(true, false);
+  ik.t.set(0, -GREAT_GRIP_LOW, 0); wp.mount.localToWorld(ik.t);     // 왼손이 잡을 점 (월드)
+  S.updateWorldMatrix(true, false); E.updateWorldMatrix(true, false); H.updateWorldMatrix(true, false);
+  S.getWorldPosition(ik.d); E.getWorldPosition(ik.e); H.getWorldPosition(ik.h);
+  const l1 = ik.e.distanceTo(ik.d), l2 = ik.h.distanceTo(ik.e);
+  const q1 = ik.q1.copy(S.quaternion), q2 = ik.q2.copy(E.quaternion);     // 원래 동작(섞기 기준)
+  ik.l.copy(ik.t).sub(ik.d);
+  let dist = ik.l.length();
+  if (dist < 1e-4 || l1 < 1e-4 || l2 < 1e-4) return;
+  const dir = ik.l.clone().divideScalar(dist);
+  dist = Math.min(Math.max(dist, Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  SR.getWorldPosition(ik.c); const left = ik.d.clone().sub(ik.c).normalize();   // 몸의 왼쪽 방향
+  const hint = new THREE.Vector3(0, -1, 0).addScaledVector(left, 0.6);         // 팔꿈치는 아래·바깥쪽으로
+  hint.addScaledVector(dir, -hint.dot(dir));
+  if (hint.lengthSq() < 1e-6) hint.set(0, -1, 0); hint.normalize();
+  const elbowTarget = ik.d.clone().addScaledVector(dir, a).addScaledVector(hint, hgt);
+  aimBone(S, ik.e, elbowTarget);                                           // 위팔: 팔꿈치를 목표 위치로
+  H.updateWorldMatrix(true, false); H.getWorldPosition(ik.h);
+  E.updateWorldMatrix(true, false);
+  aimBone(E, ik.h, ik.t);                                                  // 아래팔: 손목을 자루 쪽으로
+  const s1 = S.quaternion.clone(), s2 = E.quaternion.clone();
+  S.quaternion.copy(q1).slerp(s1, w); E.quaternion.copy(q2).slerp(s2, w);
+  S.updateMatrixWorld(true);
 }
 
 function blendBone(bone, x, y, z, w) {
