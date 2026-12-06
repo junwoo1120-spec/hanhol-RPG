@@ -360,6 +360,33 @@ function sharedStaff() {   // 나무 지팡이: 곧은 나무 자루 + 가죽 �
   return sharedStaffRes;
 }
 
+let sharedStaff2Res = null;
+function sharedManaStaff() {   // 마정석 지팡이: 어두운 자주빛 나무 + 쇠 띠 + 쇠 갈래 + 크게 빛나는 푸른 수정(작은 조각 셋이 둘레에)
+  if (!sharedStaff2Res) {
+    const iron = 0x8a929c, ironDk = 0x4a4f57, wood = 0x3a2b4a, crystal = 0x6ad0ff;
+    const parts = [
+      { g: cy(0.024, 0.029, 1.38), at: [0, 0.2, 0], hex: wood },
+      { g: cy(0.032, 0.032, 0.20), at: [0, 0, 0], hex: 0x241a2e },                       // 손잡이
+      { g: cy(0.038, 0.038, 0.026), at: [0, 0.14, 0], hex: iron },                       // 쇠 띠들
+      { g: cy(0.038, 0.038, 0.026), at: [0, -0.14, 0], hex: iron },
+      { g: cy(0.034, 0.034, 0.022), at: [0, 0.48, 0], hex: iron },
+      { g: cy(0.034, 0.034, 0.022), at: [0, -0.34, 0], hex: iron },
+      { g: cy(0.030, 0.022, 0.06), at: [0, -0.52, 0], hex: ironDk },
+      { g: cy(0.052, 0.034, 0.045), at: [0, 0.89, 0], hex: iron },                       // 갈래를 받치는 쇠 받침
+      { g: bx(0.022, 0.20, 0.022), at: [0.062, 1.0, 0], rz: -0.5, hex: ironDk },         // 수정을 감싸는 쇠 갈래 4개
+      { g: bx(0.022, 0.20, 0.022), at: [-0.062, 1.0, 0], rz: 0.5, hex: ironDk },
+      { g: bx(0.022, 0.20, 0.022), at: [0, 1.0, 0.062], rx: 0.5, hex: ironDk },
+      { g: bx(0.022, 0.20, 0.022), at: [0, 1.0, -0.062], rx: -0.5, hex: ironDk },
+      { g: new THREE.OctahedronGeometry(0.095).scale(1, 1.6, 1), at: [0, 1.06, 0], hex: crystal },   // 큰 수정
+      { g: new THREE.OctahedronGeometry(0.028), at: [0.13, 1.18, 0.02], hex: 0xa8e6ff },             // 둘레의 작은 조각들
+      { g: new THREE.OctahedronGeometry(0.024), at: [-0.12, 1.0, 0.07], hex: 0xa8e6ff },
+      { g: new THREE.OctahedronGeometry(0.022), at: [0.02, 1.22, -0.13], hex: 0xa8e6ff },
+    ];
+    sharedStaff2Res = { geo: buildPartsGeometry(parts), mat: partsMat() };
+  }
+  return sharedStaff2Res;
+}
+
 let sharedBowRes = null;
 function sharedBow() {   // 나무 활: 휘어진 나무 몸통 + 가죽 손잡이 + 활시위 (길이 약 1m)
   if (!sharedBowRes) {
@@ -441,6 +468,7 @@ const WEAPONS = {
   wooden_dagger: { build: sharedDagger, grip: GRIP },   // 나무 단검 (도적 전직 보상)
   stone_dagger: { build: sharedStoneDagger, grip: GRIP },   // 돌 단검 (대장간 제작)
   iron_dagger: { build: sharedIronDagger, grip: GRIP },   // 철 단검 (대장간 제작)
+  mana_staff: { build: sharedManaStaff, grip: GRIP },   // 마정석 지팡이 (대장간 제작, 마법사 두 번째 지팡이). 모션은 나무검과 같음
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
   wooden_bow: { build: sharedBow, grip: GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션
   orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
@@ -523,6 +551,7 @@ const MOTION = {
 MOTION.iron_sword = MOTION.wooden_sword;   // 철검도 나무검과 같은 모션·같은 공격 속도
 MOTION.stone_sword = MOTION.wooden_sword;   // 돌 검은 나무검과 같은 모션·같은 공격 속도
 MOTION.wooden_staff = MOTION.wooden_sword;   // 나무 지팡이도 나무검처럼 휘둘러요
+MOTION.mana_staff = MOTION.wooden_sword;   // 마정석 지팡이도 같은 모션
 // 대검: 두 손으로 자루를 잡고(왼손은 자동으로 따라감) 몸 전체를 크게 비틀어 휘둘러요. 조금 느리고 묵직함
 const GREAT_READY = [-0.50, 0, 0.78,  -1.25, 0, 0.45,   0.50, 0.25, 0.15,   0.03, 0.10, 0];   // 몸 앞쪽 가운데로 세워 든 두 손 자세
 const GREAT_RUN =   [-0.50, 0, 0.80,  -1.50, 0, 0.50,   0.75, 0.25, 0.00,   0.06, 0.08, 0];
@@ -540,8 +569,11 @@ const GREAT_SLASH = [
     follow: [-0.50,  0.1, 0.35,  -0.15, 0, 0.00,   1.10, -0.6, 0,   0.30, -0.55, 0]
   }
 ];
-MOTION.wooden_greatsword = { ...MOTION.wooden_sword, twoHand: true, ready: GREAT_READY, run: GREAT_RUN, slash: GREAT_SLASH, atk: { cooldown: 0.85, windup: 0.24, swing: 0.17, follow: 0.14, recover: 0.26, buffer: 0.15 } };
-MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: { cooldown: 0.6, windup: 0.12, swing: 0.12, follow: 0.10, recover: 0.18, buffer: 0.15 } };   // 단검은 빠르게 (서버 최소 간격 0.55초보다 길게 유지)
+// 공격 속도: 기본(나무검) 공격 시간을 모두 spd 로 나눠요 (spd 0.6 = 0.6배 속도 = 모든 동작이 1.67배 길어짐). items.mjs 의 spd 와 같은 값으로 맞춰요
+const GREAT_SPD = 0.6, DAGGER_SPD = 1.3;
+const scaleAtk = (spd) => Object.fromEntries(Object.entries(WEAPON_CFG.attack).map(([k, v]) => [k, v / spd]));
+MOTION.wooden_greatsword = { ...MOTION.wooden_sword, twoHand: true, ready: GREAT_READY, run: GREAT_RUN, slash: GREAT_SLASH, atk: scaleAtk(GREAT_SPD) };
+MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: scaleAtk(DAGGER_SPD) };   // 단검은 1.3배 빠르게
 MOTION.stone_greatsword = MOTION.wooden_greatsword; MOTION.iron_greatsword = MOTION.wooden_greatsword;   // 돌·철 대검도 같은 두 손 모션
 MOTION.stone_dagger = MOTION.wooden_dagger; MOTION.iron_dagger = MOTION.wooden_dagger;   // 돌·철 단검도 같은 빠른 모션
 // 나무 활: 활을 앞으로 내밀고 당겼다가 놓는 짧은 모션 (windup = 당김, swing = 놓는 순간 → 이때 화살이 나가요). 휩쓸기·내려찍기는 서버가 막아서 쓰지 않아요
