@@ -334,7 +334,7 @@ export function createTribeSim({ T, seed }) {
     swings.push({ pid: pl.id, at: now + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   function playerSquare(pl, now, sq) {
-    swings.push({ pid: pl.id, at: now + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half } });
+    swings.push({ pid: pl.id, at: now + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
   function dropTarget(pid) { for (const m of minions) if (m.target === pid) { m.target = null; m.hitAt = 0; } }
 
