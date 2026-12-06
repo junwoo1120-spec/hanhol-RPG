@@ -40,6 +40,7 @@ const EQUIP_MIN_MS = 300;    // 장착/해제 토글 최소 간격
 // terrain.js 는 브라우저용 ESM 이라 파일 내용을 읽어서 불러와요 (파일을 따로 복사해 둘 필요 없음).
 let sim = null;
 let SKILLS = null;   // goblin-ai.mjs 의 스킬 설정 (쿨타임 등)
+let ATK_DELAY = 0.25;   // 평타가 시작되고 실제로 맞는 순간까지(초). goblin-ai.mjs 의 PLAYER_ATK.DELAY
 let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.DAMAGE). 화살·마나 구체는 여기에 각자의 DMG 비율을 곱해요
 (async () => {
   try {
@@ -49,6 +50,7 @@ let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.D
     sim = ai.createGoblinSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, VILLAGE: terr.VILLAGE, PLAY_RADIUS: terr.PLAY_RADIUS });
     SKILLS = ai.SKILLS;
     if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.DAMAGE)) ARROW_BASE = ai.PLAYER_ATK.DAMAGE;
+    if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.DELAY)) ATK_DELAY = ai.PLAYER_ATK.DELAY;
     if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.REACH)) { ARROW.RANGE = ai.PLAYER_ATK.REACH * ARROW.RANGE_MUL; MANA_ORB.RANGE = ai.PLAYER_ATK.REACH * MANA_ORB.RANGE_MUL; }   // 사거리 = 평타 사거리의 배수
     console.log('고블린 ' + sim.goblins.length + '마리 배치 완료');
   } catch (e) {
@@ -189,7 +191,8 @@ const cleanJq = (raw) => {
   }
   return out;
 };
-const sendJq = (p) => io.to(p.id).emit('jq', { jq: JSON.parse(JSON.stringify(p.jq || {})) });
+const jqFree = (p) => !!(JOBS_MOD && JOBS_MOD.JOB_QUEST_BYPASS_NICKS && JOBS_MOD.JOB_QUEST_BYPASS_NICKS.includes(String(p.nick).normalize('NFC').trim()));   // 전직 퀘스트 없이 바로 전직할 수 있는 닉네임 (jobs.mjs)
+const sendJq = (p) => io.to(p.id).emit('jq', { jq: JSON.parse(JSON.stringify(p.jq || {})), free: jqFree(p) });
 const jqWeaponOk = (p, q) => {   // 퀘스트가 정한 무기를 들고 있는지 ('sword' = 나무검 = 무기 칸이 비어 있음)
   const w = p.gear && p.gear.weapon;
   if (!q.weapon) return true;
@@ -348,6 +351,7 @@ function applyStats(p) {
   else if (p.mpMax > oldMp && oldMp > 0) p.mp += p.mpMax - oldMp;   // 최대 MP 가 늘면 늘어난 만큼 같이 차요
   p.mp = Math.min(p.mp, p.mpMax);
 }
+const weaponSpd = (p) => { const it = p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.ITEMS[p.gear.weapon]; return it && it.spd > 0 ? it.spd : 1; };   // 무기 공격 속도 배율 (대검 0.6 / 단검 1.3 / 그 외 1)
 const sendMp = (p) => io.to(p.id).emit('mp', { mp: Math.round(p.mp * 10) / 10, max: p.mpMax });
 const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
@@ -1081,7 +1085,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || !p.eq || p.dead) return;
     const now = Date.now();
-    if (now - p.atkT < ATTACK_MIN_MS / (1 + (p.atkSpd || 0))) return;   // AGI 공격 속도만큼 간격이 짧아져요
+    if (now - p.atkT < ATTACK_MIN_MS / (1 + (p.atkSpd || 0)) / weaponSpd(p)) return;   // AGI 공격 속도만큼 간격이 짧아져요
     p.atkT = now;
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     // 마법사: 마나가 있으면 평타 대신 마나 구체를 쏨 (없으면 보통 평타)
@@ -1092,7 +1096,13 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0, b: bow ? 1 : 0, o: orb ? 1 : 0, d: Math.round(dist * 10) / 10, ry: p.ry });
     if (bow) socket.emit('ad', { d: Math.round(dist * 10) / 10 });
     else if (orb) socket.emit('orb', { d: Math.round(dist * 10) / 10 });
-    else resolveAttack(p, now);
+    else {
+      const sp = weaponSpd(p);
+      if (sp < 1) {   // 느린 무기(대검)는 휘두르는 모션도 느려서 실제로 맞는 순간도 그만큼 늦춰요
+        const extra = Math.round((1 / sp - 1) * ATK_DELAY * 1000), id = socket.id;
+        setTimeout(() => { const q = players.get(id); if (q && !q.dead) resolveAttack(q, now + extra); }, extra);
+      } else resolveAttack(p, now);
+    }
   });
 
   // 스킬 사용. E = 휩쓸기(기본), R = 장착한 스킬(내려찍기). 검을 든 상태에서만, 쿨타임은 서버가 다시 검사. 피해는 서버가 범위 안의 몬스터 전부에게 확정
@@ -1200,8 +1210,8 @@ io.on('connection', (socket) => {
     if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
     if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
     const jqs = p.jq && p.jq[d.job];
-    if (!jqs || jqs.st !== 'done') return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
-    delete p.jq[d.job];   // 전직하면 완료 기록은 사라져요 (다른 직업으로 바꿨다가 다시 오려면 퀘스트를 또 깨야 해요)
+    if (!jqFree(p) && (!jqs || jqs.st !== 'done')) return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
+    if (p.jq) delete p.jq[d.job];   // 전직하면 완료 기록은 사라져요 (다른 직업으로 바꿨다가 다시 오려면 퀘스트를 또 깨야 해요)
     sendJq(p);
     p.job = d.job;
     p.skillCd = p.skillCd || {};
