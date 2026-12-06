@@ -20,7 +20,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, GEAR_SLOT_NAME, CRAFT_RECIPES, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=10';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=11';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -3062,6 +3062,13 @@ body.tw-open .toast{z-index:90}
 .cf-btn:disabled{filter:grayscale(.8) brightness(.7);cursor:default;transform:none}
 .cf-back{display:inline-block;margin:12px 0 0 14px;padding:4px 8px;font-size:15px;color:#bba880;cursor:pointer}
 .cf-back:hover{color:#fff}
+.cf-tabs{display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap}
+.cf-tab{flex:1 1 0;min-width:70px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border:2px solid #5a4a30;border-bottom:none;border-radius:6px 6px 0 0;background:linear-gradient(#2e2416,#1d1710);color:#bba880;font:700 15px 'Galmuri11','Malgun Gothic',sans-serif;cursor:pointer;text-shadow:0 1px 0 #000}
+.cf-tab .ti{font-size:22px;line-height:1}
+.cf-tab:hover{filter:brightness(1.25)}
+.cf-tab.on{border-color:#c9a24e;background:linear-gradient(#5a4528,#3a2d1a);color:#ffe9a0;box-shadow:inset 0 1px 0 rgba(255,235,190,.3)}
+.cf-job{padding:8px 16px 0;font-size:13px;color:#a8996f}
+.cf-desc{font-size:14px;color:#cdbf9a;line-height:1.45}
 `;
   document.head.appendChild(craftStyle);
   const craftEl = document.createElement('div');
@@ -3069,12 +3076,15 @@ body.tw-open .toast{z-index:90}
   document.body.appendChild(craftEl);
   let craftOn = false, craftOpenT = 0, craftTimer = 0;
   let craftView = null;      // null = 제작 목록, 아니면 재료를 보고 있는 제작 id
+  let craftCat = null;       // 지금 보고 있는 분류 (검·대검·단검·활·지팡이). 내 직업에 맞는 분류만 보여요
   let craftState = null;     // 서버가 알려준 제작 상태 { id, endAt } (내 시계 기준 끝나는 시각). 제작 중이 아니면 null
   let craftShown = '';       // 마지막으로 그린 화면의 상태 (바뀔 때만 다시 그려요)
   const craftLeft = () => (craftState ? Math.max(0, craftState.endAt - Date.now()) : 0);
   const craftRec = (id) => CRAFT_RECIPES.find((r) => r.id === id);
   const haveN = (id) => { const s = invItems.find((i) => i.id === id); return s ? s.n : 0; };
-  const craftKey = () => [craftView, craftState ? craftState.id : '', craftState ? (craftLeft() > 0 ? 'run' : 'done') : '', invItems.map((i) => i.id + ':' + i.n).join(',')].join('|');
+  const craftCats = () => CRAFT_CATEGORIES.filter((c) => c.jobs.includes(myJob || null));   // 내 직업이 만들 수 있는 분류
+  const craftActiveCat = () => { const cs = craftCats(); return cs.find((c) => c.id === craftCat) || cs[0] || null; };
+  const craftKey = () => [craftView, craftCat, myJob || '', craftState ? craftState.id : '', craftState ? (craftLeft() > 0 ? 'run' : 'done') : '', invItems.map((i) => i.id + ':' + i.n).join(',')].join('|');
   function craftBar() {   // 진행 막대 + 남은 시간
     const r = craftState && craftRec(craftState.id), total = r && r.time ? r.time * 1000 : 30000, left = craftLeft();
     return '<div class="cf-bar"><i style="width:' + Math.min(100, Math.max(0, 100 * (1 - left / total))) + '%"></i></div><div class="cf-left">남은 시간 ' + Math.ceil(left / 1000) + '초</div>';
@@ -3090,19 +3100,23 @@ body.tw-open .toast{z-index:90}
           ? '<div class="cf-bt">' + esc(nm) + ' 제작 중…</div>' + craftBar()
           : '<div class="cf-bt">' + esc(nm) + ' 제작 완료!</div><button class="cf-btn" data-cf="claim">수령하기</button>') + '</div>';
       }
-      body += CRAFT_RECIPES.map((r) => {
+      const cats = craftCats(), cat = craftActiveCat();
+      const tabs = cats.map((c) => '<div class="cf-tab' + (cat && c.id === cat.id ? ' on' : '') + '" data-cf="cat" data-id="' + c.id + '"><span class="ti">' + c.icon + '</span>' + esc(c.name) + '</div>').join('');
+      if (!cat) body += '<div class="cf-info2">내 직업이 만들 수 있는 무기가 아직 없어요.</div>';
+      else body += CRAFT_RECIPES.filter((r) => r.cat === cat.id).map((r) => {
         const def = (r.result && ITEMS[r.result]) || r;
         return '<div class="cf-row' + (r.craftable ? '' : ' off') + '"' + (r.craftable ? ' data-cf="open" data-id="' + r.id + '"' : '') + '>' +
-          '<div class="cf-ic">' + iconHtml(def, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(r.name) + ' 제작</div>' +
-          '<div class="cf-sub">' + (r.craftable ? '눌러서 필요한 재료 보기' : '아직 만들 수 없어요') + '</div></div>' +
-          (r.craftable ? '<span class="cf-go">›</span>' : '<span class="cf-tag">준비 중</span>') + '</div>';
+          '<div class="cf-ic">' + iconHtml(def, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(r.name) + (r.craftable ? ' 제작' : '') + '</div>' +
+          '<div class="cf-sub">' + (r.craftable ? (def.dmg ? '공격력 나무검의 ' + def.dmg + '배 · ' : '') + '눌러서 필요한 재료 보기' : esc(r.note || '아직 만들 수 없어요')) + '</div></div>' +
+          (r.craftable ? '<span class="cf-go">›</span>' : '<span class="cf-tag">' + esc(r.tag || '준비 중') + '</span>') + '</div>';
       }).join('');
-      craftEl.innerHTML = '<div class="cf-box">' + head + '<div class="cf-sec">제작 목록</div><div class="cf-body">' + body + '</div></div>';
+      craftEl.innerHTML = '<div class="cf-box">' + head + '<div class="cf-tabs">' + tabs + '</div><div class="cf-job">현재 직업: ' + esc(jobCur()) + ' · 내 직업에 맞는 무기만 만들 수 있어요</div><div class="cf-sec">' + (cat ? esc(cat.name) + ' 제작 목록' : '제작 목록') + '</div><div class="cf-body">' + body + '</div></div>';
     } else {   // ----- 재료 화면 -----
       const r = craftRec(craftView), res = ITEMS[r.result], mine = !!craftState && craftState.id === r.id;
       const enough = r.mats.every((m) => haveN(m.id) >= m.n);
       body += '<div class="cf-info2"><div style="display:flex;align-items:center;gap:12px"><div class="cf-ic">' + iconHtml(res, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(res.name) + '</div></div></div>' +
-        (res.dmg ? '<div>공격력 <b>나무검의 ' + res.dmg + '배</b> · 공격 속도 <b>나무검과 같음</b></div>' : '') +
+        (res.desc ? '<div class="cf-desc">' + res.desc + '</div>' : '') +
+        (res.dmg ? '<div>공격력 <b>나무검의 ' + res.dmg + '배</b></div>' : '') +
         '<div>제작 시간 <b>' + r.time + '초</b></div></div>' +
         '<div class="cf-sec" style="padding:6px 4px 8px">필요 재료</div>' +
         r.mats.map((m) => { const d = ITEMS[m.id], n = haveN(m.id); return '<div class="cf-mat"><div class="cf-ic sm">' + iconHtml(d, 34) + '</div><div class="cf-nm">' + esc(d.name) + '</div><div class="cf-cnt ' + (n >= m.n ? 'ok' : 'no') + '">' + n + ' / ' + m.n + '</div></div>'; }).join('');
@@ -3130,7 +3144,8 @@ body.tw-open .toast{z-index:90}
     const b = t.closest('[data-cf]');
     if (!b || b.disabled) return;
     const a = b.getAttribute('data-cf'), id = b.getAttribute('data-id');
-    if (a === 'open') { craftView = id; renderCraft(); }
+    if (a === 'cat') { craftCat = id; renderCraft(); }
+    else if (a === 'open') { craftView = id; renderCraft(); }
     else if (a === 'back') { craftView = null; renderCraft(); }
     else if (a === 'start') socket.emit('craft:start', { id });
     else if (a === 'claim') socket.emit('craft:claim');
@@ -3144,6 +3159,7 @@ body.tw-open .toast{z-index:90}
     craftOn = true;
     craftOpenT = performance.now();
     craftView = null;
+    craftCat = null;   // 열 때마다 내 직업의 첫 분류부터
     renderCraft();
     craftEl.style.display = 'flex';
     clearInterval(craftTimer);
@@ -3233,7 +3249,7 @@ body.tw-open .toast{z-index:90}
         setRemoteWeapon(remote.g.userData.rig, p.eq);          // 장착/해제 모션 재생
       }
 
-      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (p.gm & 256) ? 'wooden_dagger' : (p.gm & 128) ? 'wooden_greatsword' : (p.gm & 64) ? 'wooden_bow' : (p.gm & 32) ? 'wooden_staff' : (p.gm & 16) ? 'iron_sword' : (p.gm & 8) ? 'stone_sword' : (p.gm & 4) ? 'orc_axe' : 'wooden_sword'); }   // 다른 플레이어가 입은 옷
+      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (() => { const wid = WEAPON_IDS[(p.gm >> 2) - 1]; return (wid && ITEMS[wid] && ITEMS[wid].weapon) || 'wooden_sword'; })()); }   // 다른 플레이어가 입은 옷
       remote.eq = !!p.eq;
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
