@@ -6,7 +6,7 @@ import * as THREE from 'three';
 //  - 구체는 서버가 알려 준 거리(가장 가까운 목표까지)만큼 날아가서 터져요. 속도는 서버 MANA_ORB.SPEED 와 같아야 맞는 순간이 맞아요.
 // 사용: const fx = createManaOrbFx(scene);  fx.spawn(x, y, z, ry, range);  매 프레임 fx.update(dt);
 // ============================================================
-export const ORB_FX = { RANGE: 26, SPEED: 32, R: 0.42 };
+export const ORB_FX = { RANGE: 60, SPEED: 32, R: 0.42 };
 
 // 참고 그림처럼 짙은 파랑 바탕 위에 밝은 하늘색 소용돌이가 감도는 무늬 (코드로 그려요)
 function swirlTexture() {
@@ -84,6 +84,7 @@ export function createManaOrbFx(scene) {
       g.add(glow);
       const dx = Math.sin(ry), dz = Math.cos(ry);
       g.position.set(x + dx * 1.2, y, z + dz * 1.2);
+      g.userData.keepInCave = true;   // 동굴 안에서 그릴 때도 보이게 (main.js)
       scene.add(g);
       live.push({ g, mesh, glow, dx, dz, t: 0, left: Math.min(ORB_FX.RANGE, Number.isFinite(range) ? Math.max(0.5, range - 0.6) : ORB_FX.RANGE) });
     },
@@ -100,6 +101,7 @@ export function createManaOrbFx(scene) {
         if (o.left <= 0) {   // 도착: 퍼지며 터짐
           const b = new THREE.Sprite(glowMat());
           b.position.copy(o.g.position);
+          b.userData.keepInCave = true;
           scene.add(b);
           bursts.push({ b, t: 0 });
           scene.remove(o.g);
