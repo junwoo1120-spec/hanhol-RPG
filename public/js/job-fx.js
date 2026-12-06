@@ -28,7 +28,7 @@ export function createJobFx(scene, T) {
     s.scale.setScalar(size); return s;
   };
   const disposeObj = (o) => { o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); };
-  const add = (obj, u) => { scene.add(obj); items.push({ u, end() { scene.remove(obj); disposeObj(obj); } }); };
+  const add = (obj, u) => { obj.userData.keepInCave = true; scene.add(obj); items.push({ u, end() { scene.remove(obj); disposeObj(obj); } }); };
   const gY = (x, z) => T.height(x, z);
   const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -63,7 +63,7 @@ export function createJobFx(scene, T) {
     base.frustumCulled = inner.frustumCulled = edge.frustumCulled = false;
     fill(base.geometry, half, 0.3);
     g.add(base, inner, edge);
-    scene.add(g);
+    g.userData.keepInCave = true; scene.add(g);
     let a = 0;
     items.push({
       u(dt) { a += dt; const k = Math.min(1, a / dur); fill(inner.geometry, Math.max(0.05, half * k), 0.33); inner.material.opacity = 0.25 + 0.3 * k; return a < dur; },
@@ -122,7 +122,7 @@ export function createJobFx(scene, T) {
             a.rotation.z = b.rotation.z = ang; g.add(a, b);
             for (let k = 0; k < 5; k++) { const s = sprite(0x1a1020, rnd(0.8, 1.5), 0.6, false); s.position.set(rnd(-1.6, 1.6) * Math.cos(ang), rnd(-1.6, 1.6) * Math.sin(ang), rnd(-0.2, 0.2)); g.add(s); }
             g.userData = { a, b };
-            scene.add(g);
+            g.userData.keepInCave = true; scene.add(g);
           }
           const k = t / 0.28, e = Math.min(1, t / 0.07);
           g.userData.a.scale.set(0.2 + 0.8 * e, 1 - k * 0.6, 1); g.userData.b.scale.set(0.2 + 0.8 * e, 1, 1);
@@ -151,7 +151,7 @@ export function createJobFx(scene, T) {
       arrows.push({ a, x, z, gy: gY(x, z), land, tx: rnd(-0.15, 0.15), tz: rnd(-0.15, 0.15), dust: false });
     }
     const dusts = [];
-    scene.add(g);
+    g.userData.keepInCave = true; scene.add(g);
     let t = 0; const END = delay + 0.25 + 0.9;
     items.push({
       u(dt) {
@@ -185,7 +185,7 @@ export function createJobFx(scene, T) {
     const trail = [];
     for (let i = 0; i < 10; i++) { const s = sprite(i < 5 ? 0xff8a3a : 0xff5018, 7 - i * 0.5, 0.55 - i * 0.04); trail.push(s); g.add(s); }
     g.add(rock, core, halo);
-    scene.add(g);
+    g.userData.keepInCave = true; scene.add(g);
     // 폭발
     const boom = new THREE.Group(); boom.position.set(cx, gy + 0.2, cz); boom.visible = false;
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), addMat(0xff7a2a, 0.9)), ball2 = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), addMat(0xffe6a0, 0.9));
@@ -197,7 +197,7 @@ export function createJobFx(scene, T) {
       embers.push({ m, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(6, 16) }); boom.add(m);
     }
     boom.add(ball, ball2, ring, scorch);
-    scene.add(boom);
+    boom.userData.keepInCave = true; scene.add(boom);
     let t = 0, hit = false, bt = 0; const BL = 2.6;
     items.push({
       u(dt) {
