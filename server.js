@@ -948,6 +948,8 @@ io.on('connection', (socket) => {
     if (!p || !p.inv || !d || typeof d.id !== 'string') return;
     const r = craftOf(d.id);
     if (!r) return;
+    const cat = ITEMS_MOD.CRAFT_CATEGORIES && ITEMS_MOD.CRAFT_CATEGORIES.find((c) => c.id === r.cat);
+    if (cat && !cat.jobs.includes(p.job || null)) { sendToast(p, '내 직업이 만들 수 없는 무기예요'); return; }   // 자기 직업에 맞는 무기만 제작
     if (p.craft) { sendToast(p, '이미 제작 중인 무기가 있어요'); sendCraft(p); return; }
     if (!r.mats.every((m) => { const st = p.inv.find((i) => i.id === m.id); return st && st.n >= m.n; })) { sendToast(p, '재료가 부족해요'); sendInv(p); return; }
     for (const m of r.mats) { const st = p.inv.find((i) => i.id === m.id); st.n -= m.n; if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1); }
@@ -1517,7 +1519,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | (p.gear && p.gear.weapon ? (p.gear.weapon === 'stone_sword' ? 8 : p.gear.weapon === 'iron_sword' ? 16 : p.gear.weapon === 'wooden_staff' ? 32 : p.gear.weapon === 'wooden_bow' ? 64 : p.gear.weapon === 'wooden_greatsword' ? 128 : p.gear.weapon === 'wooden_dagger' ? 256 : 4) : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
