@@ -6,7 +6,7 @@ import * as THREE from 'three';
 //  - 화살은 서버 사거리(ARROW_FX.RANGE)까지 날아가고 사라져요. 속도가 빨라서 서버 판정과 거의 같이 도착해 보여요.
 // 사용: const fx = createArrowFx(scene);  fx.spawn(x, y, z, ry);  매 프레임 fx.update(dt);
 // ============================================================
-export const ARROW_FX = { RANGE: 32, SPEED: 110, LEN: 0.95 };
+export const ARROW_FX = { RANGE: 60, SPEED: 110, LEN: 0.95 };
 
 const wood = new THREE.MeshLambertMaterial({ color: 0xb48a56 });
 const steel = new THREE.MeshLambertMaterial({ color: 0xcfd6de });
@@ -47,6 +47,7 @@ export function createArrowFx(scene) {
       const dx = Math.sin(ry), dz = Math.cos(ry);
       m.position.set(x + dx * 1.0, y, z + dz * 1.0);   // 몸 앞에서 출발
       m.rotation.y = ry;
+      m.userData.keepInCave = true;   // 동굴 안에서 그릴 때도 화살은 보이게 (main.js)
       scene.add(m);
       live.push({ m, dx, dz, left: Math.min(ARROW_FX.RANGE, Number.isFinite(range) ? Math.max(0.5, range - 0.8) : ARROW_FX.RANGE) });
     },
