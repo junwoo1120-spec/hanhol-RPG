@@ -9,6 +9,25 @@
   #login { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 12px;
            align-items: center; justify-content: center; color: #fff; z-index: 10; }
   #login input, #login button { font-size: 18px; padding: 8px 14px; }
+  /* ---- 타이틀 화면: 검은 배경 + 로고 + 게임 시작하기 (로고 파일: public/ui/logo.png, 없으면 글자로 보여요) ---- */
+  #title { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; align-items: center; justify-content: center;
+           transition: opacity .7s ease; }
+  #title.hide { opacity: 0; pointer-events: none; }
+  #titleInner { display: flex; flex-direction: column; align-items: center; gap: 7vh; padding: 0 5vw; }
+  #titleLogo { max-width: min(70vw, 560px); max-height: 42vh; object-fit: contain; filter: drop-shadow(0 0 22px rgba(255,220,140,.35)); animation: titleIn 1.4s ease both; }
+  #titleLogoText { display: none; color: #ffe9a0; font: 800 clamp(38px, 9vw, 84px) 'Galmuri11','Malgun Gothic',sans-serif; letter-spacing: .08em;
+                   text-shadow: 0 0 24px rgba(255,200,90,.55), 0 3px 0 #5a3a10; animation: titleIn 1.4s ease both; }
+  #titleStart { font: 800 clamp(20px, 3.4vw, 28px) 'Galmuri11','Malgun Gothic',sans-serif; color: #ffe9a0; letter-spacing: .12em; padding: 14px 44px;
+                background: linear-gradient(#5a4528, #2e2416); border: 3px solid #c9a24e; border-radius: 6px; cursor: pointer;
+                box-shadow: 0 0 0 2px #1a1208, 0 6px 18px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,235,190,.35); text-shadow: 0 2px 0 #000;
+                animation: titleIn 1.4s ease .5s both, titlePulse 2.4s ease-in-out 2s infinite; }
+  #titleStart:hover { filter: brightness(1.25); }
+  #titleStart:active { transform: translateY(2px); }
+  @keyframes titleIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes titlePulse { 0%, 100% { box-shadow: 0 0 0 2px #1a1208, 0 6px 18px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,235,190,.35); }
+                          50% { box-shadow: 0 0 0 2px #1a1208, 0 0 26px rgba(255,205,100,.55), inset 0 1px 0 rgba(255,235,190,.35); } }
+  /* 항공 영상이 뒤에 깔리는 동안 로그인·조작 방식 창이 잘 보이게 살짝 어둡게 */
+  body.aerial #login { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,.15), rgba(0,0,0,.55)); }
   #hud { position: fixed; top: 78px; left: 10px; color: #fff; font-size: 12px;
          text-shadow: 0 0 3px #000; white-space: pre; pointer-events: none; }
 </style>
@@ -17,7 +36,14 @@
 </script>
 </head>
 <body>
-<div id="login">
+<div id="title">
+  <div id="titleInner">
+    <img id="titleLogo" src="/ui/logo.png" alt="" onerror="this.style.display='none';document.getElementById('titleLogoText').style.display='block'">
+    <div id="titleLogoText">오픈월드</div>
+    <button id="titleStart">게임 시작하기</button>
+  </div>
+</div>
+<div id="login" style="display:none">
   <h2>오픈월드</h2>
   <input id="nick" maxlength="12" placeholder="닉네임">
   <button id="join">입장</button>
