@@ -40,7 +40,7 @@ const EQUIP_MIN_MS = 300;    // 장착/해제 토글 최소 간격
 // terrain.js 는 브라우저용 ESM 이라 파일 내용을 읽어서 불러와요 (파일을 따로 복사해 둘 필요 없음).
 let sim = null;
 let SKILLS = null;   // goblin-ai.mjs 의 스킬 설정 (쿨타임 등)
-let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.DAMAGE). 활의 무기 배율(2배)이 곱해져 화살 한 발 4
+let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.DAMAGE). 화살·마나 구체는 여기에 각자의 DMG 비율을 곱해요
 (async () => {
   try {
     const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
@@ -49,6 +49,7 @@ let ARROW_BASE = 2;   // 평타 기본 데미지 (goblin-ai.mjs 의 PLAYER_ATK.D
     sim = ai.createGoblinSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, VILLAGE: terr.VILLAGE, PLAY_RADIUS: terr.PLAY_RADIUS });
     SKILLS = ai.SKILLS;
     if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.DAMAGE)) ARROW_BASE = ai.PLAYER_ATK.DAMAGE;
+    if (ai.PLAYER_ATK && Number.isFinite(ai.PLAYER_ATK.REACH)) { ARROW.RANGE = ai.PLAYER_ATK.REACH * ARROW.RANGE_MUL; MANA_ORB.RANGE = ai.PLAYER_ATK.REACH * MANA_ORB.RANGE_MUL; }   // 사거리 = 평타 사거리의 배수
     console.log('고블린 ' + sim.goblins.length + '마리 배치 완료');
   } catch (e) {
     console.error('고블린 시스템 로드 실패 (고블린 없이 계속 진행):', e);
@@ -611,11 +612,11 @@ const hitCb = (kind) => (pid, m, dmg, crit) => {
 };
 
 // 화살: 앞쪽으로 가늘고 긴 직사각형을 맞춰요. 가장 가까운 몬스터에서 멈추고(그 뒤 몬스터는 안 맞음), 거리만큼 늦게 맞아요 (화살 속도 SPEED).
-// 데미지 = 기본 공격 × 활 배율(2) = 4. 쏜 사람에게 날아간 거리(화살 연출 길이)를 돌려줘요
+// 데미지 = 기본 공격 × cfg.DMG (화살 0.65 / 마나 구체 0.5) × 들고 있는 무기 배율. 쏜 사람에게 날아간 거리(연출 길이)를 돌려줘요
 // LAUNCH = 공격 모션이 시작된 뒤 투사체가 손을 떠나기까지(초). 화면의 연출과 맞춰요
-const ARROW = { RANGE: 32, HALF_W: 0.5, SPEED: 110, BODY: 1.0, LAUNCH: 0.11 };
-// 마법사 기본 공격: 마나 COST 를 써서 파란 마나 구체를 앞으로 쏴요. 데미지는 검 평타와 같아요 (기본 공격 × 들고 있는 무기 배율)
-const MANA_ORB = { COST: 7, RANGE: 26, HALF_W: 0.8, SPEED: 32, BODY: 1.0, LAUNCH: 0.2 };
+const ARROW = { DMG: 0.65, RANGE_MUL: 5, RANGE: 14, HALF_W: 0.5, SPEED: 110, BODY: 1.0, LAUNCH: 0.11 };   // 화살: 데미지 = 평타의 0.65배, 사거리 = 평타 사거리(2.8)의 5배 (14)
+// 마법사 기본 공격: 마나 COST 를 써서 파란 마나 구체를 앞으로 쏴요. 데미지는 평타의 절반, 사거리는 평타의 6배
+const MANA_ORB = { COST: 7, DMG: 0.5, RANGE_MUL: 6, RANGE: 16.8, HALF_W: 0.8, SPEED: 32, BODY: 1.0, LAUNCH: 0.2 };   // 마나 구체: 데미지 = 평타의 0.5배, 사거리 = 평타 사거리(2.8)의 6배 (16.8)
 function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각 sim 의 몬스터 목록)
   const out = [], add = (arr) => { if (arr) for (const m of arr) out.push(m); };
   if (sim) add(sim.goblins);
@@ -638,7 +639,7 @@ function resolveArrow(p, now, cfg = ARROW) {   // cfg: 화살(ARROW) 또는 마�
     if (fwd > 0 && fwd < near && lat <= cfg.HALF_W + cfg.BODY) near = fwd;
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
-  const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry: p.ry, half: cfg.HALF_W, halfL: len / 2, dmg: ARROW_BASE, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
+  const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry: p.ry, half: cfg.HALF_W, halfL: len / 2, dmg: ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
   for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
@@ -1204,12 +1205,13 @@ io.on('connection', (socket) => {
     p.skillCd = p.skillCd || {};
     p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
     saveProfile(p); sendJob(p);
-    reply(true, J.name + '(으)로 전직했습니다! T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.');
+    reply(true, J.name + '(으)로 전직했습니다!' + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
   });
   // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
   socket.on('jobskill', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !JOBS_MOD || !p.job || !d || typeof d.id !== 'string') return;
+    if (!JOBS_MOD.JOB_SKILLS_ENABLED) return;   // 직업 전용 스킬 끔 (jobs.mjs 의 JOB_SKILLS_ENABLED)
     const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
     if (!J || J.id !== d.id) return;
     const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim].filter(Boolean);
