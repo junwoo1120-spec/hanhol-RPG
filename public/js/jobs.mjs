@@ -45,6 +45,8 @@ export const JOBS = {
 };
 
 export const JOB_IDS = Object.keys(JOBS);
+// 전직 퀘스트 없이 바로 전직할 수 있는 닉네임 (레벨 조건은 그대로). 테스트·관리용
+export const JOB_QUEST_BYPASS_NICKS = ['박준우'];
 
 // ■ 전직 퀘스트: 전직 NPC 에게 퀘스트를 받고 조건을 채워 완료해야 그 직업으로 전직할 수 있어요 (한 번 완료하면 그 직업은 언제든 다시 전직 가능).
 //   kind 'kill'   : mob 종류를 n 마리 잡기 (weapon 이 있으면 그 무기를 든 채로 잡아야 세요. 'sword' = 나무검(아무 무기도 안 낀 상태))
