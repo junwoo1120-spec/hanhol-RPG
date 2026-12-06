@@ -167,7 +167,7 @@ export function createBossSim({ T }) {
 
   // 플레이어가 범위 스킬(내려찍기)을 썼을 때: 정사각형 범위 안의 몬스터 전부에게 DELAY 뒤에 피해
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half } });
+    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
 
   function playerSkill(pl, id, nowMs) {
