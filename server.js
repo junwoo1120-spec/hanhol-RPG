@@ -170,7 +170,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, pos });
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -222,7 +222,7 @@ const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.ex
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
 const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 45 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 250, tribe: 3000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
@@ -445,8 +445,8 @@ const PLAYER_HP_MAX = 100;
 // ※ 닉네임만 확인하는 방식이라 같은 닉네임을 쓰면 누구나 쓸 수 있어요. 공개 서버로 열 땐 비밀번호 방식으로 바꾸세요.
 const DEV_NICK = '박준우';
 const DEV_MULT_MIN = 0.1, DEV_MULT_MAX = 1000;
-const HP_REGEN_SEC = 2;      // 자연 회복: 이 시간(초)마다
-const HP_REGEN_AMOUNT = 1;   // 이만큼 회복
+const HP_REGEN_SEC = 1;        // 자연 회복: 이 시간(초)마다
+const HP_REGEN_PCT = 0.02;     // 최대 체력의 2% 회복 (1초에 2%)
 
 // 플레이어 체력 자연 회복
 const MP_REGEN = 3;   // 마나 회복 (초당)
@@ -461,7 +461,10 @@ function regenPlayers(dt) {
     p.regenT = (p.regenT || 0) + dt;
     if (p.regenT < HP_REGEN_SEC) continue;
     p.regenT -= HP_REGEN_SEC;
-    p.hp = Math.min(p.hpMax, p.hp + HP_REGEN_AMOUNT);
+    const add = p.hpMax * HP_REGEN_PCT + (p.hpFrac || 0);   // 소수점은 모아뒀다가 다음 번에 더해요 (체력은 정수 유지)
+    const whole = Math.floor(add);
+    p.hpFrac = add - whole;
+    p.hp = Math.min(p.hpMax, p.hp + whole);
     io.to(p.id).emit('hp', { hp: p.hp, max: p.hpMax });
   }
 }
@@ -840,7 +843,8 @@ io.on('connection', (socket) => {
     applyOneTimeFixes(me);   // 한 번만 적용되는 아이템 보정 (닉네임 기준)
     settleExp(me);   // 저장된 경험치가 이미 가득이면 레벨로 넘겨요
     applyStats(me);
-    me.hpMax = calcHpMax(me); me.hp = me.hpMax;   // 장비·체력 스탯으로 늘어난 최대 체력 포함
+    me.hpMax = calcHpMax(me);   // 장비·체력 스탯으로 늘어난 최대 체력 포함
+    me.hp = sv && Number.isFinite(sv.hp) && sv.hp > 0 ? Math.min(me.hpMax, Math.max(1, Math.round(sv.hp))) : me.hpMax;   // 저장된 체력 그대로 이어가요 (새로 고침해도 체력 초기화 안 됨, 저장값이 없으면 가득)
     const spawn = sv && sv.pos && Number.isFinite(sv.pos.x) && Number.isFinite(sv.pos.z) ? { x: sv.pos.x, z: sv.pos.z } : undefined;   // 마지막으로 있던 땅 위 위치
     socket.emit('init', { id: socket.id, seed: SEED, spawn, level: me.level, exp: me.exp, expMax: expNeed(me.level), gold: me.gold });
     if (gorillaSim) socket.emit('gorzone', gorillaSim.zone);   // 지도에 칠할 고릴라 구역
@@ -1494,15 +1498,18 @@ setInterval(() => {
             io.to(hid).emit('kill', { msg: TRIBE_CFG.NAME + '을(를) 처치했습니다!' });
             if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;
             if (!canReward(hp.level, 'tribe')) continue;
-            giveLoot(hid, 'boss');
-            giveExp(hid, 'tribe');
+            giveExp(hid, 'tribe');   // 경험치만 (드랍템 없음)
           }
         }
       });
+      const tDmgRows = tribeSim.damageRows((hid) => { const q = players.get(hid); return q ? q.nick : null; });   // 보스 체력바 오른쪽 아래 '누가 몇 % 깎았나'
+      const tDmgSig = JSON.stringify(tDmgRows);
       for (const p of players.values()) {
         if (!p.spawned || p.y < UNDER_Y) continue;
-        const snap = tribeSim.snapshot(p.x, p.z);
+        const snap = tribeSim.snapshot(p.x, p.z, p.id);
         if (snap || p.tribeOn) io.to(p.id).emit('tribe', snap);   // 멀어지면 null 을 한 번만 보내서 화면에서 지움
+        if (snap && snap.i && p.tribeDmgSig !== tDmgSig) { p.tribeDmgSig = tDmgSig; io.to(p.id).emit('tribedmg', { rows: tDmgRows, me: p.nick }); }
+        if (!snap || !snap.i) p.tribeDmgSig = null;   // 참여자가 아니면 목록을 보내지 않고, 다시 참여하면 새로 보내요
         p.tribeOn = !!snap;
       }
     } catch (e) {
