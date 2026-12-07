@@ -91,7 +91,7 @@ export function coneRatio(x, z) {
 const arenaCache = new Map();
 const ARENA_R = 42, ARENA_BLEND = 11;               // 어두운 흙 터 반지름(가장자리 11은 서서히 풀밭으로)
 const ARENA_COL = [0.16, 0.115, 0.095];             // 터의 어두운 흙색 (텍스처가 없을 때의 기본색)
-const CAMP_R = 32;                                   // 정글 부족지(족장 보스 터) 반지름. 안쪽은 나무·풀 없이 어두운 흙
+const CAMP_R = 55;                                   // 정글 부족지(족장 보스 터) 반지름 (예전 32 → 넓게). 안쪽은 나무·풀 없이 어두운 흙
 const campCache = new Map();
 
 export function makeTerrain(seed) {
