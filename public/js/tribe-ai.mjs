@@ -10,12 +10,12 @@
 import { PLAYER_ATK, SKILLS, inSquare, dmgMul, rollHit, h32 } from './goblin-ai.mjs';
 
 export const TRIBE = {
-  INVINCIBLE: true,          // true 면 보스·졸병 모두 무적 (플레이어 공격이 안 먹혀서 못 잡아요). 다시 잡을 수 있게 하려면 false
+  INVINCIBLE: false,         // true 면 보스·졸병 모두 무적 (못 잡음). false = 잡을 수 있음
   NAME: '태양의 후예, 우르카툼바',
   MINION_NAME: '부족 전사',
   MINION_COUNT: 15,
-  MINION_HP: 150,            // 졸병 체력
-  MINION_DAMAGE: 30,         // 졸병 창 공격력
+  MINION_HP: 900,            // 졸병 체력
+  MINION_DAMAGE: 40,         // 졸병 창 공격력
   MINION_HIT_RADIUS: 0.9,    // 몸통 반지름
   MINION_AGGRO: 26,          // 인식 거리 (한 명이 걸리면 졸병 전원이 달려옴)
   MINION_SPEED: 6.4,         // 추적 속도 (플레이어 걷기 7.35 보다 약간 느림)
@@ -24,7 +24,7 @@ export const TRIBE = {
   MINION_WINDUP: 0.5,        // 창을 뒤로 뺐다가 찌르는 순간까지(초). 이 안에 피하면 안 맞아요
   MINION_SLACK: 0.8,
 
-  BOSS_HP: 3000,
+  BOSS_HP: 5000,
   BOSS_HIT_RADIUS: 2.4,
   BOSS_DAMAGE: 60,           // 지팡이 내려치기
   BOSS_SPEED: 4.6,
@@ -33,13 +33,13 @@ export const TRIBE = {
   BOSS_WINDUP: 0.9,
   SEAT_H: 3.0,               // 재단 위 의자 높이
 
-  PILLAR_CD: 5, PILLAR_WARN: 0.5, PILLAR_RADIUS: 2.4, PILLAR_DAMAGE: 70, PILLAR_RANGE: 70,
-  NOVA_CD: 15, NOVA_CHARGE: 1.6, NOVA_RANGE: 80, NOVA_FRONT_DEG: 80, NOVA_BLIND_SEC: 5,
+  PILLAR_CD: 3, PILLAR_WARN: 0.5, PILLAR_RADIUS: 2.4, PILLAR_DAMAGE: 90, PILLAR_RANGE: 70,   // 빛 기둥: 3초마다(예전 5초), 맞으면 90
+  NOVA_CD: 15, NOVA_CHARGE: 1.6, NOVA_RANGE: 80, NOVA_FRONT_DEG: 80, NOVA_BLIND_SEC: 5, NOVA_DAMAGE: 200,   // 전방위 빛: 정면으로 맞으면 실명 + 200 피해
   JUMP_SEC: 1.1, LAND_RADIUS: 14, LAND_DAMAGE: 50, LAND_AIR_H: 1.2,   // 착지 순간 땅에서 1.2m 이상 떠 있으면(점프) 안 맞아요
   DEATH_CHARGE: 4.5,         // 죽은 뒤 빛의 구체가 되어 폭발하기까지(초)
   EXPLODE_RANGE: 90,         // 폭발은 피할 수 없고, 이 안의 플레이어는 체력이 1이 돼요
-  WANDER_LEASH: 6,
-  LEASH: 95,                 // 부족지에서 이만큼 안에 아무도 없는 채로 RESET_AFTER 초가 지나면 처음 상태로
+  WANDER_LEASH: 8,
+  LEASH: 130,                 // 부족지에서 이만큼 안에 아무도 없는 채로 RESET_AFTER 초가 지나면 처음 상태로
   RESET_AFTER: 6,
   RESPAWN_SEC: 300,          // 폭발한 뒤 다시 나타나는 시간(초)
   DEATH_LIE: 3.0,            // 졸병이 쓰러진 채 누워 있다가 사라지기까지(초)
@@ -58,6 +58,7 @@ export function createTribeSim({ T, seed }) {
 
   let phase = 'idle';   // idle → minions → drop → ground → dying → dead
   let engaged = false, lastNow = 0, noPlayerMs = 0, deadAt = 0, dyingAt = 0;
+  const involved = new Set();   // 이 전투에 참여한 사람(공격했거나 공격당함) id — 보스 체력바는 이 사람들에게만 떠요
   const swings = [];
   const pending = [];   // 예약된 빛 기둥 { at, x, z }
   let fxCb = null;
@@ -73,7 +74,7 @@ export function createTribeSim({ T, seed }) {
     minions.length = 0;
     for (let i = 0; i < TRIBE.MINION_COUNT; i++) {
       const a = (i / TRIBE.MINION_COUNT) * TAU + (h32(sd, i, 1) - 0.5) * 0.4;
-      const r = 11 + h32(sd, i, 2) * 9;
+      const r = C.r * 0.38 + h32(sd, i, 2) * C.r * 0.34;   // 부족지가 넓어진 만큼 졸병도 넓게 퍼져 있어요
       const hx = C.x + Math.sin(a) * r, hz = C.z + Math.cos(a) * r;
       minions.push({
         id: i, hx, hz, x: hx, z: hz, ry: h32(sd, i, 3) * TAU, hp: TRIBE.MINION_HP, mode: 0, target: null,
@@ -95,7 +96,7 @@ export function createTribeSim({ T, seed }) {
   };
 
   function reset() {
-    phase = 'idle'; engaged = false; noPlayerMs = 0; swings.length = 0; pending.length = 0;
+    phase = 'idle'; engaged = false; noPlayerMs = 0; swings.length = 0; pending.length = 0; involved.clear();
     Object.assign(boss, {
       x: C.x, z: C.z, y: gY(C.x, C.z) + TRIBE.SEAT_H, ry: 0, hp: TRIBE.BOSS_HP, anim: 'sit', atkReady: 0, hitAt: 0,
       castUntil: 0, castKind: '', pillarAt: 0, novaAt: 0, jump: null, landUntil: 0,
@@ -132,6 +133,7 @@ export function createTribeSim({ T, seed }) {
     };
     for (const m of minions) {
       if (m.mode === 3 || !inRange(m, TRIBE.MINION_HIT_RADIUS)) continue;
+      involved.add(s.pid);
       const h = rollHit(pl, s.dmg);
       m.hp -= h.dmg;
       if (cb.hit) cb.hit(s.pid, m, h.dmg, h.crit);
@@ -139,6 +141,7 @@ export function createTribeSim({ T, seed }) {
       if (m.hp <= 0) { m.hp = 0; m.mode = 3; m.deadAt = now; m.hitAt = 0; if (cb.kill) cb.kill(s.pid, 'minion', [s.pid], null); }
     }
     if (phase === 'ground' && boss.hp > 0 && inRange(boss, TRIBE.BOSS_HIT_RADIUS)) {   // 의자에 앉아 있는 동안은 무적
+      involved.add(s.pid);
       const h = rollHit(pl, s.dmg);
       const eff = Math.min(h.dmg, Math.max(0, boss.hp));
       boss.hp -= h.dmg;
@@ -201,7 +204,11 @@ export function createTribeSim({ T, seed }) {
         const dx = boss.x - pl.x, dz = boss.z - pl.z, d = Math.hypot(dx, dz);
         if (d > TRIBE.NOVA_RANGE || d < 0.01) continue;
         const facing = (Math.sin(pl.ry) * dx + Math.cos(pl.ry) * dz) / d > cosLim;   // 보스 쪽을 보고 있으면 실명
-        if (facing && cb0.blind) cb0.blind(pl.id, TRIBE.NOVA_BLIND_SEC);
+        if (facing) {   // 정면으로 맞음: 실명 + 큰 피해 (등지면 무효)
+          involved.add(pl.id);
+          if (cb0.blind) cb0.blind(pl.id, TRIBE.NOVA_BLIND_SEC);
+          if (cb0.hurt) cb0.hurt(pl.id, TRIBE.NOVA_DAMAGE, boss);
+        }
       }
       return;
     }
@@ -225,6 +232,8 @@ export function createTribeSim({ T, seed }) {
 
   function update(dtIn, now, players, cb) {
     const dt = Math.min(dtIn, 0.2);
+    const rawHurt = cb.hurt;
+    cb = { ...cb, hurt: (id, d, src) => { involved.add(id); return rawHurt && rawHurt(id, d, src); } };   // 맞은 사람도 전투 참여자
     lastNow = now; cb0 = cb; fxCb = cb.fx || null;
 
     for (let i = swings.length - 1; i >= 0; i--) {   // 플레이어 공격이 맞는 순간
@@ -320,7 +329,7 @@ export function createTribeSim({ T, seed }) {
       if (now - dyingAt >= TRIBE.DEATH_CHARGE * 1000) {
         fx({ t: 'explode', x: boss.x, y: boss.y, z: boss.z, range: TRIBE.EXPLODE_RANGE });
         for (const pl of players.values()) if (eligible(pl) && dist(pl.x, pl.z, boss.x, boss.z) <= TRIBE.EXPLODE_RANGE && cb.setHp1) cb.setHp1(pl.id);
-        phase = 'dead'; deadAt = now; boss.anim = 'dead'; engaged = false;
+        phase = 'dead'; deadAt = now; boss.anim = 'dead'; engaged = false; involved.clear();
       }
     }
   }
@@ -339,16 +348,20 @@ export function createTribeSim({ T, seed }) {
   function dropTarget(pid) { for (const m of minions) if (m.target === pid) { m.target = null; m.hitAt = 0; } }
 
   // 부족지 근처 플레이어에게 보낼 상태. 멀면 null
-  // { p: 단계, e: 전투중(0/1), b: [x, y, z, 방향, 체력, 최대체력, 동작], m: [[번호, x, z, 방향, mode(3=쓰러짐), 체력, 공격횟수], ...] }
+  // { p: 단계, e: 전투중(0/1), i: 내가 참여자(0/1), b: [x, y, z, 방향, 체력, 최대체력, 동작], m: [[번호, x, z, 방향, mode(3=쓰러짐), 체력, 공격횟수], ...] }
   const r2 = (n) => Math.round(n * 100) / 100;
-  function snapshot(px, pz) {
+  function snapshot(px, pz, pid) {
     if (dist(px, pz, C.x, C.z) > TRIBE.VIEW_DIST) return null;
     return {
-      p: phase, e: engaged ? 1 : 0,
+      p: phase, e: engaged ? 1 : 0, i: involved.has(pid) ? 1 : 0,   // i = 이 사람이 전투 참여자인가 (체력바 표시용)
       b: [r2(boss.x), r2(boss.y), r2(boss.z), r2(boss.ry), Math.ceil(boss.hp), TRIBE.BOSS_HP, boss.anim],
       m: minions.filter((m) => !(m.mode === 3 && lastNow - m.deadAt > TRIBE.DEATH_LIE * 1000)).map((m) => [m.id, r2(m.x), r2(m.z), r2(m.ry), m.mode, Math.ceil(m.hp), m.atkN]),
     };
   }
 
-  return { camp: C, hpMax: TRIBE.BOSS_HP, boss, minions, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot, get engaged() { return engaged; }, get phase() { return phase; } };
+  function damageRows(nameOf) {   // 보스 체력바 오른쪽 아래: [[닉네임, 보스 체력을 깎은 %], ...] 많이 깎은 순 최대 8명
+    return [...boss.hitters.entries()].map(([hid, d]) => { const n = nameOf(hid); return n ? [n, Math.round(d / TRIBE.BOSS_HP * 1000) / 10] : null; }).filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }
+
+  return { camp: C, hpMax: TRIBE.BOSS_HP, damageRows, boss, minions, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot, get engaged() { return engaged; }, get phase() { return phase; } };
 }
