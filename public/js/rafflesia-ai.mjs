@@ -163,6 +163,7 @@ export function createRafflesiaSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
         if (nowMs >= g.respawnAt) { g.dead = false; g.hp = RAFFLESIA.HP; g.mode = 0; g.winding = false; g.atkReady = 0; g.awakeUntil = 0; g.calmSince = nowMs; }
         continue;
       }
+      if (g.blindUntil > nowMs) { g.ry = (nowMs / 1000 * 7) % 6.2832; g.hitAt = 0; g.winding = false; continue; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글 (마법사 광휘 스킬)
       // 인식거리 안의 사람 찾기
       let near = false;
       for (const pl of players.values()) {
