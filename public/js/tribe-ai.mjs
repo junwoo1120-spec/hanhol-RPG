@@ -153,6 +153,7 @@ export function createTribeSim({ T, seed }) {
 
   function tickMinion(m, dt, now, players, cb) {
     if (m.mode === 3) return;
+    if (m.blindUntil > now) { m.ry = (now / 1000 * 7) % 6.2832; m.hitAt = 0; return; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글
     if (m.hitAt && now >= m.hitAt) {   // 창이 찌르는 순간: 아직 사정거리 안이면 피해
       m.hitAt = 0;
       const t = players.get(m.target);
