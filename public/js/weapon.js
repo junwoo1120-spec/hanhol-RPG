@@ -387,6 +387,59 @@ function sharedManaStaff() {   // 마정석 지팡이: 어두운 자주빛 나�
   return sharedStaff2Res;
 }
 
+let sharedSkullRes = null;
+function sharedSkullStaff() {   // 족장의 해골 지팡이: 구불한 나무 자루 + 붉은 천·회색 붕대 + 뿔 달린 해골 + 갈라진 가지 + 줄에 매단 송곳니 (우르카툼바의 것)
+  if (!sharedSkullRes) {
+    const wood = 0x6b4a2e, woodDk = 0x4a3220, bone = 0xe4dac6, boneDk = 0xbfb298, red = 0xa22a3b, redDk = 0x7a1a28, grey = 0xb8aea0, horn = 0xa88a62, hornTip = 0xcdbd9a, dark = 0x120b0d;
+    const cone = (r, h, seg = 4) => new THREE.ConeGeometry(r, h, seg);
+    const parts = [
+      { g: cy(0.026, 0.032, 0.62), at: [0, -0.1, 0.0], hex: wood },                    // 구불한 자루 (세 토막을 살짝 어긋나게)
+      { g: cy(0.028, 0.026, 0.5), at: [0.012, 0.42, 0.0], hex: 0x7b5636 },
+      { g: cy(0.024, 0.022, 0.4), at: [0.0, 0.8, 0.0], hex: wood },
+      { g: cy(0.034, 0.034, 0.2), at: [0, -0.02, 0], hex: 0x2a1c14 },                  // 손잡이
+      { g: cone(0.03, 0.09), at: [0, -0.46, 0], rx: Math.PI, hex: woodDk },            // 뾰족한 끝
+      { g: cy(0.04, 0.04, 0.05), at: [0, 0.3, 0], hex: red },                          // 붉은 천 감은 곳
+      { g: cy(0.04, 0.04, 0.05), at: [0, 0.62, 0], hex: red },
+      { g: cy(0.04, 0.04, 0.05), at: [0, 0.0 + 0.16, 0], hex: grey },                  // 회색 붕대
+      { g: cy(0.04, 0.04, 0.05), at: [0, 0.46, 0], hex: grey },
+      { g: bx(0.05, 0.2, 0.008), at: [0.045, 0.2, 0.0], rz: 0.12, hex: red },          // 늘어진 붉은 천 조각
+      { g: bx(0.045, 0.26, 0.008), at: [-0.04, 0.52, 0.0], rz: -0.1, hex: redDk },
+      { g: bx(0.05, 0.16, 0.008), at: [0.04, 0.78, 0.0], rz: 0.08, hex: red },
+      { g: cone(0.012, 0.08), at: [0.04, 0.1, 0.0], rz: -1.2, hex: bone },             // 자루의 가시
+      { g: cone(0.012, 0.08), at: [-0.04, 0.4, 0.02], rz: 1.2, hex: woodDk },
+      { g: cone(0.012, 0.07), at: [0.04, 0.58, -0.02], rz: -1.2, hex: bone },
+      // 해골
+      { g: new THREE.SphereGeometry(0.078, 8, 6).scale(1, 0.92, 1.12), at: [0, 1.04, 0.0], hex: bone },
+      { g: bx(0.075, 0.05, 0.08), at: [0, 0.985, 0.075], hex: bone },                  // 주둥이
+      { g: bx(0.06, 0.025, 0.07), at: [0, 0.945, 0.07], hex: boneDk },                 // 턱
+      { g: new THREE.SphereGeometry(0.022, 6, 4), at: [0.034, 1.05, 0.072], hex: dark },   // 눈구멍
+      { g: new THREE.SphereGeometry(0.022, 6, 4), at: [-0.034, 1.05, 0.072], hex: dark },
+      { g: cone(0.011, 0.07), at: [0.025, 0.93, 0.105], rx: Math.PI, hex: bone },      // 송곳니
+      { g: cone(0.011, 0.07), at: [-0.025, 0.93, 0.105], rx: Math.PI, hex: bone },
+      { g: cone(0.012, 0.1), at: [0, 1.15, 0.0], hex: bone },                          // 정수리 뼈 가시
+      // 갈라진 나뭇가지
+      { g: bx(0.022, 0.26, 0.022), at: [-0.1, 0.96, 0.0], rz: 0.65, hex: wood },
+      { g: bx(0.022, 0.28, 0.022), at: [0.11, 0.97, 0.0], rz: -0.7, hex: wood },
+      { g: cone(0.012, 0.07), at: [-0.19, 1.07, 0.0], rz: 0.65, hex: woodDk },
+      { g: cone(0.012, 0.07), at: [0.2, 1.08, 0.0], rz: -0.7, hex: woodDk },
+    ];
+    for (const sx of [-1, 1]) {   // 크게 굽은 뿔 (옆으로 뻗다가 위로 휘어 올라감) + 밑동의 붉은 천
+      parts.push({ g: cy(0.02, 0.017, 0.13), at: [sx * 0.135, 1.04, 0], rz: -sx * 1.45, hex: horn });
+      parts.push({ g: cy(0.017, 0.014, 0.12), at: [sx * 0.22, 1.08, 0], rz: -sx * 0.95, hex: 0xb89a6c });
+      parts.push({ g: cy(0.014, 0.011, 0.12), at: [sx * 0.275, 1.18, 0], rz: -sx * 0.35, hex: horn });
+      parts.push({ g: cone(0.011, 0.11, 5), at: [sx * 0.29, 1.3, 0], rz: -sx * 0.12, hex: hornTip });
+      parts.push({ g: cy(0.03, 0.03, 0.04), at: [sx * 0.098, 1.035, 0], rz: -sx * Math.PI / 2, hex: red });
+      parts.push({ g: bx(0.04, 0.1, 0.008), at: [sx * 0.1, 0.98, 0.03], rz: sx * 0.1, hex: red });
+    }
+    for (const [x, y, L] of [[-0.19, 1.0, 0.1], [0.2, 1.02, 0.13], [-0.1, 0.88, 0.08], [0.1, 0.86, 0.09]]) {   // 줄에 매단 송곳니
+      parts.push({ g: bx(0.004, 0.06, 0.004), at: [x, y - 0.03, 0], hex: 0x8a6a4a });
+      parts.push({ g: cone(0.013, L), at: [x, y - 0.06 - L / 2, 0], rx: Math.PI, hex: bone });
+    }
+    sharedSkullRes = { geo: buildPartsGeometry(parts), mat: partsMat() };
+  }
+  return sharedSkullRes;
+}
+
 let sharedBowRes = null;
 function sharedBow() {   // 나무 활: 휘어진 나무 몸통 + 가죽 손잡이 + 활시위 (길이 약 1m)
   if (!sharedBowRes) {
@@ -469,6 +522,7 @@ const WEAPONS = {
   stone_dagger: { build: sharedStoneDagger, grip: GRIP },   // 돌 단검 (대장간 제작)
   iron_dagger: { build: sharedIronDagger, grip: GRIP },   // 철 단검 (대장간 제작)
   mana_staff: { build: sharedManaStaff, grip: GRIP },   // 마정석 지팡이 (대장간 제작, 마법사 두 번째 지팡이). 모션은 나무검과 같음
+  skull_staff: { build: sharedSkullStaff, grip: GRIP },   // 족장의 해골 지팡이 (우르카툼바 드랍). 모션은 나무검과 같음
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
   wooden_bow: { build: sharedBow, grip: GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션
   orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
@@ -552,6 +606,7 @@ MOTION.iron_sword = MOTION.wooden_sword;   // 철검도 나무검과 같은 모�
 MOTION.stone_sword = MOTION.wooden_sword;   // 돌 검은 나무검과 같은 모션·같은 공격 속도
 MOTION.wooden_staff = MOTION.wooden_sword;   // 나무 지팡이도 나무검처럼 휘둘러요
 MOTION.mana_staff = MOTION.wooden_sword;   // 마정석 지팡이도 같은 모션
+MOTION.skull_staff = MOTION.wooden_sword;   // 족장의 해골 지팡이도 같은 모션
 // 대검: 두 손으로 자루를 잡고(왼손은 자동으로 따라감) 몸 전체를 크게 비틀어 휘둘러요. 조금 느리고 묵직함
 const GREAT_READY = [-0.50, 0, 0.78,  -1.25, 0, 0.45,   0.50, 0.25, 0.15,   0.03, 0.10, 0];   // 몸 앞쪽 가운데로 세워 든 두 손 자세
 const GREAT_RUN =   [-0.50, 0, 0.80,  -1.50, 0, 0.50,   0.75, 0.25, 0.00,   0.06, 0.08, 0];
