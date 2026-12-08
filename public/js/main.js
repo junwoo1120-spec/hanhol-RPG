@@ -20,7 +20,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=11';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=12';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -1969,9 +1969,9 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let invItems = [];            // [{ id, n }]
   let learnedSk = [];           // 배운 스킬 id
   let slotRSkill = null;        // R 칸(E 칸 아래)에 장착한 스킬
-  let gearEq = { armor: null, pants: null, weapon: null };   // 입고 있는 장비 (서버가 정함)
+  let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -2035,7 +2035,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     };
     return wHead(820, 152, '장비') +
       '<img src="/ui/silhouette.png" alt="" style="position:absolute;left:991px;top:378px;width:211px;height:270px;pointer-events:none">' +
-      sl('slot_head', 1043, 252, 112, 107, 1099, 363, '투구') +
+      sl('slot_head', 1043, 252, 112, 107, 1099, 363, '가면', 'head') +
       sl('slot_armor', 858, 426, 118, 118, 917, 548, '갑옷', 'armor') +
       sl('slot_weapon', 1225, 426, 119, 118, 1284, 548, '무기', 'weapon') +
       sl('slot_boots', 1038, 626, 121, 121, 1099, 752, '바지', 'pants') +
@@ -3282,7 +3282,7 @@ body.tw-open .toast{z-index:90}
         setRemoteWeapon(remote.g.userData.rig, p.eq);          // 장착/해제 모션 재생
       }
 
-      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2) }); setWeaponKind(remote.g.userData.rig, (() => { const wid = WEAPON_IDS[(p.gm >> 2) - 1]; return (wid && ITEMS[wid] && ITEMS[wid].weapon) || 'wooden_sword'; })()); }   // 다른 플레이어가 입은 옷
+      if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2), mask: !!(p.gm & 4096) }); setWeaponKind(remote.g.userData.rig, (() => { const wid = WEAPON_IDS[((p.gm & 4095) >> 2) - 1]; return (wid && ITEMS[wid] && ITEMS[wid].weapon) || 'wooden_sword'; })()); }   // 다른 플레이어가 입은 옷
       remote.eq = !!p.eq;
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
@@ -3360,6 +3360,10 @@ body.tw-open .toast{z-index:90}
       slamFxRemote = m.createSlamFx(scene, T, o);
     })
     .catch((err) => console.error('내려찍기 이펙트 로드 실패:', err));
+  let mobFx = null;   // 몬스터 나약함(검은 기운)·실명(노란 빛) 표시 + 마법사 광휘 스킬 연출
+  import('./mob-status-fx.js')
+    .then((m) => { mobFx = m.createMobStatusFx(scene, T, socket, { charge: RADIANCE.CHARGE, range: RADIANCE.RANGE }); })
+    .catch((err) => console.error('몬스터 상태이상 이펙트 로드 실패:', err));
   let skillFx = null;   // (이름 주의: 게임 루프 안에 fx 라는 다른 변수가 있어서 skillFx 로 씀)
   import('./skill-fx.js')
     .then((m) => { skillFx = m.createSkillFx(scene); })
@@ -3455,6 +3459,11 @@ body.tw-open .toast{z-index:90}
       socket.emit('skill', { id: 'slam' });
       if (slamFxMine) { try { slamFxMine.start(me.x, me.z, me.ry); } catch (err) { console.error('내려찍기 이펙트 오류:', err); } }
     }
+    if (def.id === 'radiance') {   // 광휘: 빛을 모았다가 사방으로 터뜨려요 (피해·실명은 서버가 확정)
+      skillReadyAt.radiance = performance.now() + def.cd * 1000;
+      socket.emit('skill', { id: 'radiance' });
+      if (mobFx) { try { mobFx.radiance(myAvatar.position.x, myAvatar.position.y, myAvatar.position.z); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
+    }
   }
 
   // 다른 플레이어가 쓴 스킬 (모션 + 이펙트)
@@ -3463,6 +3472,10 @@ body.tw-open .toast{z-index:90}
     if (remote && d.skill === 'slam') {   // 다른 플레이어의 내려찍기
       startWeaponSlam(remote.g.userData.rig, true);
       if (slamFxRemote && Number.isFinite(d.x) && Number.isFinite(d.z) && Number.isFinite(d.ry)) { try { slamFxRemote.start(d.x, d.z, d.ry); } catch (err) { console.error('내려찍기 이펙트 오류:', err); } }
+      return;
+    }
+    if (remote && d.skill === 'radiance') {   // 다른 플레이어의 광휘
+      if (mobFx && Number.isFinite(d.x) && Number.isFinite(d.z)) { try { mobFx.radiance(d.x, Number.isFinite(d.y) ? d.y : remote.g.position.y, d.z); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
       return;
     }
     if (!remote || d.skill !== 'sweep') return;
@@ -3817,7 +3830,7 @@ body.tw-open .toast{z-index:90}
     const g = d && d.gear ? d.gear : {};
     gearEq = {};
     for (const k of Object.keys(GEAR_SLOT_NAME)) gearEq[k] = g[k] && ITEMS[g[k]] ? g[k] : null;
-    setOutfit(myAvatar, { armor: !!gearEq.armor, pants: !!gearEq.pants });   // 입은 옷이 내 캐릭터에 보임
+    setOutfit(myAvatar, { armor: !!gearEq.armor, pants: !!gearEq.pants, mask: !!gearEq.head });   // 입은 옷이 내 캐릭터에 보임
     setWeaponKind(myRig, (gearEq.weapon && ITEMS[gearEq.weapon] && ITEMS[gearEq.weapon].weapon) || 'wooden_sword');   // 장착한 무기(오크 도끼·돌 검)가 손에 보임
     if (winOpenNow()) renderWin();
     refreshQuests();   // 돌 검 같은 장비를 입고 벗을 때도 퀘스트 진행(가진 걸로 침)을 다시 계산
@@ -4262,6 +4275,7 @@ body.tw-open .toast{z-index:90}
     if (tribe) {
       try { tribe.update(dt); } catch (err) { console.error('부족지 오류 (부족지만 끕니다):', err); tribe = null; }
     }
+    if (mobFx) { try { mobFx.update(dt); } catch (err) { console.error('몬스터 상태이상 이펙트 오류:', err); mobFx = null; } }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
     if (orbFx) { try { orbFx.update(dt); } catch (err) { console.error('마나 구체 연출 오류:', err); orbFx = null; } }
