@@ -690,7 +690,7 @@ function weaponLoco(rig) {
 
 // ============================================================
 // 입는 옷 (고블린 갑옷 / 고블린 바지): 캐릭터 뼈에 붙여서 걷고 뛰고 팔을 휘두를 때 같이 움직여요
-// 사용: setOutfit(avatar, { armor: true/false, pants: true/false })   (내 캐릭터와 다른 플레이어 모두)
+// 사용: setOutfit(avatar, { armor: true/false, pants: true/false, mask: true/false })   (내 캐릭터와 다른 플레이어 모두)
 // 치수는 마네킹(human_base.glb)을 직접 재서 맞췄어요: 골반 높이 0.95, 허리 폭 약 0.32, 가슴 폭 약 0.34, 허벅지 반지름 약 0.1
 // 코드로 만든 임시 캐릭터와 GLB 캐릭터가 같은 높이·뼈 위치라서 같은 옷을 입혀요.
 // ============================================================
@@ -702,6 +702,7 @@ function outfitKit() {
   const M = {
     leather: lam(0x7c4d2b), leatherDk: lam(0x4a2d1a), metal: lam(0xbfc0c8),
     olive: lam(0x6e6b2f), oliveDk: lam(0x4b4922), hole: lam(0x231e11),
+    bone: lam(0xe4dac6), boneDk: lam(0xbfb298), maskDark: lam(0x120b0d), maskRed: lam(0xa22a3b),   // 족장의 해골 가면
   };
   const xf = (geo, o = {}) => {
     const m = new THREE.Matrix4().compose(
@@ -771,6 +772,22 @@ function outfitKit() {
   };
   G.legL = leg(1);
   G.legR = leg(-1);
+  // ===== 족장의 해골 가면 (머리 뼈 기준: 뼈 위치 = 목 위, 얼굴 중심이 위쪽 0.095 · 앞쪽 +z) =====
+  const MK = 1.18;   // 가면 크기 배율
+  const mk = (w, h, d, x, y, z) => box(w * MK, h * MK, d * MK, { x: x * MK, y: 0.095 + (y - 0.095) * MK, z: 0.105 * MK + (z - 0.105) * MK + 0.004 });
+  G.maskBone = merge([
+    mk(0.17, 0.21, 0.03, 0, 0.1, 0.108),                           // 얼굴판
+    mk(0.185, 0.045, 0.05, 0, 0.205, 0.108),                       // 이마 두둑
+    mk(0.03, 0.15, 0.05, 0.088, 0.07, 0.09), mk(0.03, 0.15, 0.05, -0.088, 0.07, 0.09),   // 광대 옆판
+    mk(0.13, 0.05, 0.045, 0, 0.0, 0.1),                            // 턱
+    ...[-2, -1, 0, 1, 2].map((i) => mk(0.02, 0.035, 0.02, i * 0.027, 0.03, 0.128)),   // 이빨
+  ]);
+  G.maskDark = merge([
+    xf(new THREE.CylinderGeometry(0.03 * MK, 0.03 * MK, 0.012, 6), { x: 0.042 * MK, y: 0.095 + (0.12 - 0.095) * MK, z: 0.128 * MK, rx: Math.PI / 2 }),   // 눈구멍
+    xf(new THREE.CylinderGeometry(0.03 * MK, 0.03 * MK, 0.012, 6), { x: -0.042 * MK, y: 0.095 + (0.12 - 0.095) * MK, z: 0.128 * MK, rx: Math.PI / 2 }),
+    mk(0.022, 0.04, 0.012, 0, 0.075, 0.128),                       // 코 구멍
+  ]);
+  G.maskRed = merge([mk(0.022, 0.22, 0.012, 0, 0.105, 0.126)]);    // 가운데 붉은 줄
   return OUT;
 }
 
@@ -783,12 +800,13 @@ function outfitNodes(avatar) {
   if (rig.kind === 'glb') {
     const g = (name) => body.getObjectByName(name);
     n = {
+      head: [g('head'), 1.59],
       pelvis: [g('pelvis'), 0.95], torso: [g('spine_02'), 1.17], armL: [g('upper_arm_L'), 1.45], armR: [g('upper_arm_R'), 1.45],
       thighL: [g('thigh_L'), 0.9], thighR: [g('thigh_R'), 0.9], shinL: [g('shin_L'), 0.48], shinR: [g('shin_R'), 0.48],
     };
   } else if (rig.L && rig.R) {
     n = {
-      pelvis: [rig.hips, 0.95], torso: [rig.spine, 1.03], armL: [rig.L.shoulder, 1.45], armR: [rig.R.shoulder, 1.45],
+      head: [rig.head, 1.55], pelvis: [rig.hips, 0.95], torso: [rig.spine, 1.03], armL: [rig.L.shoulder, 1.45], armR: [rig.R.shoulder, 1.45],
       thighL: [rig.L.hip, 0.9], thighR: [rig.R.hip, 0.9], shinL: [rig.L.knee, 0.48], shinR: [rig.R.knee, 0.48],
     };
   } else return null;
@@ -798,7 +816,7 @@ function outfitNodes(avatar) {
 
 export function setOutfit(avatar, o = {}) {
   if (!avatar) return;
-  const want = (o.armor ? 1 : 0) | (o.pants ? 2 : 0);
+  const want = (o.armor ? 1 : 0) | (o.pants ? 2 : 0) | (o.mask ? 4 : 0);
   if (avatar.userData.outfitMask === want && avatar.userData.outfitParts) return;
   for (const g of avatar.userData.outfitParts || []) if (g.parent) g.parent.remove(g);   // 지오메트리·재질은 공유라 지우지 않음
   avatar.userData.outfitParts = [];
@@ -816,6 +834,7 @@ export function setOutfit(avatar, o = {}) {
     node.add(grp);
     parts.push(grp);
   };
+  if (o.mask) attach(N.head[0], 0, false, [[G.maskBone, M.bone], [G.maskDark, M.maskDark], [G.maskRed, M.maskRed]]);   // 얼굴에 쓴 해골 가면
   if (o.pants) {
     attach(N.pelvis[0], N.pelvis[1], true, [[G.pantsHips, M.olive], [G.pantsHipsDark, M.leatherDk], [G.pantsHipsMetal, M.metal]]);
     for (const side of ['L', 'R']) {
