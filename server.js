@@ -170,7 +170,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -337,10 +337,12 @@ const statPts = (p) => STAT.PER_LEVEL * (p.level - 1) - statSum(p);   // 아직 
 const fitStats = (p) => { if (!p.stats) p.stats = zeroStats(); if (statPts(p) < 0) p.stats = zeroStats(); };
 // 스탯 → 실제 능력치 (몬스터 sim 은 p.dmgMult·critChance·critDmg 를 읽어요)
 const weaponMul = (p) => (ITEMS_MOD && ITEMS_MOD.weaponDmg ? ITEMS_MOD.weaponDmg(p.gear) : 1);   // 장착한 무기의 공격력 배율 (안 끼면 나무검 = 1)
+// 공격력에 쓰는 스탯: 마법사는 마나(INT) 스탯만, 나머지 직업은 힘(STR) 스탯
+const atkStat = (p) => (p.job === 'mage' ? p.stats.int : p.stats.str);
 function applyStats(p) {
   fitStats(p);
   const s = p.stats;
-  p.dmgMult = (p.devDmg || 1) * (1 + STAT.STR_DMG * s.str) * weaponMul(p);   // 개발자 도구 배율 × STR × 들고 있는 무기 배율(돌 검 1.4배, 오크 도끼 2.2배, 철검 3배)
+  p.dmgMult = (p.devDmg || 1) * (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p);   // 개발자 도구 배율 × STR × 들고 있는 무기 배율(돌 검 1.4배, 오크 도끼 2.2배, 철검 3배)
   p.critChance = Math.min(STAT.CRIT_MAX, STAT.AGI_CRIT * s.agi);
   p.critDmg = STAT.CRITDMG_BASE + STAT.LUK_CRITDMG * s.luk;
   p.dropMul = 1 + Math.min(STAT.DROP_MAX, STAT.LUK_DROP * s.luk);
@@ -356,9 +358,9 @@ const weaponSpd = (p) => { const it = p.gear && p.gear.weapon && ITEMS_MOD && IT
 const sendMp = (p) => io.to(p.id).emit('mp', { mp: Math.round(p.mp * 10) / 10, max: p.mpMax });
 const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
-  dmg: (1 + STAT.STR_DMG * p.stats.str) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
+  dmg: (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
 });
-const calcHpMax = (p) => Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * p.stats.con : 0);
+const calcHpMax = (p) => Math.max(1, Math.round((Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * p.stats.con : 0)) * (1 + (ITEMS_MOD && ITEMS_MOD.gearHpPct ? ITEMS_MOD.gearHpPct(p.gear) : 0))));   // 가면 +25% 같은 비율 증가는 마지막에 곱해요
 // 스탯이 바뀐 뒤: 능력치·최대 체력을 다시 계산하고 화면에 알려줘요 (최대 체력이 늘면 현재 체력도 같이 늘어요)
 function refreshStats(p) {
   applyStats(p);
@@ -446,14 +448,14 @@ const PLAYER_HP_MAX = 100;
 const DEV_NICK = '박준우';
 const DEV_MULT_MIN = 0.1, DEV_MULT_MAX = 1000;
 const HP_REGEN_SEC = 1;        // 자연 회복: 이 시간(초)마다
-const HP_REGEN_PCT = 0.02;     // 최대 체력의 2% 회복 (1초에 2%)
+const HP_REGEN_PCT = 0.01;     // 최대 체력의 1% 회복 (1초에 1%)
 
 // 플레이어 체력 자연 회복
-const MP_REGEN = 3;   // 마나 회복 (초당)
+const MP_REGEN_PCT = 0.01;   // 마나 회복: 1초에 최대 마나의 1%
 function regenPlayers(dt) {
   for (const p of players.values()) {
     if (p.spawned && !p.dead && Number.isFinite(p.mp) && p.mp < p.mpMax) {   // 마나 회복 (0.5초마다 화면에 알림)
-      p.mp = Math.min(p.mpMax, p.mp + MP_REGEN * dt);
+      p.mp = Math.min(p.mpMax, p.mp + p.mpMax * MP_REGEN_PCT * dt);
       p.mpT = (p.mpT || 0) + dt;
       if (p.mpT >= 0.5 || p.mp >= p.mpMax) { p.mpT = 0; sendMp(p); }
     }
@@ -490,6 +492,47 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (flytrapSim) flytrapSim.dropTarget(pid);
   io.to(pid).emit('dead');
   setTimeout(() => respawnPlayer(p), PLAYER_DEATH_MS);
+}
+// 몬스터가 사람을 때릴 때: 실명 중이면 공격 못 하고, 나약함이면 공격력 -60% (src = 때리는 몬스터 객체)
+function hurtFrom(pid, dmg, src) {
+  if (src && typeof src === 'object') {
+    const now = Date.now();
+    if (src.blindUntil > now) return;
+    if (src.weakUntil > now && ITEMS_MOD && ITEMS_MOD.WEAK) dmg *= ITEMS_MOD.WEAK.MUL;
+  }
+  return hurtPlayer(pid, dmg, src);
+}
+// 전직하면: 다른 직업 무기(들고 있는 것·가방에 있는 것)는 전부 사라져요.
+// 단, 대장간에서 만든 무기(돌·철·마정석)는 맡겨 두었다가 그 직업으로 다시 전직하면 돌려줘요 (퀘스트 보상·드랍 무기는 그대로 사라짐).
+const JOB_SWITCH_STASH_DROPS = false;   // true 로 바꾸면 드랍 무기(해골 지팡이·오크 도끼)도 사라지지 않고 맡겨 둬요
+function switchJobWeapons(p, newJob) {
+  const IM = ITEMS_MOD;
+  if (!IM || !IM.WEAPON_JOB) return '';
+  const WJ = IM.WEAPON_JOB, crafted = new Set((IM.CRAFT_RECIPES || []).filter((r) => r.craftable && r.result).map((r) => r.result));
+  p.jobStash = p.jobStash || {};
+  const gone = [];
+  const other = (id) => WJ[id] && WJ[id] !== newJob;
+  if (p.gear && p.gear.weapon && other(p.gear.weapon)) { gone.push(p.gear.weapon); p.gear.weapon = null; }
+  for (let i = p.inv.length - 1; i >= 0; i--) {
+    const it = p.inv[i];
+    if (!other(it.id)) continue;
+    for (let k = 0; k < (it.n || 1); k++) gone.push(it.id);
+    p.inv.splice(i, 1);
+  }
+  const lost = [];
+  for (const id of gone) {
+    if (crafted.has(id) || JOB_SWITCH_STASH_DROPS) (p.jobStash[WJ[id]] = p.jobStash[WJ[id]] || []).push(id);
+    else lost.push(id);
+  }
+  const back = p.jobStash[newJob] || [];
+  delete p.jobStash[newJob];
+  const names = (ids) => [...new Set(ids)].map((id) => IM.ITEMS[id].name).join(', ');
+  const returned = [];
+  for (const id of back) { if (addItem(p, id, 1)) returned.push(id); else (p.jobStash[newJob] = p.jobStash[newJob] || []).push(id); }
+  let msg = '';
+  if (gone.length) msg += ' 이전 직업 무기(' + names(gone) + ')는 사라졌어요.';
+  if (returned.length) msg += ' 맡겨 둔 대장간 무기(' + names(returned) + ')를 돌려받았어요!';
+  return msg;
 }
 function respawnPlayer(p) {
   if (players.get(p.id) !== p || !p.dead) return;   // 그 사이 접속이 끊겼으면 아무것도 안 함
@@ -615,6 +658,10 @@ const hitCb = (kind) => (pid, m, dmg, crit) => {
     pl._oneHit = m.hp <= 0 && before >= m.__full - 1e-6;
     if (pl.jq && JOBS_MOD && JOBS_MOD.JOB_QUESTS && pl.gear && pl.gear.weapon === 'wooden_bow') for (const [job, q] of Object.entries(JOBS_MOD.JOB_QUESTS)) if (q.kind === 'arrow' && q.mob === kind && jqWeaponOk(pl, q)) jqAdd(pl, job, 1);
   }
+  // 나약함: 걸려 있는 몬스터는 받는 피해가 1/0.4 = 2.5배 (체력 -60% 와 같은 효과). 해골 지팡이의 마법 공격이 맞으면 10% 확률로 새로 걸려요
+  const W = ITEMS_MOD && ITEMS_MOD.WEAK, tn = Date.now();
+  if (W && m && m.hp > 0 && m.weakUntil > tn) m.hp -= dmg * (1 / W.MUL - 1);
+  if (W && pl && m && m.hp > 0 && pl.job === 'mage' && pl.gear && pl.gear.weapon === 'skull_staff' && tn <= (pl.magicUntil || 0) && Math.random() < W.CHANCE) m.weakUntil = tn + W.SEC * 1000;
   if (!crit) return;
   io.to(pid).emit('crit', { k: kind, x: Math.round(m.x * 100) / 100, z: Math.round(m.z * 100) / 100, d: Math.round(dmg * 10) / 10 });
 };
@@ -826,7 +873,8 @@ io.on('connection', (socket) => {
     me.learned = sv ? [...sv.learned] : [];
     me.slotR = sv ? sv.slotR : null;
     me.job = sv && typeof sv.job === 'string' ? sv.job : null;   // 전직한 직업 (없으면 초보자)
-    me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null } : { armor: null, pants: null, weapon: null };
+    me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null, head: sv.gear.head || null } : { armor: null, pants: null, weapon: null, head: null };
+    me.jobStash = sv && sv.jobStash && typeof sv.jobStash === 'object' ? JSON.parse(JSON.stringify(sv.jobStash)) : {};   // 전직하며 맡겨 둔 대장간 무기 (그 직업으로 돌아오면 돌려줘요)
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
@@ -1096,7 +1144,7 @@ io.on('connection', (socket) => {
     // 마법사: 마나가 있으면 평타 대신 마나 구체를 쏨 (없으면 보통 평타)
     const orb = !bow && p.job === 'mage' && Number.isFinite(p.mp) && p.mp >= MANA_ORB.COST;
     if (!bow && p.job === 'mage' && !orb) sendToast(p, '마나가 부족해요 (마나 구체: MP ' + MANA_ORB.COST + ')');
-    if (orb) { p.mp -= MANA_ORB.COST; sendMp(p); }
+    if (orb) { p.mp -= MANA_ORB.COST; sendMp(p); p.magicUntil = now + (MANA_ORB.LAUNCH + MANA_ORB.RANGE / MANA_ORB.SPEED) * 1000 + 400; }   // 이 시간 안에 맞는 피해 = 마법 공격 (해골 지팡이 나약함 판정용)
     const dist = bow ? resolveArrow(p, now) : orb ? resolveArrow(p, now, MANA_ORB) : 0;   // 날아갈 거리 (가장 가까운 목표까지)
     socket.broadcast.emit('atk', { id: socket.id, s: d && d.s === 1 ? 1 : 0, b: bow ? 1 : 0, o: orb ? 1 : 0, d: Math.round(dist * 10) / 10, ry: p.ry });
     if (bow) socket.emit('ad', { d: Math.round(dist * 10) / 10 });
@@ -1113,7 +1161,7 @@ io.on('connection', (socket) => {
   // 스킬 사용. E = 휩쓸기(기본), R = 장착한 스킬(내려찍기). 검을 든 상태에서만, 쿨타임은 서버가 다시 검사. 피해는 서버가 범위 안의 몬스터 전부에게 확정
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
-    if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam')) return;
+    if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam' && d.id !== 'radiance')) return;
     if (p.gear && p.gear.weapon === 'wooden_bow') return;   // 활로는 휩쓸기·내려찍기를 못 써요
     if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim && !tribeSim) return;
     const now = Date.now();
@@ -1131,6 +1179,25 @@ io.on('connection', (socket) => {
       if (gorillaSim) gorillaSim.playerSkill(p, 'sweep', now);
       if (rafflesiaSim) rafflesiaSim.playerSkill(p, 'sweep', now);
       if (flytrapSim) flytrapSim.playerSkill(p, 'sweep', now);
+      return;
+    }
+    if (d.id === 'radiance') {   // 광휘: RADIANCE.CHARGE 초 뒤 반지름 RANGE 안의 몬스터에게 마나(INT)×0.5 피해 + 실명(공격 못 하고 제자리에서 빙글빙글)
+      if (!ITEMS_MOD || !ITEMS_MOD.RADIANCE || p.slotR !== 'radiance' || !p.learned.includes('radiance')) return;
+      const RA = ITEMS_MOD.RADIANCE;
+      if (now < (p.skillCd.radiance || 0) - 300) return;
+      p.skillCd.radiance = now + RA.COOLDOWN * 1000;
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'radiance', x: p.x, y: p.y, z: p.z, ry: p.ry });
+      const base = Math.max(1, ((p.stats && p.stats.int) || 0) * RA.DMG_PER_INT);
+      const sq = { cx: p.x, cz: p.z, ry: 0, half: RA.RANGE, dmg: base / (p.dmgMult || 1), delay: RA.CHARGE };   // 쓰는 사람 공격력 배율은 다시 나누어서 정확히 INT×0.5 가 들어가요
+      for (const sm of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (sm) sm.playerSquare(p, now, sq);
+      const cx = p.x, cz = p.z;
+      setTimeout(() => {
+        const t2 = Date.now();
+        for (const m of arrowTargets()) {
+          if (!m || m.dead || m.mode === 3 || m === (bossSim && bossSim.boss) || m === (tribeSim && tribeSim.boss)) continue;   // 보스는 실명 안 걸려요 (피해만)
+          if (Math.hypot(m.x - cx, m.z - cz) <= RA.RANGE) m.blindUntil = t2 + RA.BLIND_SEC * 1000;
+        }
+      }, RA.CHARGE * 1000);
       return;
     }
     // 내려찍기: 배우고 R 칸에 장착해야 씀. 내 둘레 정사각형 범위(쓴 순간 위치·방향으로 고정)에 DELAY 뒤 피해
@@ -1221,8 +1288,10 @@ io.on('connection', (socket) => {
     p.job = d.job;
     p.skillCd = p.skillCd || {};
     p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
+    const wmsg = switchJobWeapons(p, d.job);   // 다른 직업 무기는 사라지고, 대장간에서 만든 이 직업 무기는 돌려받아요
+    applyGear(p);   // 마법사는 공격력이 마나(INT) 기준이라 능력치를 다시 계산 (+ 저장·장비·인벤토리 갱신)
     saveProfile(p); sendJob(p);
-    reply(true, J.name + '(으)로 전직했습니다!' + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
+    reply(true, J.name + '(으)로 전직했습니다!' + wmsg + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
   });
   // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
   socket.on('jobskill', (d) => {
@@ -1337,7 +1406,7 @@ setInterval(() => {
   if (sim) {
     try {
       sim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('goblin'),
         kill: (pid) => { io.to(pid).emit('kill', { msg: '고블린을 처치했습니다!' }); giveLoot(pid, 'goblin'); giveExp(pid, 'goblin'); }
       });
@@ -1351,7 +1420,7 @@ setInterval(() => {
   if (rabSim) {
     try {
       rabSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('rabbit'),
         kill: (pid) => { io.to(pid).emit('kill', { msg: '토끼를 처치했습니다!' }); giveLoot(pid, 'rabbit'); giveExp(pid, 'rabbit'); }
       });
@@ -1365,7 +1434,7 @@ setInterval(() => {
   if (sliSim) {
     try {
       sliSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('slime'),
         kill: (pid) => { io.to(pid).emit('kill', { msg: '슬라임을 처치했습니다!' }); giveLoot(pid, 'slime'); giveExp(pid, 'slime'); }
       });
@@ -1379,7 +1448,7 @@ setInterval(() => {
   if (gorillaSim) {
     try {
       gorillaSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('gorilla'),
         kill: (pid) => { io.to(pid).emit('kill', { msg: '고릴라를 처치했습니다!' }); giveLoot(pid, 'gorilla'); giveExp(pid, 'gorilla'); }
       });
@@ -1440,7 +1509,7 @@ setInterval(() => {
   if (bossSim) {
     try {
       bossSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('boss'),
         kill: (pid, b, hitters, dmgMap) => {
           // 보스 체력의 7% 이상 깎은 사람만 보상(마정석·경험치·스킬북)을 받아요. 스킬북 확률(items.mjs BOSS_BOOK_CHANCE)은 사람마다 따로 굴려요
@@ -1479,7 +1548,7 @@ setInterval(() => {
   if (tribeSim) {
     try {
       tribeSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('goblin'),
         blind: (pid, sec) => { const q = players.get(pid); if (q) applyBlind(q, sec); },
         setHp1: setHpTo1,
@@ -1498,7 +1567,8 @@ setInterval(() => {
             io.to(hid).emit('kill', { msg: TRIBE_CFG.NAME + '을(를) 처치했습니다!' });
             if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;
             if (!canReward(hp.level, 'tribe')) continue;
-            giveExp(hid, 'tribe');   // 경험치만 (드랍템 없음)
+            giveLoot(hid, 'tribe');   // 해골 지팡이 3% · 광휘 스킬북 2% · 족장 가면 (items.mjs LOOT.tribe)
+            giveExp(hid, 'tribe');
           }
         }
       });
@@ -1519,7 +1589,7 @@ setInterval(() => {
   if (golSim) {
     try {
       golSim.update(dt, now, players, {
-        hurt: hurtPlayer,
+        hurt: hurtFrom,
         hit: hitCb('golem'),
         kill: (pid) => { io.to(pid).emit('kill', { msg: '골렘을 처치했습니다!' }); giveLoot(pid, 'golem'); giveExp(pid, 'golem'); }
       });
@@ -1537,10 +1607,23 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head ? 4096 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
+
+// 몬스터 상태이상 표시: 나약함(검은 기운) · 실명(눈을 가린 노란 빛). 걸려 있는 동안 0.2초마다 위치를 보내요: w/b = [[x, z, 몸집, 남은 초], ...]
+let mobFxOn = false;
+setInterval(() => {
+  const now = Date.now(), w = [], b = [];
+  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
+  for (const m of arrowTargets()) {
+    if (!m || m.dead || m.mode === 3 || !Number.isFinite(m.x)) continue;
+    if (m.weakUntil > now) w.push([Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, big(m), Math.round((m.weakUntil - now) / 100) / 10]);
+    if (m.blindUntil > now) b.push([Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, big(m), Math.round((m.blindUntil - now) / 100) / 10]);
+  }
+  if (w.length || b.length || mobFxOn) { mobFxOn = w.length > 0 || b.length > 0; io.emit('mfx', { w, b }); }
+}, 200);
 
 // 진행 상황 자동 저장 (30초마다) + 서버가 꺼질 때(업데이트 배포 포함) 마지막으로 한 번 더 저장
 setInterval(() => { for (const p of players.values()) saveProfile(p); }, 30000);
