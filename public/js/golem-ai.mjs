@@ -127,6 +127,7 @@ export function createGolemSim({ layout, seed }) {
         if (nowMs >= g.respawnAt) { g.dead = false; g.hp = GOLEM.HP; g.mode = 0; g.target = null; g.x = g.hx; g.z = g.hz; }
         continue;
       }
+      if (g.blindUntil > nowMs) { g.ry = (nowMs / 1000 * 7) % 6.2832; g.hitAt = 0; g.winding = false; continue; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글 (마법사 광휘 스킬)
       // 내려치기 마무리: 팔이 내려오는 순간 아직 사정거리 안에 있으면 피해 (그 전에 피하면 안 맞음)
       if (g.hitAt && nowMs >= g.hitAt) {
         g.hitAt = 0;
