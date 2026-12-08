@@ -172,6 +172,7 @@ export function createSlimeSim({ T, seed, WATER_LEVEL, VILLAGE, PLAY_RADIUS }) {
         if (nowMs >= g.respawnAt) { g.dead = false; g.hp = SLIME.HP; g.mode = 0; g.target = null; g.x = g.hx; g.z = g.hz; }
         continue;
       }
+      if (g.blindUntil > nowMs) { g.ry = (nowMs / 1000 * 7) % 6.2832; g.hitAt = 0; g.winding = false; continue; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글 (마법사 광휘 스킬)
       if (g.mode === 0) {
         const p = pose(g, tSec, g.wp);
         g.x = p.x; g.z = p.z; g.ry = p.heading;
