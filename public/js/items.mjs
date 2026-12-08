@@ -14,6 +14,20 @@ export const SLAM = {
   DELAY: 0.6,        // 스킬을 누르고 땅을 찍을 때까지(초). 그 사이에 노란 네모로 범위가 보여요
 };
 
+// 마법사 '해골 지팡이'(족장 드랍)의 마법 공격 효과 / 광휘 스킬 수치 (여기 숫자만 바꾸면 돼요)
+export const WEAK = {
+  CHANCE: 0.10,   // 마법 공격(마나 구체)이 맞을 때 나약함이 걸릴 확률 (10%)
+  SEC: 5,         // 나약함 지속 시간(초)
+  MUL: 0.4,       // 나약함 동안 몬스터의 공격력·체력이 이 배율로 (= -60%). 체력 -60% 는 '받는 피해 1/0.4 = 2.5배'로 처리해요
+};
+export const RADIANCE = {
+  COOLDOWN: 15,   // 쿨타임(초)
+  RANGE: 30,      // 이 반지름(m) 안의 몬스터가 맞아요 (몬스터는 뒤를 못 돌아서 방향 상관없이 전부 맞음)
+  CHARGE: 1.0,    // 빛을 모으는 시간(초). 이 뒤에 터져요
+  BLIND_SEC: 5,   // 실명 시간(초): 공격 못 하고 제자리에서 빙글빙글 돌기만 해요
+  DMG_PER_INT: 0.5,   // 피해 = 마나(INT) 스탯 × 0.5
+};
+
 // 스킬 목록. slot = 장착하는 칸 (E 칸은 휩쓸기 고정, R 칸이 바로 그 아래 칸)
 export const SKILL_INFO = {
   sweep: {
@@ -26,6 +40,13 @@ export const SKILL_INFO = {
       '쓰면 바닥에 노란 네모(' + SLAM.SIZE + 'm × ' + SLAM.SIZE + 'm)로 범위가 뜨고, ' + SLAM.DELAY + '초 뒤 땅이 부서지며 파편이 솟아오릅니다. 범위 안의 모든 몬스터에게 <b>' + SLAM.DAMAGE + '</b>의 피해를 줍니다.<br>' +
       '쿨타임 ' + SLAM.COOLDOWN + '초 · 검을 들고 있어야 사용 · 장착 칸: R (E 칸 바로 아래)<br>' +
       '<span style="color:#7a5a30">오크 대전사의 기술을 책으로 익힌 스킬</span>',
+  },
+  radiance: {
+    name: '광휘', slot: 'R', cd: RADIANCE.COOLDOWN,
+    desc: '몸 안의 빛을 모았다가 사방으로 터뜨립니다. ' + RADIANCE.CHARGE + '초 뒤 반지름 ' + RADIANCE.RANGE + 'm 안의 모든 몬스터에게 <b>마나(INT) 스탯 × ' + RADIANCE.DMG_PER_INT + '</b>의 피해를 주고, ' + RADIANCE.BLIND_SEC + '초 동안 <b>실명</b>시킵니다.<br>' +
+      '실명된 몬스터는 눈이 노란 빛에 가려져 공격하지 못하고 제자리에서 빙글빙글 돌기만 해요.<br>' +
+      '쿨타임 ' + RADIANCE.COOLDOWN + '초 · 장착 칸: R (내려찍기와 같은 칸이라 둘 중 하나만 장착)<br>' +
+      '<span style="color:#7a5a30">우르카툼바의 빛 기술을 책으로 익힌 스킬</span>',
   },
 };
 
@@ -73,8 +94,12 @@ export const ITEMS = {
   goblin_pants: { name: '고블린 바지', kind: 'gear', slot: 'pants', hp: 5, stack: false, icon: '👖', img: '/ui/items/goblin_pants.png', label: '바지', desc: '고블린이 입던 바지 입니다.<br>더럽습니다.' },
   // 마법사 두 번째 지팡이 (나무 지팡이 다음 단계, 대장간 제작: 골렘 코어 1 + 마정석 50 + 철 10 + 슬라임 점액 100). 공격력 배율 dmg 는 여기서 바꿔요
   mana_staff: { name: '마정석 지팡이', kind: 'gear', slot: 'weapon', weapon: 'mana_staff', dmg: 2, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>마정석 지팡이로 바뀌어요.<br>공격력이 나무검의 2배예요.', desc: '골렘 코어와 마정석을 철 장식에 박아 만든 지팡이입니다.<br>끝의 커다란 수정이 푸르게 빛나요.' },
+  // ----- 정글 부족 족장 '우르카툼바' 드랍 (LOOT.tribe) -----
+  skull_staff: { name: '족장의 해골 지팡이', kind: 'gear', slot: 'weapon', weapon: 'skull_staff', dmg: 4.5, stack: false, icon: '💀', label: '무기', note: '장착하면 들고 있는 무기가<br>해골 지팡이로 바뀌어요.<br>마법 공격 데미지가 4.5배!<br>마법 공격이 맞은 몬스터는 10% 확률로<br>5초간 나약해져요.', desc: '정글 부족 족장 우르카툼바가 들고 있던 지팡이입니다.<br>뿔 달린 해골과 송곳니, 붉은 천이 달려 있어요.<br><br><b>· 착용 시 마법 공격 데미지 4.5배</b><br><b>· 마법 공격이 맞으면 10% 확률로 \'나약함\'</b><br>(5초간 상대의 공격력과 체력 -60%, 몸에 검은 기운이 감돌아요)' },
+  book_radiance: { name: '스킬북: 광휘', kind: 'skillbook', skill: 'radiance', icon: '📙', label: '스킬북', desc: '우르카툼바의 빛 기술 \'광휘\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 R 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>' },
+  tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
 };
-export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기' };
+export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '가면' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
 export const WEAPON_IDS = Object.keys(ITEMS).filter((k) => ITEMS[k].kind === 'gear' && ITEMS[k].slot === 'weapon');
 
@@ -197,6 +222,11 @@ export const LOOT = {
     { id: 'orc_axe', chance: 0.10, min: 1, max: 1 },     // 10%
     { id: 'orc_heart', chance: 0.05, min: 1, max: 1 },   // 5%
   ],
+  tribe: [   // 정글 부족 족장 우르카툼바: 보스 체력을 7% 이상 깎은 사람마다 각자 굴려요 (경험치 외에 이것만 나와요)
+    { id: 'skull_staff', chance: 0.03, min: 1, max: 1 },     // 3%  족장의 해골 지팡이
+    { id: 'book_radiance', chance: 0.02, min: 1, max: 1 },   // 2%  스킬북: 광휘
+    { id: 'tribe_mask', chance: 0.05, min: 1, max: 1 },      // 5%  족장의 해골 가면 (확률을 안 정해주셔서 5% 로 해뒀어요 — 여기서 바꾸세요)
+  ],
 };
 // 한 번 처치로 받는 아이템 목록 [{ id, n }]
 export function rollLoot(kind, rnd = Math.random, luck = 1) {   // luck: LUK 스탯으로 늘어난 아이템 획득 확률 배율 (확정 100% 드롭은 그대로)
@@ -209,6 +239,18 @@ export function rollLoot(kind, rnd = Math.random, luck = 1) {   // luck: LUK 스
   return out;
 }
 // 장비로 늘어나는 최대 체력 합 (gear = { armor: 아이템id | null, pants: ... })
+export function gearHpPct(gear) {   // 장비로 늘어나는 최대 체력 비율 합 (가면 +25% → 0.25)
+  let t = 0;
+  if (gear) for (const k of Object.keys(gear)) { const d = gear[k] && ITEMS[gear[k]]; if (d && d.hpPct) t += d.hpPct; }
+  return t;
+}
+// 무기 -> 어느 직업 무기인가 (전직하면 다른 직업 무기는 사라져요. 대장간에서 만든 건 그 직업으로 돌아오면 돌려줘요)
+export const WEAPON_JOB = {
+  wooden_staff: 'mage', mana_staff: 'mage', skull_staff: 'mage',
+  wooden_bow: 'archer',
+  wooden_greatsword: 'warrior', stone_greatsword: 'warrior', iron_greatsword: 'warrior', stone_sword: 'warrior', iron_sword: 'warrior', orc_axe: 'warrior',
+  wooden_dagger: 'rogue', stone_dagger: 'rogue', iron_dagger: 'rogue',
+};
 export function gearHp(gear) {
   let t = 0;
   for (const k of Object.keys(GEAR_SLOT_NAME)) { const d = gear && ITEMS[gear[k]]; if (d && d.hp) t += d.hp; }
