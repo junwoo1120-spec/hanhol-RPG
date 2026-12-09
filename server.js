@@ -170,7 +170,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -401,6 +401,20 @@ let bossSim = null;
   }
 })();
 
+// ---------- 포탈: 마을의 큰 푸른 포탈 + 지형(정글·화산·설원·사막)마다 포탈 하나. 자리는 public/js/portals.mjs (브라우저도 같은 계산) ----------
+let PORTALS = [];
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const pm = await import(pathToFileURL(path.join(__dirname, 'public/js/portals.mjs')).href);
+    PORTALS = pm.computePortals({ T: terr.makeTerrain(SEED), VILLAGE: terr.VILLAGE, LANDMARKS: terr.LANDMARKS, WATER_LEVEL: terr.WATER_LEVEL, coneRatio: terr.coneRatio });
+    console.log('포탈 배치 완료: ' + PORTALS.map((q) => q.name + '(' + q.x + ', ' + q.z + ')').join(' · '));
+  } catch (e) {
+    console.error('포탈 로드 실패 (포탈 없이 계속 진행):', e);
+  }
+})();
+
 // ---------- 정글 부족지: 졸병 15마리 + 족장 보스 '태양의 후예, 우르카툼바' ----------
 // 계산 코드는 public/js/tribe-ai.mjs, 부족지 자리는 terrain.js 의 T.camp (정글 한가운데). 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
 let tribeSim = null, TRIBE_CFG = null;
@@ -532,6 +546,30 @@ function switchJobWeapons(p, newJob) {
   let msg = '';
   if (gone.length) msg += ' 이전 직업 무기(' + names(gone) + ')는 사라졌어요.';
   if (returned.length) msg += ' 맡겨 둔 대장간 무기(' + names(returned) + ')를 돌려받았어요!';
+  return msg;
+}
+const skillDenyMsg = (job) => (job === 'mage' ? '마법사는 검 스킬(휩쓸기·내려찍기)을 쓸 수 없어요' : job === 'warrior' ? '검사는 마법 스킬을 쓸 수 없어요' : '이 직업은 쓸 수 없는 스킬이에요');
+// 전직(또는 접속)할 때: 새 직업이 못 쓰는 스킬은 잃고(맡겨 둠), 그 스킬의 직업으로 다시 전직하면 돌려받아요
+function switchJobSkills(p, newJob) {
+  const IM = ITEMS_MOD;
+  if (!IM || !IM.skillAllowed) return '';
+  p.skillStash = p.skillStash || {};
+  const lost = [], back = [];
+  for (const id of [...p.learned]) {
+    if (IM.skillAllowed(newJob, id)) continue;
+    p.learned.splice(p.learned.indexOf(id), 1);
+    const owner = IM.SKILL_JOB[id];
+    p.skillStash[owner] = p.skillStash[owner] || [];
+    if (!p.skillStash[owner].includes(id)) p.skillStash[owner].push(id);
+    lost.push(id);
+  }
+  if (p.slotR && (!p.learned.includes(p.slotR) || !IM.skillAllowed(newJob, p.slotR))) p.slotR = null;
+  for (const id of p.skillStash[newJob] || []) if (!p.learned.includes(id)) { p.learned.push(id); back.push(id); }
+  delete p.skillStash[newJob];
+  const nm = (ids) => ids.map((id) => IM.SKILL_INFO[id] ? IM.SKILL_INFO[id].name : id).join(', ');
+  let msg = '';
+  if (lost.length) msg += ' 이 직업이 쓸 수 없는 스킬(' + nm(lost) + ')은 사라졌어요. (그 직업으로 다시 전직하면 돌려받아요)';
+  if (back.length) msg += ' 맡겨 둔 스킬(' + nm(back) + ')을 돌려받았어요!';
   return msg;
 }
 function respawnPlayer(p) {
@@ -874,7 +912,9 @@ io.on('connection', (socket) => {
     me.slotR = sv ? sv.slotR : null;
     me.job = sv && typeof sv.job === 'string' ? sv.job : null;   // 전직한 직업 (없으면 초보자)
     me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null, head: sv.gear.head || null } : { armor: null, pants: null, weapon: null, head: null };
+    me.skillStash = sv && sv.skillStash && typeof sv.skillStash === 'object' ? JSON.parse(JSON.stringify(sv.skillStash)) : {};   // 전직하며 맡겨 둔 스킬
     me.jobStash = sv && sv.jobStash && typeof sv.jobStash === 'object' ? JSON.parse(JSON.stringify(sv.jobStash)) : {};   // 전직하며 맡겨 둔 대장간 무기 (그 직업으로 돌아오면 돌려줘요)
+    switchJobSkills(me, me.job);   // 이미 마법사인데 검 스킬을 가지고 있으면(예전 데이터) 지금 맡겨 둬요 — 검사로 다시 전직하면 돌려줘요
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
@@ -1032,6 +1072,7 @@ io.on('connection', (socket) => {
     if (!p || !ITEMS_MOD || !d || typeof d.id !== 'string') return;
     const def = ITEMS_MOD.ITEMS[d.id], st = p.inv.find((i) => i.id === d.id);
     if (!def || def.kind !== 'skillbook' || !st) return;
+    if (!ITEMS_MOD.skillAllowed(p.job, def.skill)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 마법사는 검 스킬북을, 검사는 마법 스킬북을 못 배워요 (책은 그대로 남아요)
     if (p.learned.includes(def.skill)) { sendToast(p, '이미 배운 스킬이에요'); return; }
     st.n -= 1;
     if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1);
@@ -1046,7 +1087,7 @@ io.on('connection', (socket) => {
     if (d.skill === null) p.slotR = null;
     else {
       const info = typeof d.skill === 'string' ? ITEMS_MOD.SKILL_INFO[d.skill] : null;
-      if (!info || info.slot !== 'R' || !p.learned.includes(d.skill)) return;
+      if (!info || info.slot !== 'R' || !p.learned.includes(d.skill) || !ITEMS_MOD.skillAllowed(p.job, d.skill)) return;
       p.slotR = d.skill;
     }
     saveProfile(p); sendSkills(p);
@@ -1102,6 +1143,22 @@ io.on('connection', (socket) => {
       }
     }
     Object.assign(p, { x: m.x, y: m.y, z: m.z, ry: m.ry, t: now, spawned: true });
+  });
+
+  // 포탈: 어느 포탈 가까이에서든 가고 싶은 곳(포탈 id)을 고르면 그곳 포탈 앞으로 이동
+  socket.on('portal:go', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || p.grabbed || !p.spawned || p.y < UNDER_Y || !d || typeof d.to !== 'string') return;
+    const now = Date.now();
+    if (now - (p.portalT || 0) < 1500) return;
+    let cur = null, best = Infinity;
+    for (const q of PORTALS) { const dd = Math.hypot(p.x - q.x, p.z - q.z); if (dd < best) { best = dd; cur = q; } }
+    if (!cur || best > 14) { sendToast(p, '포탈 가까이에서 이용해 주세요'); return; }
+    const dest = PORTALS.find((q) => q.id === d.to);
+    if (!dest || dest.id === cur.id) return;
+    p.portalT = now;
+    Object.assign(p, { x: dest.arrive.x, y: dest.arrive.y, z: dest.arrive.z, t: now });
+    socket.emit('portal:to', { id: dest.id, name: dest.name, x: dest.arrive.x, y: dest.arrive.y, z: dest.arrive.z, yaw: dest.arrive.yaw });
   });
 
   // 집 안 공간(땅 밑 방)으로 들어가거나 나올 때 위치를 한 번에 옮김. 속도 검증에 걸려 되돌려지지 않게 서버 위치도 같이 갱신
@@ -1163,6 +1220,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam' && d.id !== 'radiance')) return;
     if (p.gear && p.gear.weapon === 'wooden_bow') return;   // 활로는 휩쓸기·내려찍기를 못 써요
+    if (ITEMS_MOD && !ITEMS_MOD.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 직업에 맞지 않는 스킬
     if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim && !tribeSim) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1187,8 +1245,8 @@ io.on('connection', (socket) => {
       if (now < (p.skillCd.radiance || 0) - 300) return;
       p.skillCd.radiance = now + RA.COOLDOWN * 1000;
       socket.broadcast.emit('skillfx', { id: socket.id, skill: 'radiance', x: p.x, y: p.y, z: p.z, ry: p.ry });
-      const base = Math.max(1, ((p.stats && p.stats.int) || 0) * RA.DMG_PER_INT);
-      const sq = { cx: p.x, cz: p.z, ry: 0, half: RA.RANGE, dmg: base / (p.dmgMult || 1), delay: RA.CHARGE };   // 쓰는 사람 공격력 배율은 다시 나누어서 정확히 INT×0.5 가 들어가요
+      const base = Math.max(1, (p.mpMax || 0) * RA.MP_MUL);   // 피해 = 내 최대 마나 × 0.5
+      const sq = { cx: p.x, cz: p.z, ry: 0, half: RA.RANGE, dmg: base / (p.dmgMult || 1), delay: RA.CHARGE };   // 쓰는 사람 공격력 배율은 다시 나누어서 정확히 최대 마나×0.5 가 들어가요
       for (const sm of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (sm) sm.playerSquare(p, now, sq);
       const cx = p.x, cz = p.z;
       setTimeout(() => {
@@ -1288,7 +1346,7 @@ io.on('connection', (socket) => {
     p.job = d.job;
     p.skillCd = p.skillCd || {};
     p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
-    const wmsg = switchJobWeapons(p, d.job);   // 다른 직업 무기는 사라지고, 대장간에서 만든 이 직업 무기는 돌려받아요
+    const wmsg = switchJobWeapons(p, d.job) + switchJobSkills(p, d.job); sendSkills(p);   // 다른 직업 무기는 사라지고, 대장간에서 만든 이 직업 무기는 돌려받아요
     applyGear(p);   // 마법사는 공격력이 마나(INT) 기준이라 능력치를 다시 계산 (+ 저장·장비·인벤토리 갱신)
     saveProfile(p); sendJob(p);
     reply(true, J.name + '(으)로 전직했습니다!' + wmsg + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
