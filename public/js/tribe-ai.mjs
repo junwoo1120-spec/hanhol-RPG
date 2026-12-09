@@ -41,7 +41,7 @@ export const TRIBE = {
   WANDER_LEASH: 8,
   LEASH: 130,                 // 부족지에서 이만큼 안에 아무도 없는 채로 RESET_AFTER 초가 지나면 처음 상태로
   RESET_AFTER: 6,
-  RESPAWN_SEC: 30,          // 폭발한 뒤 다시 나타나는 시간(초)
+  RESPAWN_SEC: 90,          // 폭발한 뒤 다시 나타나는 시간(초)
   DEATH_LIE: 3.0,            // 졸병이 쓰러진 채 누워 있다가 사라지기까지(초)
   VIEW_DIST: 260,            // 이 거리 안의 플레이어에게만 전송
 };
