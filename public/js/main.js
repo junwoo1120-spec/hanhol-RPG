@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeTerrain, WATER_LEVEL, PLAY_RADIUS, LANDMARKS } from './terrain.js';
+import { makeTerrain, WATER_LEVEL, PLAY_RADIUS, LANDMARKS, VILLAGE, coneRatio } from './terrain.js';
+import { computePortals } from './portals.mjs';
 import { buildVillage } from './village.js';
 import { buildHouses, updateHouses, setRoomsHidden, setPortalTexture } from './buildings.js';
 import {
@@ -20,7 +21,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=12';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=13';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -1140,6 +1141,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let shiftLock = false;   // 시프트락 (로블록스식)
   let runOn = false;       // 달리기 켜짐
   let idleTime = 0;
+  let portalMenuEl = null; // 포탈 이동 메뉴 (처음 열 때 만들어요)
   let uiOpen = false;      // 인벤토리/장비/스킬/특성 창이 열려 있는지
   let jqFreePass = false;  // true 면 전직 퀘스트 없이 바로 전직 (jobs.mjs 의 JOB_QUEST_BYPASS_NICKS 닉네임)
   let myJq = {};           // 전직 퀘스트 진행 { 직업id: { st: 'active'|'done', n } } (서버가 알려줘요)
@@ -1482,6 +1484,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
       const di = nearestDoor(me.x, me.z, me.y);    // 복도 방의 방문들
       return di >= 0 ? doorAction(di) : null;
     }
+    { const q = nearestPortal(); if (q) return { text: '포탈 이용하기', x: q.x, y: q.y + 7.5, z: q.z, run: openPortalMenu }; }   // 포탈 가까이: 이동 메뉴
     for (const n of jobNpcs) {   // 광장의 전직 NPC 옆: 대화
       if (Math.hypot(me.x - n.x, me.z - n.z) < JOB_TALK_RANGE && Math.abs(me.y - n.group.position.y) < 3) {
         return { text: JOBS[n.kind].npc + '와(과) 대화', x: n.x, y: n.group.position.y + (n.kind === 'mage' ? 4.0 : 3.4), z: n.z, run: () => openJobTalk(n.kind) };
@@ -1518,6 +1521,56 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   function doDoorAction() { if (dead) return; const a = hintAct || currentAction(); if (a) a.run(); }
   doorHint.addEventListener('click', doDoorAction);
   doorHint.addEventListener('touchstart', (e) => { e.preventDefault(); doDoorAction(); }, { passive: false });
+
+  // ---------- 포탈: 마을의 큰 푸른 포탈 + 지형(정글·화산·설원·사막)마다 하나. 가까이 가서 E → 가고 싶은 곳을 고르면 그 포탈 앞으로 순간이동 ----------
+  // 자리는 portals.mjs (서버도 똑같이 계산). 실제 이동은 서버('portal:go' → 'portal:to')가 확인해요.
+  const PORTALS = computePortals({ T, VILLAGE, LANDMARKS, WATER_LEVEL, coneRatio });
+  let portalGates = null;   // 지형 포탈 모습 (마을 포탈은 village.js 가 만들어요)
+  import('./portal-gates.js')
+    .then((m) => { portalGates = m.createPortalGates(scene, PORTALS); })
+    .catch((err) => console.error('포탈 모습 로드 실패:', err));
+  function nearestPortal() {
+    let best = null, bd = 9;
+    for (const q of PORTALS) { const d = Math.hypot(me.x - q.x, me.z - q.z); if (d < bd && Math.abs(me.y - q.y) < 8) { bd = d; best = q; } }
+    return best;
+  }
+  function openPortalMenu() {
+    const cur = nearestPortal();
+    if (!cur) return;
+    closeWin();
+    if (!portalMenuEl) {
+      portalMenuEl = document.createElement('div');
+      portalMenuEl.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:62;min-width:300px;max-width:88vw;padding:18px 22px 16px;border-radius:14px;background:linear-gradient(#2b2338,#1a1424);border:2px solid #8c6bd1;box-shadow:0 8px 40px rgba(0,0,0,.7),0 0 30px rgba(120,90,220,.45);color:#f3ecff;font-family:sans-serif;text-align:center;user-select:none';
+      document.body.appendChild(portalMenuEl);
+    }
+    portalMenuEl.innerHTML = '<div style="font-size:22px;font-weight:700;margin-bottom:4px">✦ 포탈 ✦</div><div style="font-size:14px;color:#c9b8ee;margin-bottom:12px">지금 위치: ' + cur.icon + ' ' + cur.name + ' · 가고 싶은 곳을 고르세요</div>';
+    for (const q of PORTALS) {
+      if (q.id === cur.id) continue;
+      const b = document.createElement('div');
+      b.textContent = q.icon + '  ' + q.name + '(으)로 이동';
+      b.style.cssText = 'margin:7px 0;padding:11px 14px;border-radius:10px;cursor:pointer;font-size:18px;font-weight:600;background:rgba(255,255,255,.08);border:1px solid #' + q.color.toString(16).padStart(6, '0') + ';transition:background .12s';
+      b.onmouseenter = () => { b.style.background = 'rgba(255,255,255,.2)'; }; b.onmouseleave = () => { b.style.background = 'rgba(255,255,255,.08)'; };
+      b.onclick = () => { socket.emit('portal:go', { to: q.id }); closeWin(); };
+      portalMenuEl.appendChild(b);
+    }
+    const x = document.createElement('div');
+    x.textContent = '닫기'; x.style.cssText = 'margin-top:10px;padding:8px;cursor:pointer;color:#b9a8dd;font-size:15px'; x.onclick = () => closeWin();
+    portalMenuEl.appendChild(x);
+    portalMenuEl.style.display = 'block';
+    if (!uiOpen) {
+      uiOpen = true;
+      document.body.classList.add('uw-open');
+      for (const k in keys) keys[k] = false;
+      jumpHeld = false;
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch (err) { /* 무시 */ }
+    }
+  }
+  socket.on('portal:to', (d) => {   // 서버가 이동을 허락함: 도착 자리로 옮겨요
+    if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
+    me.x = d.x; me.z = d.z; me.y = Number.isFinite(d.y) ? d.y : T.height(d.x, d.z); vy = 0; grounded = true;
+    if (Number.isFinite(d.yaw)) { me.yaw = d.yaw; me.ry = d.yaw + Math.PI; }
+    toast((d.name || '포탈') + '(으)로 이동했어요');
+  });
 
   const keys = {};
   // ---------- 확대/축소 (마우스 휠, 두 손가락 핀치). 끝까지 확대하면 1인칭 ----------
@@ -2005,7 +2058,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     }
     return '<div class="uwb-dt">' + iconHtml(def, 104) + '<br>' + def.name + (it.n > 1 ? ' ×' + it.n : '') + '</div><div class="uwb-dsc">' + def.desc + '</div>' + btn;
   };
-  const skillList = () => ['sweep', ...learnedSk.filter((id) => SKILL_INFO[id] && id !== 'sweep')];
+  const skillList = () => ['sweep', ...learnedSk.filter((id) => SKILL_INFO[id] && id !== 'sweep')].filter((id) => skillAllowed(myJob, id));   // 직업에 맞는 스킬만 (마법사는 검 스킬, 검사는 마법 스킬이 안 보여요)
   const wSkillGrid = () => {
     const list = skillList();
     let h = '';
@@ -2143,6 +2196,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     closeCraft();
     closeTrade();
     closeQuest();
+    if (portalMenuEl) portalMenuEl.style.display = 'none';
     uiOpen = false;
     document.body.classList.remove('uw-open');
     winEl.style.display = 'none';
@@ -3444,6 +3498,7 @@ body.tw-open .toast{z-index:90}
       if ((def.id === 'rage' || def.id === 'shadow') && isWeaponEquipped(myRig)) startWeaponSweep(myRig);   // 검을 들고 있으면 휘두르는 모션도
       return;
     }
+    if (!skillAllowed(myJob, def.id)) { toast(myJob === 'mage' ? '마법사는 검 스킬을 쓸 수 없어요' : '검사는 마법 스킬을 쓸 수 없어요'); return; }
     if (!isWeaponEquipped(myRig)) return;   // 검을 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
     const left = (skillReadyAt[def.id] || 0) - performance.now();
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
@@ -4275,6 +4330,7 @@ body.tw-open .toast{z-index:90}
     if (tribe) {
       try { tribe.update(dt); } catch (err) { console.error('부족지 오류 (부족지만 끕니다):', err); tribe = null; }
     }
+    if (portalGates) { try { portalGates.update(dt); } catch (err) { console.error('포탈 모습 오류:', err); portalGates = null; } }
     if (mobFx) { try { mobFx.update(dt); } catch (err) { console.error('몬스터 상태이상 이펙트 오류:', err); mobFx = null; } }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
