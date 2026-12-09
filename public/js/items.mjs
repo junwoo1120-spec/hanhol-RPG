@@ -25,8 +25,18 @@ export const RADIANCE = {
   RANGE: 30,      // 이 반지름(m) 안의 몬스터가 맞아요 (몬스터는 뒤를 못 돌아서 방향 상관없이 전부 맞음)
   CHARGE: 1.0,    // 빛을 모으는 시간(초). 이 뒤에 터져요
   BLIND_SEC: 5,   // 실명 시간(초): 공격 못 하고 제자리에서 빙글빙글 돌기만 해요
-  DMG_PER_INT: 0.5,   // 피해 = 마나(INT) 스탯 × 0.5
+  MP_MUL: 0.5,   // 피해 = 내 최대 마나 × 0.5
 };
+
+// 스킬은 직업 전용: 검 스킬(휩쓸기·내려찍기)은 검사만, 마법 스킬(광휘)은 마법사만. (초보자·궁수·도적은 제한 없음)
+export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage' };
+export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬' };
+export function skillAllowed(job, id) {
+  const owner = SKILL_JOB[id];
+  if (!owner) return true;
+  if (job === 'mage' || job === 'warrior') return job === owner;   // 마법사는 마법 스킬만, 검사는 검 스킬만
+  return true;
+}
 
 // 스킬 목록. slot = 장착하는 칸 (E 칸은 휩쓸기 고정, R 칸이 바로 그 아래 칸)
 export const SKILL_INFO = {
@@ -43,7 +53,7 @@ export const SKILL_INFO = {
   },
   radiance: {
     name: '광휘', slot: 'R', cd: RADIANCE.COOLDOWN,
-    desc: '몸 안의 빛을 모았다가 사방으로 터뜨립니다. ' + RADIANCE.CHARGE + '초 뒤 반지름 ' + RADIANCE.RANGE + 'm 안의 모든 몬스터에게 <b>마나(INT) 스탯 × ' + RADIANCE.DMG_PER_INT + '</b>의 피해를 주고, ' + RADIANCE.BLIND_SEC + '초 동안 <b>실명</b>시킵니다.<br>' +
+    desc: '몸 안의 빛을 모았다가 사방으로 터뜨립니다. ' + RADIANCE.CHARGE + '초 뒤 반지름 ' + RADIANCE.RANGE + 'm 안의 모든 몬스터에게 <b>내 최대 마나 × ' + RADIANCE.MP_MUL + '</b>의 피해를 주고, ' + RADIANCE.BLIND_SEC + '초 동안 <b>실명</b>시킵니다.<br>' +
       '실명된 몬스터는 눈이 노란 빛에 가려져 공격하지 못하고 제자리에서 빙글빙글 돌기만 해요.<br>' +
       '쿨타임 ' + RADIANCE.COOLDOWN + '초 · 장착 칸: R (내려찍기와 같은 칸이라 둘 중 하나만 장착)<br>' +
       '<span style="color:#7a5a30">우르카툼바의 빛 기술을 책으로 익힌 스킬</span>',
