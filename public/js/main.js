@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { makeTerrain, WATER_LEVEL, PLAY_RADIUS, LANDMARKS, VILLAGE, coneRatio } from './terrain.js';
-import { computePortals } from './portals.mjs';
 import { buildVillage } from './village.js';
 import { buildHouses, updateHouses, setRoomsHidden, setPortalTexture } from './buildings.js';
 import {
@@ -1524,11 +1523,14 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 
   // ---------- 포탈: 마을의 큰 푸른 포탈 + 지형(정글·화산·설원·사막)마다 하나. 가까이 가서 E → 가고 싶은 곳을 고르면 그 포탈 앞으로 순간이동 ----------
   // 자리는 portals.mjs (서버도 똑같이 계산). 실제 이동은 서버('portal:go' → 'portal:to')가 확인해요.
-  const PORTALS = computePortals({ T, VILLAGE, LANDMARKS, WATER_LEVEL, coneRatio });
+  let PORTALS = [];   // portals.mjs 를 불러오면 채워져요 (파일이 없어도 게임은 계속 돼요)
   let portalGates = null;   // 지형 포탈 모습 (마을 포탈은 village.js 가 만들어요)
-  import('./portal-gates.js')
-    .then((m) => { portalGates = m.createPortalGates(scene, PORTALS); })
-    .catch((err) => console.error('포탈 모습 로드 실패:', err));
+  import('./portals.mjs')
+    .then((pm) => {
+      PORTALS = pm.computePortals({ T, VILLAGE, LANDMARKS, WATER_LEVEL, coneRatio });
+      return import('./portal-gates.js').then((m) => { portalGates = m.createPortalGates(scene, PORTALS); });
+    })
+    .catch((err) => console.error('포탈 로드 실패 (포탈 없이 계속):', err));
   function nearestPortal() {
     let best = null, bd = 9;
     for (const q of PORTALS) { const d = Math.hypot(me.x - q.x, me.z - q.z); if (d < bd && Math.abs(me.y - q.y) < 8) { bd = d; best = q; } }
