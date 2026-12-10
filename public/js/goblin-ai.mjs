@@ -52,6 +52,8 @@ export const SKILLS = {
     DELAY: 0.18,                       // 모션이 시작되고 실제로 맞는 순간까지(초) — weapon.js SWEEP_T 에 맞춤
     COOLDOWN: 10,                      // 쿨타임(초)
   },
+  // 검사 '강타'(위에서 아래로 내리침): 값은 items.mjs 의 SMASH 와 같게 (여기는 몬스터 쪽 판정에 쓰여요)
+  smash: { DAMAGE: 10, REACH: 4.4, ARC_DEG: 120, DELAY: 0.36, COOLDOWN: 8 },
   // ---- 직업 전용 스킬 (T 칸, 부채꼴 타입. 쿨타임·연타 횟수는 jobs.mjs 가 정해요) ----
   rage: { DAMAGE: 30, REACH: 5.2, ARC_DEG: 170, DELAY: 0.3, COOLDOWN: 12 },     // 전사 '분노의 일격': 앞쪽 넓은 부채꼴 강타
   shadow: { DAMAGE: 14, REACH: 3.8, ARC_DEG: 140, DELAY: 0.1, COOLDOWN: 9 },    // 도적 '그림자 연타': 한 번에 14, 3연타
