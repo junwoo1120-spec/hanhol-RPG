@@ -139,7 +139,7 @@ let flytrapSim = null, FLY_CFG = null;
 
 // ---------- 아이템 · 스킬북 (인벤토리 / 배우기 / 장착) ----------
 // 목록·설명·확률·수치는 public/js/items.mjs. 로드에 실패해도 게임은 그대로 돌아가요(아이템만 못 얻음).
-// 플레이어 정보: p.inv = [{ id, n }] (인벤토리), p.learned = ['slam'] (배운 스킬), p.slotR = 'slam' | null (R 칸에 장착한 스킬)
+// 플레이어 정보: p.inv = [{ id, n }] (인벤토리), p.learned = ['slam'] (배운 스킬), p.slots = { E, R, T } (각 칸에 장착한 스킬 id | null)
 // ---------- 직업(전직): 전사·궁수·마법사·도적. 설정은 public/js/jobs.mjs ----------
 let JOBS_MOD = null;
 (async () => {
@@ -170,7 +170,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slotR: p.slotR, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -180,7 +180,7 @@ function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하�
   if (s) { s.emit('kicked'); s.disconnect(true); }
 }
 const sendInv = (p) => io.to(p.id).emit('inv', { items: p.inv });
-const sendSkills = (p) => io.to(p.id).emit('skills', { learned: p.learned, slotR: p.slotR });
+const sendSkills = (p) => io.to(p.id).emit('skills', { learned: p.learned, slots: p.slots });
 const sendJob = (p) => io.to(p.id).emit('job', { job: p.job || null });   // 현재 직업 (null = 초보자)
 // ---------- 전직 퀘스트 (설정: jobs.mjs 의 JOB_QUESTS) ----------
 // p.jq = { 직업id: { st: 'active'(진행중) | 'done'(완료), n: 진행 수 } }. 완료한 직업만 전직할 수 있어요.
@@ -355,6 +355,14 @@ function applyStats(p) {
   p.mp = Math.min(p.mp, p.mpMax);
 }
 const weaponSpd = (p) => { const it = p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.ITEMS[p.gear.weapon]; return it && it.spd > 0 ? it.spd : 1; };   // 무기 공격 속도 배율 (대검 0.6 / 단검 1.3 / 그 외 1)
+// 지팡이는 '마나를 쓰는 스킬'(마나 구체·파이어볼 등)만 강화해요. 그 밖의 공격·스킬은 지팡이를 들고 있어도 무기 배율을 빼고 계산해요.
+// (몬스터 sim 은 스킬을 받는 순간 p.dmgMult 로 피해를 정하니까, 그 호출 동안만 잠깐 바꿔요)
+function withSkillMult(p, usesMana, fn) {
+  const old = p.dmgMult;
+  const staff = !usesMana && p.gear && ITEMS_MOD && ITEMS_MOD.isStaff && ITEMS_MOD.isStaff(p.gear.weapon);
+  if (staff) { const wm = weaponMul(p); if (wm > 0) p.dmgMult = old / wm; }
+  try { fn(); } finally { p.dmgMult = old; }
+}
 const sendMp = (p) => io.to(p.id).emit('mp', { mp: Math.round(p.mp * 10) / 10, max: p.mpMax });
 const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
@@ -563,7 +571,8 @@ function switchJobSkills(p, newJob) {
     if (!p.skillStash[owner].includes(id)) p.skillStash[owner].push(id);
     lost.push(id);
   }
-  if (p.slotR && (!p.learned.includes(p.slotR) || !IM.skillAllowed(newJob, p.slotR))) p.slotR = null;
+  p.slots = p.slots || { E: null, R: null, T: null };
+  for (const k of IM.SKILL_SLOT_KEYS) if (p.slots[k] && (!p.learned.includes(p.slots[k]) || !IM.skillAllowed(newJob, p.slots[k]))) p.slots[k] = null;   // 못 쓰게 된 스킬은 칸에서 빠져요
   for (const id of p.skillStash[newJob] || []) if (!p.learned.includes(id)) { p.learned.push(id); back.push(id); }
   delete p.skillStash[newJob];
   const nm = (ids) => ids.map((id) => IM.SKILL_INFO[id] ? IM.SKILL_INFO[id].name : id).join(', ');
@@ -723,8 +732,9 @@ function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각
   if (tribeSim) { if (tribeSim.boss) out.push(tribeSim.boss); add(tribeSim.minions); }
   return out;
 }
-function resolveArrow(p, now, cfg = ARROW) {   // cfg: 화살(ARROW) 또는 마나 구체(MANA_ORB)
-  const sn = Math.sin(p.ry), cs = Math.cos(p.ry);
+function resolveArrow(p, now, cfg = ARROW, opt = {}) {   // cfg: 화살(ARROW) 또는 마나 구체(MANA_ORB) · opt.ry = 쏘는 방향(없으면 바라보는 방향) · opt.dmg = 기본 피해(없으면 평타 × cfg.DMG)
+  const ry = opt.ry !== undefined ? opt.ry : p.ry;
+  const sn = Math.sin(ry), cs = Math.cos(ry);
   let near = cfg.RANGE;   // 가장 가까운 목표까지 거리 (없으면 끝까지)
   for (const m of arrowTargets()) {
     if (!m || m.dead || !Number.isFinite(m.x) || !Number.isFinite(m.z)) continue;
@@ -732,7 +742,7 @@ function resolveArrow(p, now, cfg = ARROW) {   // cfg: 화살(ARROW) 또는 마�
     if (fwd > 0 && fwd < near && lat <= cfg.HALF_W + cfg.BODY) near = fwd;
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
-  const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry: p.ry, half: cfg.HALF_W, halfL: len / 2, dmg: ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
+  const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry, half: cfg.HALF_W, halfL: len / 2, dmg: opt.dmg !== undefined ? opt.dmg : ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
   for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
@@ -909,7 +919,9 @@ io.on('connection', (socket) => {
     const me = players.get(socket.id), sv = acc.getProfile(auth.key);   // 이 계정의 저장된 인벤토리·스킬·장비 복원
     me.inv = sv ? sv.inv.map((i) => ({ ...i })) : [];
     me.learned = sv ? [...sv.learned] : [];
-    me.slotR = sv ? sv.slotR : null;
+    me.slots = { E: null, R: null, T: null };   // 스킬 칸 (E·R·T 아무 칸에나 아무 스킬이나 장착). 예전 저장 데이터(R 칸만 있던 때)는 R 칸으로 옮겨요
+    if (sv && sv.slots && typeof sv.slots === 'object') { for (const k of ['E', 'R', 'T']) me.slots[k] = typeof sv.slots[k] === 'string' ? sv.slots[k] : null; }
+    else if (sv && typeof sv.slotR === 'string') me.slots.R = sv.slotR;
     me.job = sv && typeof sv.job === 'string' ? sv.job : null;   // 전직한 직업 (없으면 초보자)
     me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null, head: sv.gear.head || null } : { armor: null, pants: null, weapon: null, head: null };
     me.skillStash = sv && sv.skillStash && typeof sv.skillStash === 'object' ? JSON.parse(JSON.stringify(sv.skillStash)) : {};   // 전직하며 맡겨 둔 스킬
@@ -918,6 +930,7 @@ io.on('connection', (socket) => {
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
+    if (!me.fixes.sweepBook && ITEMS_MOD && ITEMS_MOD.ITEMS.book_sweep) { if (addItem(me, 'book_sweep', 1)) me.fixes.sweepBook = true; }   // 휩쓸기는 더 이상 기본 스킬이 아니라서, 모두에게 스킬북으로 한 번 돌려줘요
     me.qprog = cleanProg(sv && sv.qprog);
     me.jq = cleanJq(sv && sv.jq);
     me.quests = cleanQuests(sv && sv.quests);   // 퀘스트 진행 상황 { 퀘스트id: 'active'(진행중) | 'done'(완료) }
@@ -1080,15 +1093,19 @@ io.on('connection', (socket) => {
     saveProfile(p); sendInv(p); sendSkills(p);
     sendToast(p, '\'' + ITEMS_MOD.SKILL_INFO[def.skill].name + '\' 스킬을 배웠습니다!');
   });
-  // 장착: R 칸(E 칸 아래)에 배운 스킬을 올리거나(skill = 스킬 id) 내림(skill = null)
+  // 장착: 배운 스킬을 E·R·T 중 원하는 칸(slot)에 올리거나(skill = 스킬 id), 그 칸을 비움(skill = null). 이미 다른 칸에 있던 스킬은 옮겨 와요
   socket.on('equip', (d) => {
     const p = players.get(socket.id);
     if (!p || !ITEMS_MOD || !d) return;
-    if (d.skill === null) p.slotR = null;
+    p.slots = p.slots || { E: null, R: null, T: null };
+    const key = typeof d.slot === 'string' && ITEMS_MOD.SKILL_SLOT_KEYS.includes(d.slot) ? d.slot : null;
+    if (!key) return;
+    if (d.skill === null || d.skill === undefined) p.slots[key] = null;
     else {
       const info = typeof d.skill === 'string' ? ITEMS_MOD.SKILL_INFO[d.skill] : null;
-      if (!info || info.slot !== 'R' || !p.learned.includes(d.skill) || !ITEMS_MOD.skillAllowed(p.job, d.skill)) return;
-      p.slotR = d.skill;
+      if (!info || !p.learned.includes(d.skill) || !ITEMS_MOD.skillAllowed(p.job, d.skill)) return;
+      for (const k of ITEMS_MOD.SKILL_SLOT_KEYS) if (p.slots[k] === d.skill) p.slots[k] = null;
+      p.slots[key] = d.skill;
     }
     saveProfile(p); sendSkills(p);
   });
@@ -1137,7 +1154,7 @@ io.on('connection', (socket) => {
       const dt = Math.max((now - p.t) / 1000, 0.016);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       // 서버 검증: 너무 빠르면 되돌림 (속도 배율 켜면 한도도 함께 증가)
-      if (d > MAX_SPEED * (1 + (p.moveSpd || 0)) * (p.fast ? FAST_MULT : 1) * dt + 1 + (now < (p.dashUntil || 0) ? 6 : 0)) {   // 대쉬 직후 잠깐은 한도를 넉넉히
+      if (d > MAX_SPEED * (1 + (p.moveSpd || 0)) * (p.fast ? FAST_MULT : 1) * dt + 1 + (now < (p.dashUntil || 0) ? 6 : 0) + (now < (p.rushUntil || 0) ? 12 : 0)) {   // 대쉬·돌진 직후 잠깐은 한도를 넉넉히
         socket.emit('correct', { x: p.x, y: p.y, z: p.z });
         return;
       }
@@ -1210,44 +1227,43 @@ io.on('connection', (socket) => {
       const sp = weaponSpd(p);
       if (sp < 1) {   // 느린 무기(대검)는 휘두르는 모션도 느려서 실제로 맞는 순간도 그만큼 늦춰요
         const extra = Math.round((1 / sp - 1) * ATK_DELAY * 1000), id = socket.id;
-        setTimeout(() => { const q = players.get(id); if (q && !q.dead) resolveAttack(q, now + extra); }, extra);
-      } else resolveAttack(p, now);
+        setTimeout(() => { const q = players.get(id); if (q && !q.dead) withSkillMult(q, false, () => resolveAttack(q, now + extra)); }, extra);
+      } else withSkillMult(p, false, () => resolveAttack(p, now));
     }
   });
 
-  // 스킬 사용. E = 휩쓸기(기본), R = 장착한 스킬(내려찍기). 검을 든 상태에서만, 쿨타임은 서버가 다시 검사. 피해는 서버가 범위 안의 몬스터 전부에게 확정
+  // 스킬 사용. 배운 스킬을 E·R·T 칸 어디에든 장착해서 써요. 쿨타임은 서버가 다시 검사하고, 피해는 서버가 범위 안의 몬스터 전부에게 확정
+  //  - 휩쓸기·강타·내려찍기: 활이 아닌 무기를 들고 있어야 해요 / 다중 발사: 활을 들고 있어야 해요 / 파이어볼: 마나를 써요 / 돌진: 자세를 잡는 동안 서 있고 그 뒤 앞으로 순간 이동
+  //  - 지팡이 공격력 보너스는 마나를 쓰는 스킬(파이어볼)에만 붙어요 (withSkillMult)
+  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot'];
   socket.on('skill', (d) => {
-    const p = players.get(socket.id);
-    if (!p || p.dead || !p.eq || !SKILLS || !d || (d.id !== 'sweep' && d.id !== 'slam' && d.id !== 'radiance')) return;
-    if (p.gear && p.gear.weapon === 'wooden_bow') return;   // 활로는 휩쓸기·내려찍기를 못 써요
-    if (ITEMS_MOD && !ITEMS_MOD.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 직업에 맞지 않는 스킬
-    if (!sim && !rabSim && !sliSim && !bossSim && !golSim && !gorillaSim && !rafflesiaSim && !flytrapSim && !tribeSim) return;
+    const p = players.get(socket.id), IM = ITEMS_MOD;
+    if (!p || p.dead || !p.eq || !SKILLS || !IM || !d || !SKILL_IDS.includes(d.id)) return;
+    if (!p.learned.includes(d.id) || !Object.values(p.slots || {}).includes(d.id)) return;   // 배우고 칸에 장착한 스킬만
+    if (!IM.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 직업에 맞지 않는 스킬
+    const bow = p.gear && p.gear.weapon === 'wooden_bow';
+    if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
-    if (d.id === 'sweep') {
-      if (now < (p.skillCd.sweep || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
-      p.skillCd.sweep = now + SKILLS.sweep.COOLDOWN * 1000;
-      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'sweep' });
-      if (sim) sim.playerSkill(p, 'sweep', now);
-      if (rabSim) rabSim.playerSkill(p, 'sweep', now);
-      if (sliSim) sliSim.playerSkill(p, 'sweep', now);
-      if (bossSim) bossSim.playerSkill(p, 'sweep', now);
-      if (tribeSim) tribeSim.playerSkill(p, 'sweep', now);
-      if (golSim) golSim.playerSkill(p, 'sweep', now);
-      if (gorillaSim) gorillaSim.playerSkill(p, 'sweep', now);
-      if (rafflesiaSim) rafflesiaSim.playerSkill(p, 'sweep', now);
-      if (flytrapSim) flytrapSim.playerSkill(p, 'sweep', now);
+    if (now < (p.skillCd[d.id] || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
+    const cdMs = ((IM.SKILL_INFO[d.id] && IM.SKILL_INFO[d.id].cd) || 0) * 1000;
+    const rnd1 = (v) => Math.round(v * 10) / 10;
+    if (d.id === 'sweep' || d.id === 'smash') {   // 부채꼴: 휩쓸기 = 수평으로 크게 / 강타 = 위에서 아래로
+      p.skillCd[d.id] = now + cdMs;
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: d.id });
+      withSkillMult(p, false, () => { for (const sm of sims) sm.playerSkill(p, d.id, now); });
       return;
     }
     if (d.id === 'radiance') {   // 광휘: RADIANCE.CHARGE 초 뒤 반지름 RANGE 안의 몬스터에게 마나(INT)×0.5 피해 + 실명(공격 못 하고 제자리에서 빙글빙글)
-      if (!ITEMS_MOD || !ITEMS_MOD.RADIANCE || p.slotR !== 'radiance' || !p.learned.includes('radiance')) return;
-      const RA = ITEMS_MOD.RADIANCE;
-      if (now < (p.skillCd.radiance || 0) - 300) return;
-      p.skillCd.radiance = now + RA.COOLDOWN * 1000;
+      if (!IM.RADIANCE) return;
+      const RA = IM.RADIANCE;
+      p.skillCd.radiance = now + cdMs;
       socket.broadcast.emit('skillfx', { id: socket.id, skill: 'radiance', x: p.x, y: p.y, z: p.z, ry: p.ry });
       const base = Math.max(1, (p.mpMax || 0) * RA.MP_MUL);   // 피해 = 내 최대 마나 × 0.5
       const sq = { cx: p.x, cz: p.z, ry: 0, half: RA.RANGE, dmg: base / (p.dmgMult || 1), delay: RA.CHARGE };   // 쓰는 사람 공격력 배율은 다시 나누어서 정확히 최대 마나×0.5 가 들어가요
-      for (const sm of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, rafflesiaSim, flytrapSim]) if (sm) sm.playerSquare(p, now, sq);
+      for (const sm of sims) sm.playerSquare(p, now, sq);
       const cx = p.x, cz = p.z;
       setTimeout(() => {
         const t2 = Date.now();
@@ -1258,22 +1274,48 @@ io.on('connection', (socket) => {
       }, RA.CHARGE * 1000);
       return;
     }
-    // 내려찍기: 배우고 R 칸에 장착해야 씀. 내 둘레 정사각형 범위(쓴 순간 위치·방향으로 고정)에 DELAY 뒤 피해
-    if (!ITEMS_MOD || p.slotR !== 'slam' || !p.learned.includes('slam')) return;
-    const SL = ITEMS_MOD.SLAM;
-    if (now < (p.skillCd.slam || 0) - 300) return;
-    p.skillCd.slam = now + SL.COOLDOWN * 1000;
-    socket.broadcast.emit('skillfx', { id: socket.id, skill: 'slam', x: p.x, z: p.z, ry: p.ry });
-    const sq = { cx: p.x, cz: p.z, ry: p.ry, half: SL.SIZE / 2, dmg: SL.DAMAGE, delay: SL.DELAY };
-    if (sim) sim.playerSquare(p, now, sq);
-    if (rabSim) rabSim.playerSquare(p, now, sq);
-    if (sliSim) sliSim.playerSquare(p, now, sq);
-    if (bossSim) bossSim.playerSquare(p, now, sq);
-    if (tribeSim) tribeSim.playerSquare(p, now, sq);
-    if (golSim) golSim.playerSquare(p, now, sq);
-    if (gorillaSim) gorillaSim.playerSquare(p, now, sq);
-    if (rafflesiaSim) rafflesiaSim.playerSquare(p, now, sq);
-    if (flytrapSim) flytrapSim.playerSquare(p, now, sq);
+    if (d.id === 'slam') {   // 내려찍기: 내 둘레 정사각형 범위(쓴 순간 위치·방향으로 고정)에 DELAY 뒤 피해
+      const SL = IM.SLAM;
+      p.skillCd.slam = now + cdMs;
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'slam', x: p.x, z: p.z, ry: p.ry });
+      const sq = { cx: p.x, cz: p.z, ry: p.ry, half: SL.SIZE / 2, dmg: SL.DAMAGE, delay: SL.DELAY };
+      withSkillMult(p, false, () => { for (const sm of sims) sm.playerSquare(p, now, sq); });
+      return;
+    }
+    if (d.id === 'fireball') {   // 파이어볼: 마나 FIREBALL.MP 를 쓰고, CHARGE 초 뒤 불덩이가 나가서 가장 가까운 목표(몬스터)에 맞아요
+      const FB = IM.FIREBALL;
+      if (!Number.isFinite(p.mp) || p.mp < FB.MP) { sendToast(p, '마나가 부족해요 (파이어볼: MP ' + FB.MP + ')'); return; }
+      p.mp -= FB.MP; sendMp(p);
+      p.skillCd.fireball = now + cdMs;
+      p.magicUntil = now + (FB.CHARGE + FB.RANGE / FB.SPEED) * 1000 + 400;   // 이 시간 안에 맞는 피해 = 마법 공격 (해골 지팡이 나약함 판정용)
+      let dist = 0;
+      withSkillMult(p, true, () => { dist = resolveArrow(p, now, { RANGE: FB.RANGE, HALF_W: FB.HALF_W, SPEED: FB.SPEED, BODY: FB.BODY, LAUNCH: FB.CHARGE }, { dmg: FB.DAMAGE }); });
+      socket.emit('fbd', { d: rnd1(dist) });
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'fireball', x: p.x, y: p.y, z: p.z, ry: p.ry, d: rnd1(dist) });
+      return;
+    }
+    if (d.id === 'rush') {   // 돌진: WINDUP 초 동안 자세를 잡고, 그 뒤 앞으로 DIST m. 지나간 길(직사각형)이 히트박스예요. 이동 자체는 클라이언트가 하고 서버는 위치 한도만 넉넉히 풀어 줘요
+      const RU = IM.RUSH;
+      p.skillCd.rush = now + cdMs;
+      p.rushUntil = now + (RU.WINDUP + 0.9) * 1000;
+      const sn = Math.sin(p.ry), cs = Math.cos(p.ry);
+      const sq = { cx: p.x + sn * RU.DIST / 2, cz: p.z + cs * RU.DIST / 2, ry: p.ry, half: RU.HALF_W, halfL: RU.DIST / 2 + 0.8, dmg: RU.DAMAGE, delay: RU.WINDUP + 0.06 };
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'rush', x: p.x, y: p.y, z: p.z, ry: p.ry });
+      withSkillMult(p, false, () => { for (const sm of sims) sm.playerSquare(p, now, sq); });
+      return;
+    }
+    if (d.id === 'multishot') {   // 다중 발사: 화살 COUNT 발이 정면 + 양옆으로 벌어져 나가고, 화살마다 따로 판정·피해 DAMAGE
+      const MS = IM.MULTISHOT, ds = [], mid = (MS.COUNT - 1) / 2;
+      p.skillCd.multishot = now + cdMs;
+      withSkillMult(p, false, () => {
+        for (let i = 0; i < MS.COUNT; i++) {
+          const off = (i - mid) * MS.SPREAD_DEG * Math.PI / 180;
+          ds.push(rnd1(resolveArrow(p, now, { ...ARROW, LAUNCH: MS.LAUNCH }, { ry: p.ry + off, dmg: MS.DAMAGE })));
+        }
+      });
+      socket.emit('msd', { d: ds });
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: 'multishot', x: p.x, y: p.y, z: p.z, ry: p.ry, d: ds });
+    }
   });
 
   // 전직 퀘스트 받기: 레벨 JOB_LEVEL_REQ 이상. 지팡이·활이 필요한 퀘스트는 그 무기를 줘요
@@ -1346,10 +1388,21 @@ io.on('connection', (socket) => {
     p.job = d.job;
     p.skillCd = p.skillCd || {};
     p.skillCd.job = 0;   // 새 직업 스킬은 바로 쓸 수 있게
-    const wmsg = switchJobWeapons(p, d.job) + switchJobSkills(p, d.job); sendSkills(p);   // 다른 직업 무기는 사라지고, 대장간에서 만든 이 직업 무기는 돌려받아요
+    const wmsg = switchJobWeapons(p, d.job) + switchJobSkills(p, d.job);   // 다른 직업 무기는 사라지고, 대장간에서 만든 이 직업 무기는 돌려받아요
+    // 직업 기본 스킬: 전직을 축하하며 NPC 가 줘요 (이미 있으면 그대로). 빈 칸이 있으면 거기에 바로 장착해 둬요
+    let smsg = '';
+    const firstSk = ITEMS_MOD && ITEMS_MOD.JOB_FIRST_SKILL && ITEMS_MOD.JOB_FIRST_SKILL[d.job];
+    if (firstSk && ITEMS_MOD.SKILL_INFO[firstSk]) {
+      if (!p.learned.includes(firstSk)) p.learned.push(firstSk);
+      p.slots = p.slots || { E: null, R: null, T: null };
+      let putKey = null;
+      if (!Object.values(p.slots).includes(firstSk)) { putKey = ITEMS_MOD.SKILL_SLOT_KEYS.find((k) => !p.slots[k]) || null; if (putKey) p.slots[putKey] = firstSk; }
+      smsg = '\n\n★ 스킬 「' + ITEMS_MOD.SKILL_INFO[firstSk].name + '」을(를) 배웠습니다!' + (putKey ? ' (' + putKey + ' 칸에 장착해 뒀어요)' : ' 스킬 창에서 원하는 칸에 장착하세요.');
+    }
+    sendSkills(p);
     applyGear(p);   // 마법사는 공격력이 마나(INT) 기준이라 능력치를 다시 계산 (+ 저장·장비·인벤토리 갱신)
     saveProfile(p); sendJob(p);
-    reply(true, J.name + '(으)로 전직했습니다!' + wmsg + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
+    reply(true, (J.congrats || (J.name + '(으)로 전직했습니다!')) + smsg + (wmsg ? '\n' + wmsg.trim() : '') + (JOBS_MOD.JOB_SKILLS_ENABLED ? ' T 키로 \'' + J.skill.name + '\' 스킬을 쓸 수 있어요.' : ''));
   });
   // 직업 전용 스킬 (T 칸): 피해·범위·쿨타임은 서버가 jobs.mjs 값으로 확정
   socket.on('jobskill', (d) => {
