@@ -7,7 +7,7 @@ import {
   roomFloorY, roomGhost, clampCameraRoom, clampCameraInRoom, innFloor, stairsInfo, CHIEF,
 } from './village-layout.js';
 import { makeHumanoid, animateHumanoid, humanReady, setOutfit } from './character.js';
-import { requestToggleWeapon, setRemoteWeapon, startWeaponAttack, startWeaponSweep, startWeaponSlam, setWeaponKind, setWeaponSpeed, setWeaponHandlers, isWeaponEquipped } from './weapon.js';
+import { requestToggleWeapon, setRemoteWeapon, startWeaponAttack, startWeaponSweep, startWeaponSlam, startWeaponSkill, setWeaponKind, setWeaponSpeed, setWeaponHandlers, isWeaponEquipped } from './weapon.js';
 import { createNatureKit } from './nature.js';
 import { createNatureWorld } from './nature-world.js';
 import { createZoneBanner } from './zone-banner.js';
@@ -20,7 +20,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=13';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=14';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -53,7 +53,7 @@ const HELP_KEYBOARD = [
   [['1'], '칼 꺼내기/넣기'],
   [['Enter', '마우스 클릭'], '공격 (칼을 꺼낸 상태)'],
   [['Q'], '대쉬: 이동 방향으로 5m 돌진, 입력 없으면 앞으로 (쿨타임 1초)'],
-  [['E'], '문 열기/닫기, 집 들어가기/나가기 (근처에 문이 없으면 휩쓸기 스킬)'],
+  [['E'], '문 열기/닫기, 집 들어가기/나가기 (근처에 문이 없으면 E 칸 스킬)'],
   [['←', '→', '↑', '↓'], '화면 회전'],
   [['마우스'], '화면 회전 (화면 클릭 후)'],
   [['H'], '조작법 열기/닫기'],
@@ -68,7 +68,7 @@ const HELP_TOUCH = [
   [['화면 톡 터치'], '검 공격 (나무검 장착 후)'],
   [['공격 버튼'], '처음 누르면 나무검 장착, 이후 공격'],
   [['대쉬 버튼'], '조이스틱 방향으로 5m 돌진 (쿨타임 1초). 입력이 없으면 앞으로'],
-  [['오른쪽 스킬 칸 E R T'], 'E = 휩쓸기 (쿨타임 10초). R, T는 아직 빈 칸'],
+  [['오른쪽 스킬 칸 E R T'], '스킬 창(스킬 탭)에서 배운 스킬을 E·R·T 중 원하는 칸에 장착해서 써요. 전직하면 직업 기본 스킬을 받아요'],
   [['하단 메뉴 버튼'], '인벤토리·장비·스킬·특성·상태창·퀘스트·거래 (단축키 없음)'],
 ];
 
@@ -1612,7 +1612,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     if (e.repeat) return;
 
     if (e.code === 'Space') jumpBuffer = 0.15;
-    if (e.code === 'KeyE') {   // 문/집 상호작용이 가능하면 그걸 하고, 아니면 스킬 E (휩쓸기)
+    if (e.code === 'KeyE') {   // 문/집 상호작용이 가능하면 그걸 하고, 아니면 E 칸 스킬
       if (hintAct || currentAction()) doDoorAction();
       else useSkill('E');
     }
@@ -2023,10 +2023,10 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   // ----- 인벤토리 · 스킬 데이터 (서버가 보내줌: 'inv' / 'skills') -----
   let invItems = [];            // [{ id, n }]
   let learnedSk = [];           // 배운 스킬 id
-  let slotRSkill = null;        // R 칸(E 칸 아래)에 장착한 스킬
+  let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', fireball: '🔥', rush: '💨', multishot: '🏹' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -2060,7 +2060,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     }
     return '<div class="uwb-dt">' + iconHtml(def, 104) + '<br>' + def.name + (it.n > 1 ? ' ×' + it.n : '') + '</div><div class="uwb-dsc">' + def.desc + '</div>' + btn;
   };
-  const skillList = () => ['sweep', ...learnedSk.filter((id) => SKILL_INFO[id] && id !== 'sweep')].filter((id) => skillAllowed(myJob, id));   // 직업에 맞는 스킬만 (마법사는 검 스킬, 검사는 마법 스킬이 안 보여요)
+  const skillList = () => learnedSk.filter((id) => SKILL_INFO[id] && skillAllowed(myJob, id));   // 배운 스킬 중 내 직업에 맞는 것만
   const wSkillGrid = () => {
     const list = skillList();
     let h = '';
@@ -2075,10 +2075,10 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   const skillDetail = () => {
     const info = winSel.sk && SKILL_INFO[winSel.sk];
     if (!info) return '스킬을 선택하면<br>상세 정보가 표시됩니다.';
-    let tail;
-    if (info.base) tail = '<div class="uwb-dsc" style="color:#7a5a30">기본 스킬 · ' + info.slot + ' 칸에 고정되어 있어요</div>';
-    else if (slotRSkill === winSel.sk) tail = '<div class="uwb-dsc" style="color:#2a6a2a">장착 중 (' + info.slot + ' 칸)</div><div class="uwb-btn" data-act="unequip">장착 해제</div>';
-    else tail = '<div class="uwb-btn" data-act="equip" data-skill="' + winSel.sk + '">' + info.slot + ' 칸에 장착</div>';
+    const cur = SKILL_SLOT_KEYS.find((k) => slotSkills[k] === winSel.sk);   // 지금 끼워 둔 칸
+    let tail = cur ? '<div class="uwb-dsc" style="color:#2a6a2a">장착 중 (' + cur + ' 칸)</div>' : '<div class="uwb-dsc" style="color:#7a5a30">장착하지 않았어요 · 아래에서 칸을 고르세요</div>';
+    tail += '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' + SKILL_SLOT_KEYS.map((k) => '<div class="uwb-btn' + (cur === k ? ' off' : '') + '" style="min-width:0;padding-left:26px;padding-right:26px" ' + (cur === k ? '' : 'data-act="equip" data-skill="' + winSel.sk + '" data-slot="' + k + '"') + '>' + k + ' 칸</div>').join('') + '</div>';
+    if (cur) tail += '<div class="uwb-btn" data-act="unequip" data-slot="' + cur + '">장착 해제</div>';
     return '<div class="uwb-dt">' + (SK_ICON[winSel.sk] || '✦') + ' ' + info.name + '</div><div class="uwb-dsc">' + info.desc + '</div>' + tail;
   };
   const wEquip = () => {
@@ -2149,8 +2149,8 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     if (act) {
       const a = act.getAttribute('data-act');
       if (a === 'learn') socket.emit('learn', { id: act.getAttribute('data-id') });
-      else if (a === 'equip') socket.emit('equip', { skill: act.getAttribute('data-skill') });
-      else if (a === 'unequip') socket.emit('equip', { skill: null });
+      else if (a === 'equip') socket.emit('equip', { skill: act.getAttribute('data-skill'), slot: act.getAttribute('data-slot') });
+      else if (a === 'unequip') socket.emit('equip', { skill: null, slot: act.getAttribute('data-slot') });
       else if (a === 'wear') socket.emit('wear', { id: act.getAttribute('data-id') });
       return;
     }
@@ -3390,22 +3390,24 @@ body.tw-open .toast{z-index:90}
   });
 
   // ---------- 스킬 (E / R / T) ----------
-  // 지금은 E = 휩쓸기만 있고 R·T 는 빈 칸이에요. 스킬을 더하려면 SKILL_SLOTS 의 id 를 채우고 useSkill 에 동작을 넣으면 돼요.
+  // E·R·T 세 칸에는 스킬 창에서 배운 스킬을 아무 칸에나 장착할 수 있어요 (서버가 칸 정보를 보내줘요: 'skills' 이벤트).
   // 실제 피해·범위·쿨타임 확정은 서버(server.js 'skill' + goblin-ai.mjs SKILLS). 여기는 입력·모션·이펙트·쿨타임 표시.
   const SKILL_SLOTS = [
     { key: 'Q', id: 'dash', name: '대쉬', cd: 1, img: '/ui/dash_btn.png' },   // 대쉬는 아래 "대쉬 (Q)" 구역 참고
-    { key: 'E', id: 'sweep', name: '휩쓸기', cd: 10 },   // cd = 쿨타임(초). 서버 값(goblin-ai.mjs SKILLS.sweep.COOLDOWN)과 같게
-    { key: 'R', id: null, name: '없음', cd: 0 },   // R = E 칸 바로 아래 칸: 스킬 창에서 장착한 스킬(내려찍기)이 들어와요
+    { key: 'E', id: null, name: '없음', cd: 0 },   // cd = 쿨타임(초). 장착한 스킬의 값(items.mjs SKILL_INFO)을 따라가요
+    { key: 'R', id: null, name: '없음', cd: 0 },
     { key: 'T', id: null, name: '없음', cd: 0 },
   ];
   const SKILLBAR_PC_SCALE = 2.5;  // 컴퓨터(키보드 모드)에서 스킬 칸 크기 배율. 화면 높이를 넘지 않게 자동으로 줄여요
   const skillReadyAt = {};        // 스킬 id -> 다시 쓸 수 있는 시각(performance.now 기준)
   let refreshSkillBar = null;   // 스킬 칸 이름 갱신 (아래 스킬 칸 만들 때 채움)
-  function applySlotR() {   // 서버가 알려준 장착 정보를 R 칸에 반영
-    const def = SKILL_SLOTS.find((x) => x.key === 'R'), info = slotRSkill && SKILL_INFO[slotRSkill];
-    def.id = info ? slotRSkill : null;
-    def.name = info ? info.name : '없음';
-    def.cd = info ? info.cd : 0;
+  function applySlots() {   // 서버가 알려준 장착 정보를 E·R·T 칸에 반영
+    for (const k of SKILL_SLOT_KEYS) {
+      const def = SKILL_SLOTS.find((x) => x.key === k), id = slotSkills[k], info = id && SKILL_INFO[id];
+      def.id = info ? id : null;
+      def.name = info ? info.name : '없음';
+      def.cd = info ? info.cd : 0;
+    }
     if (refreshSkillBar) refreshSkillBar();
   }
   let slamFxMine = null, slamFxRemote = null;   // 내려찍기 연출 (노란 네모 + 땅 조각). 남의 것은 따로
@@ -3425,20 +3427,17 @@ body.tw-open .toast{z-index:90}
     .then((m) => { skillFx = m.createSkillFx(scene); })
     .catch((err) => console.error('스킬 이펙트 로드 실패:', err));
 
-  // ---------- 직업 전용 스킬 (T 칸) ----------
-  // 전직하면 T 칸에 직업 스킬이 들어와요. 피해·범위·쿨타임은 서버(server.js 'jobskill' + jobs.mjs), 여기는 입력과 연출·쿨타임 표시.
-  function applySlotT() {
-    const def = SKILL_SLOTS.find((x) => x.key === 'T'), sk = JOB_SKILLS_ENABLED && myJob && JOBS[myJob] ? JOBS[myJob].skill : null;   // JOB_SKILLS_ENABLED 가 false 면 T 칸은 늘 비어 있음
-    def.id = sk ? sk.id : null;
-    def.name = sk ? sk.name : '없음';
-    def.cd = sk ? sk.cd : 0;
-    if (refreshSkillBar) refreshSkillBar();
-  }
+  // ---------- 직업 ----------
   socket.on('job', (d) => {
     myJob = d && JOBS[d.job] ? d.job : null;
-    applySlotT();
+    applySlots();
     if (scrEl.classList.contains('open')) renderScr();
   });
+  // 직업 기본 스킬 이펙트 (강타·파이어볼·돌진)
+  let jobSkillFx = null;
+  import('./job-skill-fx.js')
+    .then((m) => { jobSkillFx = m.createJobSkillFx(scene); })
+    .catch((err) => console.error('직업 스킬 이펙트 로드 실패:', err));
   let jobFx = null;
   import('./job-fx.js')
     .then((m) => { jobFx = m.createJobFx(scene, T); })
@@ -3455,6 +3454,7 @@ body.tw-open .toast{z-index:90}
   const DASH = { dist: 5, time: 0.18, cd: 1.0 };
   const dashProfile = (u) => u * (1.4 - 0.4 * u);   // 시작이 빠르고 끝이 부드러운 이동 곡선 (skill-fx.js 의 dashProfile 과 같게)
   let dashT = 0;                       // 남은 대쉬 시간(초). 0 이면 대쉬 중 아님
+  let dashDistCur = DASH.dist, dashTimeCur = DASH.time;   // 지금 이동 중인 대쉬의 거리·시간 (Q 대쉬는 기본값, 도적 돌진은 더 길고 순식간)
   let dashDX = 0, dashDZ = 1;          // 대쉬 방향 (월드, 길이 1)
   let dashPitch = 0, dashRoll = 0;     // 몸 기울기 목표 (앞으로 숙임 / 옆으로 기움)
   let dashLean = 0;                    // 기울기 적용 정도 (0~1, 부드럽게 변함)
@@ -3469,7 +3469,7 @@ body.tw-open .toast{z-index:90}
     let dx, dz;
     if (dashInLen > 0.01) { dx = dashInX / dashInLen; dz = dashInZ / dashInLen; }
     else { dx = Math.sin(me.ry); dz = Math.cos(me.ry); }
-    dashDX = dx; dashDZ = dz; dashT = DASH.time;
+    dashDX = dx; dashDZ = dz; dashDistCur = DASH.dist; dashTimeCur = DASH.time; dashT = dashTimeCur;
     skillReadyAt.dash = now + DASH.cd * 1000;
     if (shiftLock) {   // 시점 고정: 바라보는 방향 기준으로 앞/옆 기울기 계산
       dashPitch = 0.5 * (dx * Math.sin(me.ry) + dz * Math.cos(me.ry));
@@ -3486,58 +3486,129 @@ body.tw-open .toast{z-index:90}
     try { skillFx.playDash(remote.g.position.x, remote.g.position.y, remote.g.position.z, d.dx, d.dz); } catch (err) { console.error('대쉬 이펙트 오류:', err); }
   });
 
+  // ---------- 직업 기본 스킬 상태 ----------
+  let rushWind = 0;                        // 돌진 자세를 잡는 남은 시간(초). 이 동안은 움직일 수 없어요
+  let fbCast = null, msCast = null;        // 서버가 사거리를 알려주면 이어서 그리는 파이어볼·다중 발사 (시전 시각·위치를 기억)
+  const myMana = () => (Number.isFinite(PLAYER.mp) ? PLAYER.mp : 0);
+  const SK_DENY = { warrior: '검사는 마법 스킬을 쓸 수 없어요', mage: '마법사는 검 스킬을 쓸 수 없어요' };
+
+  function startRush() {   // 돌진: RUSH.WINDUP 초 자세 → 앞으로 RUSH.DIST m 를 순식간에 이동 (대쉬와 같은 충돌 검사)
+    rushWind = RUSH.WINDUP;
+    if (jobSkillFx) { try { jobSkillFx.rushWind(me.x, me.y, me.z, me.ry, RUSH.WINDUP); } catch (err) { console.error('돌진 이펙트 오류:', err); } }
+    const ry = me.ry;
+    setTimeout(() => {
+      rushWind = 0;
+      if (dead || held) return;
+      const x0 = me.x, z0 = me.z, y0 = me.y;
+      dashDX = Math.sin(ry); dashDZ = Math.cos(ry);
+      dashDistCur = RUSH.DIST; dashTimeCur = 0.09; dashT = dashTimeCur;
+      dashPitch = 0.5; dashRoll = 0;
+      setTimeout(() => { if (jobSkillFx) { try { jobSkillFx.rushDash(x0, z0, me.x, me.z, y0); } catch (err) { console.error('돌진 이펙트 오류:', err); } } }, dashTimeCur * 1000 + 40);
+    }, RUSH.WINDUP * 1000);
+  }
+
   function useSkill(key) {
     const def = SKILL_SLOTS.find((s) => s.key === key);
     if (!def) return;
-    if (uiOpen || dead || held) return;
+    if (uiOpen || dead || held || rushWind > 0) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
-    if (key === 'T' && myJob && JOBS[myJob] && def.id === JOBS[myJob].skill.id) {   // 직업 전용 스킬: 검이 없어도 씀
-      if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
-      skillReadyAt[def.id] = performance.now() + def.cd * 1000;
-      socket.emit('jobskill', { id: def.id });
-      if (jobFx) { try { jobFx.play(def.id, myAvatar.position.x, myAvatar.position.y, myAvatar.position.z, me.ry); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); } }
-      if ((def.id === 'rage' || def.id === 'shadow') && isWeaponEquipped(myRig)) startWeaponSweep(myRig);   // 검을 들고 있으면 휘두르는 모션도
-      return;
-    }
-    if (!skillAllowed(myJob, def.id)) { toast(myJob === 'mage' ? '마법사는 검 스킬을 쓸 수 없어요' : '검사는 마법 스킬을 쓸 수 없어요'); return; }
-    if (!isWeaponEquipped(myRig)) return;   // 검을 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
+    if (!skillAllowed(myJob, def.id)) { toast(SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요'); return; }
+    if (!isWeaponEquipped(myRig)) return;   // 무기를 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
+    const bowOn = gearEq.weapon === 'wooden_bow';
+    if (def.id === 'multishot' ? !bowOn : bowOn) return;   // 다중 발사는 활로만, 나머지 스킬은 활로 못 써요
     const left = (skillReadyAt[def.id] || 0) - performance.now();
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
+    const px = myAvatar.position.x, py = myAvatar.position.y, pz = myAvatar.position.z;
+    const cool = () => { skillReadyAt[def.id] = performance.now() + def.cd * 1000; };
     if (def.id === 'sweep') {
       if (!startWeaponSweep(myRig)) return;          // 장착/해제 모션 중이면 못 씀 (쿨타임도 안 씀)
-      skillReadyAt.sweep = performance.now() + def.cd * 1000;
+      cool();
       socket.emit('skill', { id: 'sweep' });
-      if (skillFx) { try { skillFx.play('sweep', myAvatar.position.x, myAvatar.position.y, myAvatar.position.z, me.ry); } catch (err) { console.error('스킬 이펙트 오류:', err); } }
-    }
-    if (def.id === 'slam') {   // 내려찍기: 노란 네모가 뜨고 SLAM.DELAY 초 뒤 땅을 찍음 (피해는 서버가 확정)
+      if (skillFx) { try { skillFx.play('sweep', px, py, pz, me.ry); } catch (err) { console.error('스킬 이펙트 오류:', err); } }
+    } else if (def.id === 'smash') {   // 강타: 검을 위에서 아래로 내리침
+      if (!startWeaponSkill(myRig, 'smash')) return;
+      cool();
+      socket.emit('skill', { id: 'smash' });
+      if (jobSkillFx) { try { jobSkillFx.smash(px, py, pz, me.ry); } catch (err) { console.error('강타 이펙트 오류:', err); } }
+    } else if (def.id === 'slam') {   // 내려찍기: 노란 네모가 뜨고 SLAM.DELAY 초 뒤 땅을 찍음 (피해는 서버가 확정)
       if (!startWeaponSlam(myRig)) return;
-      skillReadyAt.slam = performance.now() + def.cd * 1000;
+      cool();
       socket.emit('skill', { id: 'slam' });
       if (slamFxMine) { try { slamFxMine.start(me.x, me.z, me.ry); } catch (err) { console.error('내려찍기 이펙트 오류:', err); } }
-    }
-    if (def.id === 'radiance') {   // 광휘: 빛을 모았다가 사방으로 터뜨려요 (피해·실명은 서버가 확정)
-      skillReadyAt.radiance = performance.now() + def.cd * 1000;
+    } else if (def.id === 'radiance') {   // 광휘: 빛을 모았다가 사방으로 터뜨려요 (피해·실명은 서버가 확정)
+      cool();
       socket.emit('skill', { id: 'radiance' });
-      if (mobFx) { try { mobFx.radiance(myAvatar.position.x, myAvatar.position.y, myAvatar.position.z); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
+      if (mobFx) { try { mobFx.radiance(px, py, pz); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
+    } else if (def.id === 'fireball') {   // 파이어볼: 마나를 쓰고, 앞에 빨간 마법진 → 불덩이 (사거리는 서버가 'fbd' 로 알려줘요)
+      if (myMana() < FIREBALL.MP) { toast('마나가 부족해요'); return; }
+      if (!startWeaponSkill(myRig, 'cast')) return;
+      cool();
+      fbCast = { t: performance.now(), x: px, y: py, z: pz, ry: me.ry };
+      socket.emit('skill', { id: 'fireball' });
+    } else if (def.id === 'rush') {   // 돌진
+      if (!startWeaponSkill(myRig, 'rush')) return;
+      cool();
+      socket.emit('skill', { id: 'rush' });
+      startRush();
+    } else if (def.id === 'multishot') {   // 다중 발사: 화살 3발 (사거리는 서버가 'msd' 로 알려줘요)
+      if (!startWeaponSkill(myRig, 'multishot')) return;
+      cool();
+      msCast = { t: performance.now(), x: px, y: py, z: pz, ry: me.ry };
+      socket.emit('skill', { id: 'multishot' });
     }
   }
+  socket.on('fbd', (d) => {   // 내 파이어볼이 날아갈 거리
+    if (!fbCast || !jobSkillFx || !d) return;
+    const el = (performance.now() - fbCast.t) / 1000, c0 = fbCast; fbCast = null;
+    try { jobSkillFx.fireball(c0.x, c0.y, c0.z, c0.ry, d.d, Math.max(0.05, FIREBALL.CHARGE - el), FIREBALL.SPEED); } catch (err) { console.error('파이어볼 이펙트 오류:', err); }
+  });
+  const shootMulti = (x, y, z, ry, ds, delay) => {   // 화살 3발: 정면 + 양옆으로 벌어져 나감
+    const mid = (MULTISHOT.COUNT - 1) / 2;
+    setTimeout(() => {
+      if (!arrowFx) return;
+      for (let i = 0; i < MULTISHOT.COUNT; i++) {
+        try { arrowFx.spawn(x, y + 1.7, z, ry + (i - mid) * MULTISHOT.SPREAD_DEG * Math.PI / 180, ds && Number.isFinite(ds[i]) ? ds[i] : null); } catch (err) { /* 무시 */ }
+      }
+    }, Math.max(0, delay * 1000));
+  };
+  socket.on('msd', (d) => {   // 내 다중 발사 화살이 날아갈 거리들
+    if (!msCast || !d) return;
+    const el = (performance.now() - msCast.t) / 1000, c0 = msCast; msCast = null;
+    shootMulti(c0.x, c0.y, c0.z, c0.ry, d.d, MULTISHOT.LAUNCH - el);
+  });
 
   // 다른 플레이어가 쓴 스킬 (모션 + 이펙트)
   socket.on('skillfx', (d) => {
     const remote = d && remotes.get(d.id);
-    if (remote && d.skill === 'slam') {   // 다른 플레이어의 내려찍기
-      startWeaponSlam(remote.g.userData.rig, true);
+    if (!remote) return;
+    const rig = remote.g.userData.rig, rp = remote.g.position;
+    const ry = Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y;
+    if (d.skill === 'slam') {   // 다른 플레이어의 내려찍기
+      startWeaponSlam(rig, true);
       if (slamFxRemote && Number.isFinite(d.x) && Number.isFinite(d.z) && Number.isFinite(d.ry)) { try { slamFxRemote.start(d.x, d.z, d.ry); } catch (err) { console.error('내려찍기 이펙트 오류:', err); } }
-      return;
+    } else if (d.skill === 'radiance') {   // 다른 플레이어의 광휘
+      if (mobFx && Number.isFinite(d.x) && Number.isFinite(d.z)) { try { mobFx.radiance(d.x, Number.isFinite(d.y) ? d.y : rp.y, d.z); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
+    } else if (d.skill === 'smash') {
+      startWeaponSkill(rig, 'smash', true);
+      if (jobSkillFx) { try { jobSkillFx.smash(rp.x, rp.y, rp.z, remote.g.rotation.y); } catch (err) { console.error('강타 이펙트 오류:', err); } }
+    } else if (d.skill === 'fireball') {
+      startWeaponSkill(rig, 'cast', true);
+      if (jobSkillFx) { try { jobSkillFx.fireball(rp.x, rp.y, rp.z, ry, d.d, FIREBALL.CHARGE, FIREBALL.SPEED); } catch (err) { console.error('파이어볼 이펙트 오류:', err); } }
+    } else if (d.skill === 'rush') {
+      startWeaponSkill(rig, 'rush', true);
+      if (jobSkillFx) {
+        const x0 = rp.x, z0 = rp.z, y0 = rp.y;
+        try { jobSkillFx.rushWind(x0, y0, z0, ry, RUSH.WINDUP); } catch (err) { console.error('돌진 이펙트 오류:', err); }
+        setTimeout(() => { try { jobSkillFx.rushDash(x0, z0, x0 + Math.sin(ry) * RUSH.DIST, z0 + Math.cos(ry) * RUSH.DIST, y0); } catch (err) { console.error('돌진 이펙트 오류:', err); } }, RUSH.WINDUP * 1000);
+      }
+    } else if (d.skill === 'multishot') {
+      startWeaponSkill(rig, 'multishot', true);
+      shootMulti(rp.x, rp.y, rp.z, ry, d.d, MULTISHOT.LAUNCH);
+    } else if (d.skill === 'sweep') {
+      startWeaponSweep(rig, true);
+      if (skillFx) { try { skillFx.play('sweep', rp.x, rp.y, rp.z, remote.g.rotation.y); } catch (err) { console.error('스킬 이펙트 오류:', err); } }
     }
-    if (remote && d.skill === 'radiance') {   // 다른 플레이어의 광휘
-      if (mobFx && Number.isFinite(d.x) && Number.isFinite(d.z)) { try { mobFx.radiance(d.x, Number.isFinite(d.y) ? d.y : remote.g.position.y, d.z); } catch (err) { console.error('광휘 이펙트 오류:', err); } }
-      return;
-    }
-    if (!remote || d.skill !== 'sweep') return;
-    startWeaponSweep(remote.g.userData.rig, true);
-    if (skillFx) { try { skillFx.play('sweep', remote.g.position.x, remote.g.position.y, remote.g.position.z, remote.g.rotation.y); } catch (err) { console.error('스킬 이펙트 오류:', err); } }
   });
 
   // 화면의 스킬 칸 (참고 이미지 스타일, 오른쪽 끝 화면 가운데 위쪽)
@@ -3935,8 +4006,9 @@ body.tw-open .toast{z-index:90}
   });
   socket.on('skills', (d) => {   // 배운 스킬 + R 칸 장착 상태 (서버가 정함)
     learnedSk = d && Array.isArray(d.learned) ? d.learned.filter((id) => SKILL_INFO[id]) : [];
-    slotRSkill = d && d.slotR && SKILL_INFO[d.slotR] && learnedSk.includes(d.slotR) ? d.slotR : null;
-    applySlotR();
+    slotSkills = { E: null, R: null, T: null };
+    for (const k of SKILL_SLOT_KEYS) { const id = d && d.slots && d.slots[k]; slotSkills[k] = id && SKILL_INFO[id] && learnedSk.includes(id) ? id : null; }
+    applySlots();
     if (winOpenNow()) renderWin();
   });
   socket.emit('sync');   // 위 핸들러가 준비됐으니 인벤토리·스킬 정보를 한 번 더 받음
@@ -3972,7 +4044,8 @@ body.tw-open .toast{z-index:90}
       inR = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     }
 
-    if (uiOpen || dead || held) { inF = 0; inR = 0; }
+    if (rushWind > 0) rushWind = Math.max(0, rushWind - dt);   // 돌진 자세를 잡는 동안은 제자리
+    if (uiOpen || dead || held || rushWind > 0) { inF = 0; inR = 0; }
     const mag = Math.min(1, Math.hypot(inF, inR));
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
@@ -3999,9 +4072,9 @@ body.tw-open .toast{z-index:90}
 
     if (dashT > 0) {
       // 대쉬 중: 입력 대신 대쉬 방향으로 이동 (작은 걸음으로 쪼개서 충돌 검사 → 벽을 뚫지 않음)
-      const u0 = 1 - dashT / DASH.time;
-      const u1 = Math.min(1, u0 + dt / DASH.time);
-      const total = DASH.dist * (dashProfile(u1) - dashProfile(u0));
+      const u0 = 1 - dashT / dashTimeCur;
+      const u1 = Math.min(1, u0 + dt / dashTimeCur);
+      const total = dashDistCur * (dashProfile(u1) - dashProfile(u0));
       const nSub = Math.max(1, Math.ceil(total / 0.35)), sd = total / nSub;
       const CRd = 0.4 * CHAR_SCALE;
       let px = me.x, pz = me.z;
@@ -4336,6 +4409,7 @@ body.tw-open .toast{z-index:90}
     if (mobFx) { try { mobFx.update(dt); } catch (err) { console.error('몬스터 상태이상 이펙트 오류:', err); mobFx = null; } }
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
+    if (jobSkillFx) { try { jobSkillFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); jobSkillFx = null; } }
     if (orbFx) { try { orbFx.update(dt); } catch (err) { console.error('마나 구체 연출 오류:', err); orbFx = null; } }
     if (arrowFx) { try { arrowFx.update(dt); } catch (err) { console.error('화살 연출 오류:', err); arrowFx = null; } }
     if (jobFx) { try { jobFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류 (이펙트만 끕니다):', err); jobFx = null; } }
