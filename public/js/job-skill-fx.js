@@ -11,7 +11,7 @@ import * as THREE from 'three';
 // ============================================================
 export const JOB_FX = {
   FIRE_CHARGE: 0.5, FIRE_SPEED: 24,   // items.mjs 의 FIREBALL.CHARGE / SPEED 와 같게 (main.js 가 값을 넘겨줘요)
-  CIRCLE_R: 0.55, CIRCLE_AHEAD: 1.5, CIRCLE_H: 1.3,   // 마법진 반지름 · 몸 앞 거리 · 높이
+  CIRCLE_R: 0.7, CIRCLE_AHEAD: 1.5, CIRCLE_H: 1.6,   // 마법진 반지름 · 몸 앞 거리 · 높이
 };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
