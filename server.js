@@ -1372,6 +1372,25 @@ io.on('connection', (socket) => {
     reply(true, '퀘스트 완료! 이제 ' + J.name + '(으)로 전직할 수 있어요.' + got);
   });
   // 전직: 마을 전직 NPC 가까이에서 직업을 고르면 바뀌어요 (레벨 JOB_LEVEL_REQ 이상, 언제든 다른 직업으로 변경 가능)
+  // 이미 그 직업인 사람이 NPC 에게 기본 스킬을 받으러 올 때 (스킬 시스템이 생기기 전에 전직한 사람용). 이미 배웠으면 안내만 해요
+  socket.on('job:skill', (d) => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !JOBS_MOD || !ITEMS_MOD || !d || typeof d.job !== 'string') return;
+    const J = JOBS_MOD.JOBS[d.job], npc = JOBS_MOD.JOB_NPCS[d.job];
+    if (!J || !npc || p.job !== d.job) return;
+    const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
+    if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
+    const sk = ITEMS_MOD.JOB_FIRST_SKILL[d.job];
+    if (!sk || !ITEMS_MOD.SKILL_INFO[sk]) return;
+    if (p.learned.includes(sk)) return reply(false, '이미 「' + ITEMS_MOD.SKILL_INFO[sk].name + '」을(를) 배웠어요. 스킬 창에서 장착할 수 있어요.');
+    p.learned.push(sk);
+    p.slots = p.slots || { E: null, R: null, T: null };
+    let putKey = null;
+    if (!Object.values(p.slots).includes(sk)) { putKey = ITEMS_MOD.SKILL_SLOT_KEYS.find((k) => !p.slots[k]) || null; if (putKey) p.slots[putKey] = sk; }
+    saveProfile(p); sendSkills(p);
+    reply(true, (J.congrats || '') + '\n\n★ 스킬 「' + ITEMS_MOD.SKILL_INFO[sk].name + '」을(를) 배웠습니다!' + (putKey ? ' (' + putKey + ' 칸에 장착해 뒀어요)' : ' 스킬 창에서 원하는 칸에 장착하세요.'));
+  });
+
   socket.on('job:change', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !JOBS_MOD || !d || typeof d.job !== 'string') return;
