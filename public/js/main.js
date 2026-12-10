@@ -20,7 +20,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=14';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=14';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -3007,14 +3007,15 @@ body.tw-open .toast{z-index:90}
     const J = JOBS[talkJob];
     if (talkMode === 'jskill') return '[T 키 전용 스킬] ' + J.skill.name + '\n' + J.skill.desc;
     if (talkMode === 'jmsg') return jobMsg;
-    if (myJob === talkJob) return '이미 ' + J.name + '이군요. 그 길을 계속 걸어가세요.\n(현재 직업: ' + jobCur() + ')';
+    if (myJob === talkJob) return (JOB_FIRST_SKILL[talkJob] && !learnedSk.includes(JOB_FIRST_SKILL[talkJob]) ? '이미 ' + J.name + '이군요. 아직 기본 스킬을 배우지 않았네요. 아래에서 받아 가세요.' : '이미 ' + J.name + '이군요. 그 길을 계속 걸어가세요.') + '\n(현재 직업: ' + jobCur() + ')';
     return J.intro + '\n\n' + (jqFreePass ? '(전직 퀘스트 없이 바로 전직할 수 있어요 · Lv.' + JOB_LEVEL_REQ + ' 이상)' : jqInfo(talkJob)) + '\n(현재 직업: ' + jobCur() + ')';
   }
   function jobTalkChoices() {
     const J = JOBS[talkJob], jst = myJq[talkJob];
     // 전직 퀘스트: 받기 → 진행 → 완료 → 전직 (한 번 완료하면 언제든 다시 전직 가능)
     const gv = JOB_QUESTS[talkJob] && JOB_QUESTS[talkJob].give, lost = gv && ITEMS[gv] && !invItems.some((i) => i.id === gv) && gearEq.weapon !== gv;   // 퀘스트 무기를 잃어버렸으면 다시 받을 수 있어요
-    const take = myJob === talkJob ? [] : jqFreePass ? [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
+    const fsk = JOB_FIRST_SKILL[talkJob];   // 이미 이 직업인데 기본 스킬을 아직 못 받았으면 여기서 받을 수 있어요
+    const take = myJob === talkJob ? (fsk && !learnedSk.includes(fsk) ? [{ t: '기본 스킬을 배우고 싶습니다', a: 'jlearn' }] : []) : jqFreePass ? [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }] : !jst ? [{ t: '전직 퀘스트 받기', a: 'jq_accept' }] : jst.st === 'active' ? [{ t: '퀘스트 완료하기', a: 'jq_complete' }, ...(lost ? [{ t: ITEMS[gv].name + ' 다시 받기', a: 'jq_accept' }] : [])] : [{ t: J.name + '(으)로 전직하겠습니다', a: 'jtake' }];
     if (talkMode === 'jskill') return [...take, { t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     if (talkMode === 'jmsg') return [{ t: '처음으로', a: 'jback' }, { t: '그만 이야기하기', a: 'close' }];
     return [...take, ...(JOB_SKILLS_ENABLED ? [{ t: '전용 스킬이 궁금합니다', a: 'jskill' }] : []), { t: '그만 이야기하기', a: 'close' }];
@@ -3022,6 +3023,7 @@ body.tw-open .toast{z-index:90}
   function jobTalkAct(a) {
     if (a === 'jback') { talkMode = 'jintro'; renderTalk(); return; }
     if (a === 'jskill') { talkMode = 'jskill'; renderTalk(); return; }
+    if (a === 'jlearn') { if (talkPending) return; talkPending = 'job'; socket.emit('job:skill', { job: talkJob }); return; }
     if (a === 'jq_accept' || a === 'jq_complete') { if (talkPending) return; talkPending = 'job'; socket.emit(a === 'jq_accept' ? 'jq:accept' : 'jq:complete', { job: talkJob }); return; }   // 거리·레벨·조건은 서버가 확인하고 job:result 로 답해요
     if (a === 'jtake') { if (talkPending) return; talkPending = 'job'; socket.emit('job:change', { job: talkJob }); }   // 레벨·거리는 서버가 확인하고 job:result 로 답해요
   }
