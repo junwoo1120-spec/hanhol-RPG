@@ -28,34 +28,86 @@ export const RADIANCE = {
   MP_MUL: 0.5,   // 피해 = 내 최대 마나 × 0.5
 };
 
+// ---------- 직업 기본 스킬 (전직 NPC 가 전직을 축하하며 줘요) ----------
+// 피해 숫자는 '기본 피해'예요. 쓰는 사람의 공격력 배율(스탯·무기)이 곱해져요. 쿨타임·마나·범위는 전부 여기 숫자만 바꾸면 돼요 (서버와 화면이 같이 읽어요)
+export const SMASH = {        // 검사 '강타': 검을 위에서 아래로 내리쳐 앞쪽 부채꼴을 때려요
+  DAMAGE: 10, COOLDOWN: 8, REACH: 4.4, ARC_DEG: 120,
+  DELAY: 0.36,                // 모션이 시작되고 실제로 맞는 순간(검이 아래로 내리쳐지는 순간)까지(초) — weapon.js 의 강타 모션 타이밍과 맞춤
+};
+export const FIREBALL = {     // 마법사 '파이어볼': 앞에 작은 빨간 마법진이 생기고 불덩이가 날아가요 (마나를 쓰는 스킬)
+  DAMAGE: 10, COOLDOWN: 7, MP: 15,
+  CHARGE: 0.5,                // 마법진이 생기고 불덩이가 나갈 때까지(초)
+  RANGE: 24, SPEED: 24, HALF_W: 1.0, BODY: 1.0,   // 사거리(m) · 날아가는 속도(m/초) · 판정 폭 · 몬스터 몸집 여유
+};
+export const RUSH = {         // 도적 '돌진': WINDUP 초 동안 자세를 잡고, 앞으로 DIST m 순간이동하듯 돌진해요. 지나간 길(폭 2×HALF_W m)이 전부 히트박스
+  DAMAGE: 11, COOLDOWN: 6, WINDUP: 0.5, DIST: 9, HALF_W: 1.4,
+};
+export const MULTISHOT = {    // 궁수 '다중 발사': 화살 3발을 한꺼번에 (각 화살이 DAMAGE 피해)
+  DAMAGE: 8, COOLDOWN: 6, COUNT: 3, SPREAD_DEG: 9,   // 가운데 화살은 정면, 양옆 화살은 이 각도만큼 벌어져요
+  LAUNCH: 0.2,                // 모션이 시작되고 화살이 손을 떠날 때까지(초)
+};
+export const SKILL_SLOT_KEYS = ['E', 'R', 'T'];   // 스킬을 장착하는 칸 (어떤 스킬이든 어느 칸에나 끼울 수 있어요)
+export const STAFF_WEAPONS = ['wooden_staff', 'mana_staff', 'skull_staff'];   // 지팡이: 공격력 배율은 '마나를 쓰는 스킬'(마나 구체·파이어볼 등)에만 적용돼요
+export const isStaff = (w) => STAFF_WEAPONS.includes(w);
+// 직업별 첫 스킬 (전직하면 받아요)
+export const JOB_FIRST_SKILL = { warrior: 'smash', mage: 'fireball', rogue: 'rush', archer: 'multishot' };
+
 // 스킬은 직업 전용: 검 스킬(휩쓸기·내려찍기)은 검사만, 마법 스킬(광휘)은 마법사만. (초보자·궁수·도적은 제한 없음)
-export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage' };
-export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬' };
+// 직업 기본 스킬(강타·파이어볼·돌진·다중 발사)은 그 직업만 써요.
+export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer' };
+const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot'];
+export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬', rogue: '도적 스킬', archer: '궁수 스킬' };
 export function skillAllowed(job, id) {
   const owner = SKILL_JOB[id];
   if (!owner) return true;
+  if (STRICT_SKILLS.includes(id)) return job === owner;   // 직업 기본 스킬은 그 직업만
   if (job === 'mage' || job === 'warrior') return job === owner;   // 마법사는 마법 스킬만, 검사는 검 스킬만
   return true;
 }
 
-// 스킬 목록. slot = 장착하는 칸 (E 칸은 휩쓸기 고정, R 칸이 바로 그 아래 칸)
+// 스킬 목록. 어떤 스킬이든 E·R·T 중 원하는 칸에 장착할 수 있어요. cd = 쿨타임(초), mana = 쓰는 마나(마나를 쓰는 스킬만 지팡이 공격력 보너스를 받아요)
 export const SKILL_INFO = {
   sweep: {
-    name: '휩쓸기', slot: 'E', base: true, cd: 10,
-    desc: '검을 크게 휘둘러 앞쪽 넓은 부채꼴 안의 모든 몬스터에게 평타의 2.5배 피해를 줍니다.<br>(기본 스킬 · E 칸에 고정 · 쿨타임 10초)',
+    name: '휩쓸기', cd: 10,
+    desc: '검을 크게 휘둘러 앞쪽 넓은 부채꼴 안의 모든 몬스터에게 평타의 2.5배 피해를 줍니다.<br>(쿨타임 10초)<br>' +
+      '<span style="color:#7a5a30">스킬북으로 배우는 스킬</span>',
+  },
+  smash: {
+    name: '강타', cd: SMASH.COOLDOWN,
+    desc: '검을 높이 들었다가 위에서 아래로 힘껏 내리쳐 앞쪽 부채꼴 안의 모든 몬스터에게 <b>' + SMASH.DAMAGE + '</b>의 피해를 줍니다.<br>' +
+      '쿨타임 ' + SMASH.COOLDOWN + '초<br>' +
+      '<span style="color:#7a5a30">검사의 기본 스킬</span>',
+  },
+  fireball: {
+    name: '파이어볼', cd: FIREBALL.COOLDOWN, mana: FIREBALL.MP,
+    desc: '앞에 작은 빨간 마법진을 만들고, 그 안에서 불덩이를 쏘아 보냅니다. 가장 먼저 맞은 몬스터에게 <b>' + FIREBALL.DAMAGE + '</b>의 피해를 줍니다.<br>' +
+      '마나 ' + FIREBALL.MP + ' 소모 · 쿨타임 ' + FIREBALL.COOLDOWN + '초<br>' +
+      '<span style="color:#7a5a30">마법사의 기본 스킬 · 마나를 쓰는 스킬이라 지팡이 공격력 보너스를 받아요</span>',
+  },
+  rush: {
+    name: '돌진', cd: RUSH.COOLDOWN,
+    desc: RUSH.WINDUP + '초 동안 자세를 잡았다가 앞으로 ' + RUSH.DIST + 'm 순간이동하듯 돌진합니다. 지나간 길 위에 있던 모든 몬스터에게 <b>' + RUSH.DAMAGE + '</b>의 피해를 줍니다.<br>' +
+      '자세를 잡는 동안은 움직일 수 없어요 · 쿨타임 ' + RUSH.COOLDOWN + '초<br>' +
+      '<span style="color:#7a5a30">도적의 기본 스킬</span>',
+  },
+  multishot: {
+    name: '다중 발사', cd: MULTISHOT.COOLDOWN,
+    desc: '화살 ' + MULTISHOT.COUNT + '발을 한꺼번에 쏩니다. 화살 하나하나가 <b>' + MULTISHOT.DAMAGE + '</b>의 피해를 줍니다. (정면 + 양옆으로 살짝 벌어져 나가요)<br>' +
+      '활을 들고 있어야 사용 · 쿨타임 ' + MULTISHOT.COOLDOWN + '초<br>' +
+      '<span style="color:#7a5a30">궁수의 기본 스킬</span>',
   },
   slam: {
-    name: '내려찍기', slot: 'R', cd: SLAM.COOLDOWN,
+    name: '내려찍기', cd: SLAM.COOLDOWN,
     desc: '검을 높이 들었다가 땅을 힘껏 내려찍습니다.<br>' +
       '쓰면 바닥에 노란 네모(' + SLAM.SIZE + 'm × ' + SLAM.SIZE + 'm)로 범위가 뜨고, ' + SLAM.DELAY + '초 뒤 땅이 부서지며 파편이 솟아오릅니다. 범위 안의 모든 몬스터에게 <b>' + SLAM.DAMAGE + '</b>의 피해를 줍니다.<br>' +
-      '쿨타임 ' + SLAM.COOLDOWN + '초 · 검을 들고 있어야 사용 · 장착 칸: R (E 칸 바로 아래)<br>' +
+      '쿨타임 ' + SLAM.COOLDOWN + '초 · 검을 들고 있어야 사용<br>' +
       '<span style="color:#7a5a30">오크 대전사의 기술을 책으로 익힌 스킬</span>',
   },
   radiance: {
-    name: '광휘', slot: 'R', cd: RADIANCE.COOLDOWN,
+    name: '광휘', cd: RADIANCE.COOLDOWN,
     desc: '몸 안의 빛을 모았다가 사방으로 터뜨립니다. ' + RADIANCE.CHARGE + '초 뒤 반지름 ' + RADIANCE.RANGE + 'm 안의 모든 몬스터에게 <b>내 최대 마나 × ' + RADIANCE.MP_MUL + '</b>의 피해를 주고, ' + RADIANCE.BLIND_SEC + '초 동안 <b>실명</b>시킵니다.<br>' +
       '실명된 몬스터는 눈이 노란 빛에 가려져 공격하지 못하고 제자리에서 빙글빙글 돌기만 해요.<br>' +
-      '쿨타임 ' + RADIANCE.COOLDOWN + '초 · 장착 칸: R (내려찍기와 같은 칸이라 둘 중 하나만 장착)<br>' +
+      '쿨타임 ' + RADIANCE.COOLDOWN + '초<br>' +
       '<span style="color:#7a5a30">우르카툼바의 빛 기술을 책으로 익힌 스킬</span>',
   },
 };
@@ -67,7 +119,12 @@ export const SKILL_INFO = {
 export const ITEMS = {
   book_slam: {
     name: '스킬북: 내려찍기', kind: 'skillbook', skill: 'slam', icon: '📕', label: '스킬북',
-    desc: '오크 대전사의 기술 \'내려찍기\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 R 칸에 장착할 수 있어요.<br>' +
+    desc: '오크 대전사의 기술 \'내려찍기\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br>' +
+      '<span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>',
+  },
+  book_sweep: {
+    name: '스킬북: 휩쓸기', kind: 'skillbook', skill: 'sweep', icon: '📘', label: '스킬북',
+    desc: '검을 수평으로 크게 휘두르는 기술 \'휩쓸기\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br>' +
       '<span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>',
   },
   rabbit_pelt: { name: '토끼 가죽', kind: 'material', icon: '🐰', img: '/ui/items/rabbit_pelt.png', label: '재료', desc: '토끼를 잡은 후 벗겨낸 가죽 입니다.' },
@@ -106,7 +163,7 @@ export const ITEMS = {
   mana_staff: { name: '마정석 지팡이', kind: 'gear', slot: 'weapon', weapon: 'mana_staff', dmg: 2, stack: false, icon: '🪄', label: '무기', note: '장착하면 들고 있는 무기가<br>마정석 지팡이로 바뀌어요.<br>공격력이 나무검의 2배예요.', desc: '골렘 코어와 마정석을 철 장식에 박아 만든 지팡이입니다.<br>끝의 커다란 수정이 푸르게 빛나요.' },
   // ----- 정글 부족 족장 '우르카툼바' 드랍 (LOOT.tribe) -----
   skull_staff: { name: '족장의 해골 지팡이', kind: 'gear', slot: 'weapon', weapon: 'skull_staff', dmg: 4.5, stack: false, icon: '💀', label: '무기', note: '장착하면 들고 있는 무기가<br>해골 지팡이로 바뀌어요.<br>마법 공격 데미지가 4.5배!<br>마법 공격이 맞은 몬스터는 10% 확률로<br>5초간 나약해져요.', desc: '정글 부족 족장 우르카툼바가 들고 있던 지팡이입니다.<br>뿔 달린 해골과 송곳니, 붉은 천이 달려 있어요.<br><br><b>· 착용 시 마법 공격 데미지 4.5배</b><br><b>· 마법 공격이 맞으면 10% 확률로 \'나약함\'</b><br>(5초간 상대의 공격력과 체력 -60%, 몸에 검은 기운이 감돌아요)' },
-  book_radiance: { name: '스킬북: 광휘', kind: 'skillbook', skill: 'radiance', icon: '📙', label: '스킬북', desc: '우르카툼바의 빛 기술 \'광휘\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 R 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>' },
+  book_radiance: { name: '스킬북: 광휘', kind: 'skillbook', skill: 'radiance', icon: '📙', label: '스킬북', desc: '우르카툼바의 빛 기술 \'광휘\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '가면' };
