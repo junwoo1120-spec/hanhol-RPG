@@ -37,6 +37,12 @@ const GRIP = {
   proc: { pos: [0, -0.055, 0],     tilt: [0, 0, 0] }
 };
 
+// 활은 Y축(길이 방향)으로 180도 돌려서 잡아요: 처음엔 시위가 앞(과녁 쪽)을 보고 활 몸통이 내 쪽을 봐서 거꾸로 들고 있는 것처럼 보였어요
+const BOW_GRIP = {
+  glb:  { pos: [-0.03, -0.045, 0], tilt: [0, Math.PI, 0] },
+  proc: { pos: [0, -0.055, 0],     tilt: [0, Math.PI, 0] }
+};
+
 // ---------- 작은 도우미 ----------
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -524,7 +530,7 @@ const WEAPONS = {
   mana_staff: { build: sharedManaStaff, grip: GRIP },   // 마정석 지팡이 (대장간 제작, 마법사 두 번째 지팡이). 모션은 나무검과 같음
   skull_staff: { build: sharedSkullStaff, grip: GRIP },   // 족장의 해골 지팡이 (우르카툼바 드랍). 모션은 나무검과 같음
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
-  wooden_bow: { build: sharedBow, grip: GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션
+  wooden_bow: { build: sharedBow, grip: BOW_GRIP },   // 나무 활 (궁수 전직 퀘스트). 평타가 화살을 쏘는 모션 (활 몸통이 앞으로 가고 시위가 내 쪽을 보도록 뒤집어 잡아요)
   orc_axe: { build: sharedAxe, grip: GRIP }   // 오크 도끼 (보스 드랍 장비). 모션은 아래 MOTION 표
 };
 const DEFAULT_WEAPON = 'wooden_sword';
@@ -639,6 +645,49 @@ const BOW_SHOT = {
   follow: [-1.05, 0.00, 0.55, -0.42, 0, 0.35, 0.45, 0.30, 0.15, 0.10, -0.15, 0]
 };
 MOTION.wooden_bow = { atk: { cooldown: 0.7, windup: 0.10, swing: 0.10, follow: 0.12, recover: 0.22, buffer: 0.15 }, slash: [BOW_SHOT, BOW_SHOT], sweepT: MOTION.wooden_sword.sweepT, sweep: MOTION.wooden_sword.sweep, slamT: null, slam: null };
+// ---------- 직업 기본 스킬 모션 (무기 종류와 상관없이 팔 자세만 덮어써요. 무기는 손에 붙어서 따라 움직여요) ----------
+//  강타(검사): 검을 머리 위로 번쩍 → 위에서 아래로 내리침 (서버 SMASH.DELAY 0.3초 = windup + swing/2 에 맞춤)
+//  시전(마법사 파이어볼): 지팡이 든 팔을 앞으로 쭉 뻗음 (불덩이는 FIREBALL.CHARGE 0.5초에 나가요)
+//  돌진(도적): 몸을 낮추고 팔을 뒤로 당겼다가(자세 잡기) 0.5초에 앞으로 찌르며 돌진
+//  다중 발사(궁수): 활을 앞으로 내밀고 시위를 당겼다가 놓음 (화살은 0.2초에 나가요)
+const SKILL_MOTION = {
+  smash: {
+    T: { windup: 0.22, swing: 0.16, follow: 0.16, recover: 0.26 }, cd: 0.8,
+    S: {
+      windup: [-2.50, 0.00, 0.60, -0.25, 0, 0.15,  -0.70, 0.00, 0,  -0.12, 0, 0],
+      mid:    [-1.50, 0.00, 0.80, -0.30, 0, 0.10,   0.40, 0.00, 0,   0.14, 0, 0],
+      end:    [-0.60, 0.00, 0.95, -0.10, 0, 0.10,   1.40, -0.30, 0,  0.34, 0, 0],
+      follow: [-0.60, 0.00, 0.95, -0.12, 0, 0.10,   1.40, -0.30, 0,  0.32, 0, 0]
+    }
+  },
+  cast: {
+    T: { windup: 0.38, swing: 0.24, follow: 0.28, recover: 0.26 }, cd: 1.0,
+    S: {
+      windup: [-0.95, 0.10, 0.55, -0.75, 0, 0.30,   0.45, 0.30, 0.15,   0.00, 0, 0],
+      mid:    [-1.55, 0.00, 0.45, -0.25, 0, 0.15,   0.85, 0.10, 0.05,   0.05, 0, 0],
+      end:    [-1.65, 0.00, 0.40, -0.10, 0, 0.10,   0.90, 0.10, 0.05,   0.08, 0, 0],
+      follow: [-1.65, 0.00, 0.40, -0.10, 0, 0.10,   0.90, 0.10, 0.05,   0.08, 0, 0]
+    }
+  },
+  rush: {
+    T: { windup: 0.36, swing: 0.28, follow: 0.16, recover: 0.28 }, cd: 1.0,
+    S: {
+      windup: [0.15, 0.30, 0.50, -0.55, 0, 0.20,   0.95, 0.20, 0,   0.55, -0.40, 0],
+      mid:    [0.25, 0.35, 0.50, -0.65, 0, 0.20,   0.95, 0.20, 0,   0.60, -0.45, 0],
+      end:    [-1.50, 0.00, 0.50, -0.10, 0, 0.10,   0.55, 0.00, 0,   0.30, 0.30, 0],
+      follow: [-1.45, 0.00, 0.50, -0.12, 0, 0.10,   0.55, 0.00, 0,   0.20, 0.20, 0]
+    }
+  },
+  multishot: {
+    T: { windup: 0.12, swing: 0.16, follow: 0.16, recover: 0.26 }, cd: 0.7,
+    S: {
+      windup: [-0.85, 0.15, 0.55, -0.90, 0, 0.35,   0.45, 0.30, 0.15,   0.04, 0.35, 0],
+      mid:    [-1.05, 0.05, 0.55, -0.45, 0, 0.35,   0.45, 0.30, 0.15,   0.08, -0.05, 0],
+      end:    [-1.10, 0.00, 0.55, -0.40, 0, 0.35,   0.45, 0.30, 0.15,   0.12, -0.18, 0],
+      follow: [-1.10, 0.00, 0.55, -0.42, 0, 0.35,   0.45, 0.30, 0.15,   0.12, -0.18, 0]
+    }
+  }
+};
 const motionOf = (wp) => MOTION[wp.kind] || MOTION[DEFAULT_WEAPON];
 const PROC_UPPER_Z = 0.61;   // 코드 캐릭터(fallback)는 팔이 곧게 내려가 있어서 GLB(A자 팔)보다 이만큼 덜 모음
 
@@ -742,7 +791,7 @@ export function startWeaponAttack(rig, remote = false, side = -1) {
 export function startWeaponSweep(rig, remote = false) {
   const wp = rig && rig.wp;
   if (!wp || !wp.want) return false;
-  if (wp.mode === WS.ATTACKING && (wp.sweep || wp.slam)) return false;   // 이미 스킬 모션 중
+  if (wp.mode === WS.ATTACKING && (wp.sweep || wp.slam || wp.sk)) return false;   // 이미 스킬 모션 중
   if (wp.mode === WS.READY ? (remote || wp.cd <= 0) : wp.mode === WS.ATTACKING) {
     beginAttack(wp, 0, true);
     return true;
@@ -755,9 +804,21 @@ export function startWeaponSlam(rig, remote = false) {
   const wp = rig && rig.wp;
   if (!wp || !wp.want) return false;
   if (!motionOf(wp).slam) return startWeaponSweep(rig, remote);
-  if (wp.mode === WS.ATTACKING && (wp.sweep || wp.slam)) return false;
+  if (wp.mode === WS.ATTACKING && (wp.sweep || wp.slam || wp.sk)) return false;
   if (wp.mode === WS.READY ? (remote || wp.cd <= 0) : wp.mode === WS.ATTACKING) {
     beginAttack(wp, 0, false, true);
+    return true;
+  }
+  return false;
+}
+
+// 직업 기본 스킬 모션 시작: key = 'smash'(강타) | 'cast'(파이어볼) | 'rush'(돌진) | 'multishot'(다중 발사). 성공하면 true
+export function startWeaponSkill(rig, key, remote = false) {
+  const wp = rig && rig.wp, sk = SKILL_MOTION[key];
+  if (!wp || !wp.want || !sk) return false;
+  if (wp.mode === WS.ATTACKING && (wp.sweep || wp.slam || wp.sk)) return false;
+  if (wp.mode === WS.READY ? (remote || wp.cd <= 0) : wp.mode === WS.ATTACKING) {
+    beginAttack(wp, 0, false, false, sk);
     return true;
   }
   return false;
@@ -810,17 +871,18 @@ export function resetWeapon(rig) {
   if (wp.mount) wp.mount.visible = false;
 }
 
-function beginAttack(wp, side, sweep = false, slam = false) {
+function beginAttack(wp, side, sweep = false, slam = false, sk = null) {
   wp.sweep = sweep;
   wp.slam = slam;
+  wp.sk = sk;   // 직업 기본 스킬 모션 (SKILL_MOTION 의 한 항목) 또는 null
   wp.side = side;
-  if (!sweep && !slam) wp.nextSide = 1 - side;   // 다음 평타는 반대 방향
+  if (!sweep && !slam && !sk) wp.nextSide = 1 - side;   // 다음 평타는 반대 방향
   wp.mode = WS.ATTACKING;
   wp.t = 0;
-  wp.cd = slam ? 0.6 : sweep ? 0.55 : motionOf(wp).atk.cooldown;
+  wp.cd = sk ? sk.cd : slam ? 0.6 : sweep ? 0.55 : motionOf(wp).atk.cooldown;
   wp.queued = false;
   wp.hitDone = false;
-  if (wp.onStart && !sweep && !slam) wp.onStart(side);   // 스킬은 'atk' 대신 스킬 이벤트로 따로 알림
+  if (wp.onStart && !sweep && !slam && !sk) wp.onStart(side);   // 스킬은 'atk' 대신 스킬 이벤트로 따로 알림
 }
 
 // ============================================================
@@ -857,13 +919,13 @@ export function updateWeapon(rig, dt, loco) {
       else if (wp.queued && wp.cd <= 0) beginAttack(wp, wp.nextSide);
       break;
     case WS.ATTACKING: {
-      const AT = wp.slam ? MO.slamT : wp.sweep ? MO.sweepT : A;
-      wp.t += dt * (wp.slam || wp.sweep ? 1 : (wp.speed || 1));   // 평타 모션만 공격 속도 적용
+      const AT = wp.sk ? wp.sk.T : wp.slam ? MO.slamT : wp.sweep ? MO.sweepT : A;
+      wp.t += dt * (wp.slam || wp.sweep || wp.sk ? 1 : (wp.speed || 1));   // 평타 모션만 공격 속도 적용
       if (!wp.hitDone && wp.t >= AT.windup + AT.swing * 0.5) {
         wp.hitDone = true;
-        if (wp.onHit && !wp.sweep && !wp.slam) wp.onHit();
+        if (wp.onHit && !wp.sweep && !wp.slam && !wp.sk) wp.onHit();
       }
-      if (wp.t >= AT.windup + AT.swing + AT.follow + AT.recover) { wp.mode = WS.READY; wp.t = 0; wp.sweep = false; wp.slam = false; }
+      if (wp.t >= AT.windup + AT.swing + AT.follow + AT.recover) { wp.mode = WS.READY; wp.t = 0; wp.sweep = false; wp.slam = false; wp.sk = null; }
       break;
     }
     case WS.UNEQUIPPING:
@@ -915,9 +977,9 @@ export function updateWeapon(rig, dt, loco) {
     }
     case WS.ATTACKING: {
       const t = wp.t;
-      const AT = wp.slam ? MO.slamT : wp.sweep ? MO.sweepT : A;
+      const AT = wp.sk ? wp.sk.T : wp.slam ? MO.slamT : wp.sweep ? MO.sweepT : A;
       const t1 = AT.windup, t2 = t1 + AT.swing * 0.5, t3 = t1 + AT.swing, t4 = t3 + AT.follow, t5 = t4 + AT.recover;
-      const S = wp.slam ? MO.slam : wp.sweep ? MO.sweep : MO.slash[wp.side];
+      const S = wp.sk ? wp.sk.S : wp.slam ? MO.slam : wp.sweep ? MO.sweep : MO.slash[wp.side];
       let a, b, k;
       if (t < t1)      { a = base;     b = S.windup; k = smooth(0, 1, t / t1); }
       else if (t < t2) { a = S.windup; b = S.mid;    k = (t - t1) / (t2 - t1); }
