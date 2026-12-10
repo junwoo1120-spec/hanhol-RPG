@@ -24,9 +24,9 @@ export const TRIBE = {
   MINION_WINDUP: 0.5,        // 창을 뒤로 뺐다가 찌르는 순간까지(초). 이 안에 피하면 안 맞아요
   MINION_SLACK: 0.8,
 
-  BOSS_HP: 6000,
+  BOSS_HP: 7650,
   BOSS_HIT_RADIUS: 2.4,
-  BOSS_DAMAGE: 65,           // 지팡이 내려치기
+  BOSS_DAMAGE: 80,           // 지팡이 내려치기
   BOSS_SPEED: 4.6,
   BOSS_ATK_RANGE: 4.6,
   BOSS_ATK_COOLDOWN: 2.4,
