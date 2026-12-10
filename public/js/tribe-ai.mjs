@@ -13,9 +13,9 @@ export const TRIBE = {
   INVINCIBLE: false,         // true 면 보스·졸병 모두 무적 (못 잡음). false = 잡을 수 있음
   NAME: '태양의 후예, 우르카툼바',
   MINION_NAME: '부족 전사',
-  MINION_COUNT: 15,
-  MINION_HP: 900,            // 졸병 체력
-  MINION_DAMAGE: 40,         // 졸병 창 공격력
+  MINION_COUNT: 25,
+  MINION_HP: 1000,            // 졸병 체력
+  MINION_DAMAGE: 50,         // 졸병 창 공격력
   MINION_HIT_RADIUS: 0.9,    // 몸통 반지름
   MINION_AGGRO: 26,          // 인식 거리 (한 명이 걸리면 졸병 전원이 달려옴)
   MINION_SPEED: 6.4,         // 추적 속도 (플레이어 걷기 7.35 보다 약간 느림)
@@ -24,20 +24,20 @@ export const TRIBE = {
   MINION_WINDUP: 0.5,        // 창을 뒤로 뺐다가 찌르는 순간까지(초). 이 안에 피하면 안 맞아요
   MINION_SLACK: 0.8,
 
-  BOSS_HP: 5000,
+  BOSS_HP: 6000,
   BOSS_HIT_RADIUS: 2.4,
-  BOSS_DAMAGE: 60,           // 지팡이 내려치기
+  BOSS_DAMAGE: 65,           // 지팡이 내려치기
   BOSS_SPEED: 4.6,
   BOSS_ATK_RANGE: 4.6,
   BOSS_ATK_COOLDOWN: 2.4,
   BOSS_WINDUP: 0.9,
-  SEAT_H: 3.0,               // 재단 위 의자 높이
+  SEAT_H: 3.5,               // 재단 위 의자 높이
 
   PILLAR_CD: 3, PILLAR_WARN: 0.5, PILLAR_RADIUS: 2.4, PILLAR_DAMAGE: 90, PILLAR_RANGE: 70,   // 빛 기둥: 3초마다(예전 5초), 맞으면 90
   NOVA_CD: 15, NOVA_CHARGE: 1.6, NOVA_RANGE: 80, NOVA_FRONT_DEG: 80, NOVA_BLIND_SEC: 5, NOVA_DAMAGE: 200,   // 전방위 빛: 정면으로 맞으면 실명 + 200 피해
   JUMP_SEC: 1.1, LAND_RADIUS: 14, LAND_DAMAGE: 50, LAND_AIR_H: 1.2,   // 착지 순간 땅에서 1.2m 이상 떠 있으면(점프) 안 맞아요
   DEATH_CHARGE: 4.5,         // 죽은 뒤 빛의 구체가 되어 폭발하기까지(초)
-  EXPLODE_RANGE: 90,         // 폭발은 피할 수 없고, 이 안의 플레이어는 체력이 1이 돼요
+  EXPLODE_RANGE: 100,         // 폭발은 피할 수 없고, 이 안의 플레이어는 체력이 1이 돼요
   WANDER_LEASH: 8,
   LEASH: 130,                 // 부족지에서 이만큼 안에 아무도 없는 채로 RESET_AFTER 초가 지나면 처음 상태로
   RESET_AFTER: 6,
