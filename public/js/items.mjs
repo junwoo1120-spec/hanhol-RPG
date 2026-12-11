@@ -153,6 +153,10 @@ export const ITEMS = {
   iron_greatsword: { name: '철 대검', kind: 'gear', slot: 'weapon', weapon: 'iron_greatsword', dmg: 4.5, spd: 0.6, stack: false, icon: '⚔️', label: '무기', note: '두 손으로 잡는 철 양날검이에요.<br>공격력은 나무검의 4.5배,<br>공격 속도는 0.6배(느림)예요.', desc: '단단한 철을 벼려 만든 양날 대검입니다.<br>희고 묵직하게 빛나요.' },
   stone_dagger: { name: '돌 단검', kind: 'gear', slot: 'weapon', weapon: 'stone_dagger', dmg: 1.12, spd: 1.3, stack: false, icon: '🔪', label: '무기', note: '짧고 가벼운 돌 단검이에요.<br>공격력은 나무검의 1.12배,<br>공격 속도는 1.3배(빠름)예요.', desc: '돌을 갈아 만든 단검입니다.<br>작고 가벼워요.' },
   iron_dagger: { name: '철 단검', kind: 'gear', slot: 'weapon', weapon: 'iron_dagger', dmg: 2.4, spd: 1.3, stack: false, icon: '🔪', label: '무기', note: '짧고 날카로운 철 단검이에요.<br>공격력은 나무검의 2.4배,<br>공격 속도는 1.3배(빠름)예요.', desc: '철을 벼려 만든 단검입니다.<br>작지만 날이 서 있어요.' },
+  // 샌드 무기 (대장간 제작: 전갈 껍질 + 마정석 + 자칼 가죽). 공격력 배율 dmg 는 여기서 바꿔요 (철검 3 · 철 대검 4.5 · 철 단검 2.4 보다 강함)
+  sand_sword: { name: '샌드 소드', kind: 'gear', slot: 'weapon', weapon: 'sand_sword', dmg: 4.5, stack: false, icon: '🗡️', img: '/ui/sand_sword.png', label: '무기', note: '장착하면 들고 있는 무기가<br>샌드 소드로 바뀌어요.<br>공격력이 나무검의 4.5배예요.', desc: '전갈의 껍질을 벼려 만든 황금빛 곡도입니다.<br>날끝은 독침처럼 붉고, 날밑은 전갈의 집게를 닮았어요.' },
+  sand_greatsword: { name: '샌드 대검', kind: 'gear', slot: 'weapon', weapon: 'sand_greatsword', dmg: 6.75, spd: 0.6, stack: false, icon: '⚔️', img: '/ui/sand_greatsword.png', label: '무기', note: '두 손으로 잡는 샌드 양날검이에요.<br>공격력은 나무검의 6.75배,<br>공격 속도는 0.6배(느림)예요.', desc: '전갈 껍질 마디를 겹쳐 벼린 거대한 대검입니다.<br>커다란 집게 날밑이 상대의 칼을 붙잡을 것 같아요.' },
+  sand_dagger: { name: '샌드 단검', kind: 'gear', slot: 'weapon', weapon: 'sand_dagger', dmg: 3.6, spd: 1.3, stack: false, icon: '🔪', img: '/ui/sand_dagger.png', label: '무기', note: '짧고 휘어진 샌드 단검이에요.<br>공격력은 나무검의 3.6배,<br>공격 속도는 1.3배(빠름)예요.', desc: '전갈의 꼬리를 닮은 휘어진 단검입니다.<br>붉은 독침 끝이 번뜩여요.' },
   orc_heart: { name: '오크 심장', kind: 'material', icon: '❤️', img: '/ui/orc_heart.png', label: '재료', desc: '오크의 거대한 심장 입니다.<br>어딘가에 쓰일지도 모릅니다...' },
   // 고릴라 전리품 (그림 파일이 없어서 이모지로 보여요. /ui/gorilla_hide.png, /ui/gorilla_skull.png 를 올리고 img 를 추가하면 그림으로 바뀌어요)
   gorilla_hide: { name: '고릴라의 두꺼운 가죽', kind: 'material', icon: '🟫', label: '재료', desc: '고릴라의 두꺼운 가죽입니다.' },
@@ -167,7 +171,7 @@ export const ITEMS = {
   jackal_hide: { name: '자칼 가죽', kind: 'material', icon: '🟤', label: '재료', desc: '사막의 자칼에게서 벗겨낸 질긴 가죽입니다.<br>모래바람에 단련되어 결이 거칠어요.' },
   scorpion_shell: { name: '전갈 껍질', kind: 'material', icon: '🦂', label: '재료', desc: '사막 전갈의 단단한 껍질입니다.<br>각진 마디마다 황갈색 결이 나 있어요.' },
   scorpion_claw: { name: '전갈 집게', kind: 'material', icon: '🦀', label: '재료', desc: '전갈의 커다란 집게입니다.<br>끝이 날카롭게 휘어 있어요.' },
-  jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', hpPct: 0.10, con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>CON 스탯 +10,<br>최대 체력이 10% 늘어나요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 CON +10</b><br><b>· 착용 시 최대 체력 +10%</b>' },
+  jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>체력(CON) 스탯 +10을 줘요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 체력(CON) 스탯 +10</b>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
@@ -192,10 +196,16 @@ const swordTiers = (cat, wood, stone, iron, woodNote, matMul = 1) => [
   { id: stone.id, cat, name: stone.name, result: stone.id, craftable: true, time: SWORD_MATS.stone.time, mats: scaleMats(SWORD_MATS.stone.mats, matMul) },
   { id: iron.id, cat, name: iron.name, result: iron.id, craftable: true, time: SWORD_MATS.iron.time, mats: scaleMats(SWORD_MATS.iron.mats, matMul) },
 ];
+// 샌드 무기 (소드 · 대검 · 단검): 전갈 껍질 50 + 마정석 2000 + 자칼 가죽 30 (소드 기준). 대검은 1.5배 · 단검은 0.8배 (다른 검류와 같은 규칙)
+const SAND_MATS = [{ id: 'scorpion_shell', n: 50 }, { id: 'mana_low', n: 2000 }, { id: 'jackal_hide', n: 30 }];
+const SAND_TIME = 180;   // 제작 시간(초)
+const sandRecipes = () => [['sword', 'sand_sword', '샌드 소드', 1], ['greatsword', 'sand_greatsword', '샌드 대검', 1.5], ['dagger', 'sand_dagger', '샌드 단검', 0.8]]
+  .map(([cat, id, name, mul]) => ({ id, cat, name, result: id, craftable: true, time: SAND_TIME, mats: scaleMats(SAND_MATS, mul) }));
 export const CRAFT_RECIPES = [
   ...swordTiers('sword', { id: 'wooden_sword', name: '나무검', icon: '🗡️', tag: '기본' }, { id: 'stone_sword', name: '돌 검' }, { id: 'iron_sword', name: '철검' }, '처음부터 가지고 있는 기본 무기예요'),
   ...swordTiers('greatsword', { id: 'wooden_greatsword', name: '나무 대검', icon: '⚔️', tag: '보상' }, { id: 'stone_greatsword', name: '돌 대검' }, { id: 'iron_greatsword', name: '철 대검' }, '검사 전직 퀘스트 보상으로 받아요', 1.5),   // 대검 재료 = 검의 1.5배
   ...swordTiers('dagger', { id: 'wooden_dagger', name: '나무 단검', icon: '🔪', tag: '보상' }, { id: 'stone_dagger', name: '돌 단검' }, { id: 'iron_dagger', name: '철 단검' }, '도적 전직 퀘스트 보상으로 받아요', 0.8),   // 단검 재료 = 검의 0.8배
+  ...sandRecipes(),
   { id: 'wooden_bow', cat: 'bow', name: '나무 활', icon: '🏹', craftable: false, tag: '보상', note: '궁수 전직 퀘스트 보상으로 받아요' },
   { id: 'stone_bow', cat: 'bow', name: '돌 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
   { id: 'iron_bow', cat: 'bow', name: '철 활', icon: '🏹', craftable: false, note: '나중에 만들 수 있게 돼요' },
@@ -327,8 +337,8 @@ export function gearHpPct(gear) {   // 장비로 늘어나는 최대 체력 비�
 export const WEAPON_JOB = {
   wooden_staff: 'mage', mana_staff: 'mage', skull_staff: 'mage',
   wooden_bow: 'archer',
-  wooden_greatsword: 'warrior', stone_greatsword: 'warrior', iron_greatsword: 'warrior', stone_sword: 'warrior', iron_sword: 'warrior', orc_axe: 'warrior',
-  wooden_dagger: 'rogue', stone_dagger: 'rogue', iron_dagger: 'rogue',
+  wooden_greatsword: 'warrior', stone_greatsword: 'warrior', iron_greatsword: 'warrior', stone_sword: 'warrior', iron_sword: 'warrior', sand_sword: 'warrior', sand_greatsword: 'warrior', orc_axe: 'warrior',
+  wooden_dagger: 'rogue', stone_dagger: 'rogue', iron_dagger: 'rogue', sand_dagger: 'rogue',
 };
 export function gearCon(gear) {   // 장비로 늘어나는 CON 스탯 합 (자칼 목걸이 +10)
   let t = 0;
