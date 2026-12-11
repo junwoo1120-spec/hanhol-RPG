@@ -52,7 +52,7 @@ const HOLD_MS = 3000;       // 다 떨어진 뒤 글씨가 머무는 시간
 const FADE_MS = 1400;       // 그라데이션으로 사라지는 시간
 const COOLDOWN_MS = 15000;  // 같은 지형 알림이 연달아 뜨지 않게
 
-export function createZoneBanner(biomeAt) {
+export function createZoneBanner(biomeAt, onZone) {
   const css = document.createElement('style');
   css.textContent = `
 .zb{position:fixed;left:0;right:0;top:max(92px,13vh);z-index:8;display:none;flex-direction:column;align-items:center;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:'Galmuri11','Galmuri9','Malgun Gothic',sans-serif;font-weight:900;text-align:center;padding:0 12px}
@@ -146,6 +146,7 @@ export function createZoneBanner(biomeAt) {
     if (candT < SETTLE_MS) return;
     cand = null; candT = 0;
     shown = id;
+    if (onZone) { try { onZone(id); } catch (e) { /* 무시 */ } }   // 배경음악 분위기 바꾸기
     if (lastShow[id] && now - lastShow[id] < COOLDOWN_MS) return;
     show(id);
   }
