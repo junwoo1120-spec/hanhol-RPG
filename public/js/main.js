@@ -2354,7 +2354,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       STATS.map(([ab, n, d, key]) =>
         '<div class="scr-st">' +
         '<div class="scr-sn"><b>' + ab + '</b><small>(' + n + ')</small><div>' + d + '</div></div>' +
-        '<span class="scr-vl">' + PLAYER.stats[key] + '</span><span class="scr-pm">' +
+        '<span class="scr-vl">' + PLAYER.stats[key] + (key === 'con' && gearEq.head && ITEMS[gearEq.head] && ITEMS[gearEq.head].con ? '<small style="color:#7dff9a"> +' + ITEMS[gearEq.head].con + '</small>' : '') + '</span><span class="scr-pm">' +
         '<button data-st="' + key + '" data-d="-1"' + (PLAYER.stats[key] > 0 ? '' : ' disabled') + '>−</button>' +
         '<button data-st="' + key + '" data-d="1"' + (PLAYER.statPts > 0 ? '' : ' disabled') + '>+</button></span></div>').join('') +
       '<div class="scr-note">레벨이 오를 때마다 6포인트 · 위에서 정한 만큼 +/− 버튼으로 한 번에 올리고 내려요</div>';
