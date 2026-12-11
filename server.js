@@ -120,6 +120,22 @@ let jackalSim = null;
   }
 })();
 
+// ---------- 전갈 (사막 몬스터: 자칼 구역이 아닌 다른 3분의 1. 집게로 내려치고, 맞으면 30% 확률로 독) ----------
+// 계산 코드는 public/js/scorpion-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
+let scorpionSim = null, SCOR_CFG = null;
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/scorpion-ai.mjs')).href);
+    SCOR_CFG = ai.SCORPION;
+    scorpionSim = ai.createScorpionSim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, PLAY_RADIUS: terr.PLAY_RADIUS, VILLAGE: terr.VILLAGE });
+    console.log('전갈 ' + scorpionSim.scorpions.length + '마리 배치 완료');
+  } catch (e) {
+    console.error('전갈 시스템 로드 실패 (전갈 없이 계속 진행):', e);
+  }
+})();
+
 // ---------- 라플레시아 (정글 식인 식물: 정글 나머지 3분의 1 구역, 가만히 있다가 사람이 다가오면 노란 꽃가루로 중독 + 멀미) ----------
 // 계산 코드는 public/js/rafflesia-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
 let rafflesiaSim = null, RAFF_CFG = null;
@@ -235,15 +251,15 @@ const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, e
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
-const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
+const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 5000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 5000, scorpion: 10000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
 //  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라 → 라플레시아)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
 //    (내 단계 = 내 레벨 이하인 몬스터 중 가장 강한 몬스터. 예: 1레벨은 토끼 단계라서 고블린까지만 보상, 슬라임은 0)
-const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal'];
+const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal', 'scorpion'];
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
 const MOB_TIER_OF = { flytrap: 'rafflesia', tribem: 'rafflesia', tribe: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
 const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
@@ -526,6 +542,7 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (golSim) golSim.dropTarget(pid);
   if (gorillaSim) gorillaSim.dropTarget(pid);
   if (jackalSim) jackalSim.dropTarget(pid);
+  if (scorpionSim) scorpionSim.dropTarget(pid);
   if (rafflesiaSim) rafflesiaSim.dropTarget(pid);
   if (flytrapSim) flytrapSim.dropTarget(pid);
   io.to(pid).emit('dead');
@@ -652,11 +669,14 @@ function applyBleed(p) {   // 출혈: 이미 걸려 있으면 시간만 새로 �
   io.to(p.id).emit('status', { id: 'bleed', ms: MOSQ.BLEED_TIME * 1000 });
 }
 // 라플레시아 꽃가루: 중독(1초마다 체력 -7, 5초) + 멀미(화면이 일렁거림, 5초). 이미 걸려 있으면 시간만 새로 시작해요
-function applyPoison(p) {
-  if (!RAFF_CFG || p.dead) return;
-  p.poisonTicksLeft = Math.max(1, Math.round(RAFF_CFG.POISON_TIME / RAFF_CFG.POISON_TICK));
+function applyPoison(p, o) {   // o = { time, tick, dmg } 를 주면 그 독으로 (전갈: 10초·1초마다 12.5), 없으면 라플레시아 독
+  if ((!RAFF_CFG && !o) || p.dead) return;
+  const time = o ? o.time : RAFF_CFG.POISON_TIME, tick = o ? o.tick : RAFF_CFG.POISON_TICK;
+  p.poisonTicksLeft = Math.max(1, Math.round(time / tick));
+  p.poisonTick = tick;
+  p.poisonDmg = o ? o.dmg : RAFF_CFG.POISON_DAMAGE;
   p.poisonAcc = 0;
-  io.to(p.id).emit('status', { id: 'poison', ms: RAFF_CFG.POISON_TIME * 1000 });
+  io.to(p.id).emit('status', { id: 'poison', ms: time * 1000 });
 }
 function applyDizzy(p) {
   if (!RAFF_CFG || p.dead) return;
@@ -664,15 +684,16 @@ function applyDizzy(p) {
   io.to(p.id).emit('status', { id: 'dizzy', ms: RAFF_CFG.DIZZY_TIME * 1000 });   // 멀미는 화면 효과만이라 서버가 따로 깎는 체력은 없어요
 }
 function plantStatusTick(dt, now) {   // 중독 피해 (정글 밖으로 나가도 끝날 때까지 계속)
-  if (!RAFF_CFG) return;
+  if (!RAFF_CFG && !SCOR_CFG) return;
   for (const p of players.values()) {
     if (!p.spawned || p.dead) continue;
     if (p.poisonTicksLeft > 0) {
       p.poisonAcc = (p.poisonAcc || 0) + dt;
-      while (p.poisonAcc >= RAFF_CFG.POISON_TICK && p.poisonTicksLeft > 0 && !p.dead) {
-        p.poisonAcc -= RAFF_CFG.POISON_TICK;
+      const tk = p.poisonTick || (RAFF_CFG && RAFF_CFG.POISON_TICK) || 1, pd = p.poisonDmg || (RAFF_CFG && RAFF_CFG.POISON_DAMAGE) || 7;
+      while (p.poisonAcc >= tk && p.poisonTicksLeft > 0 && !p.dead) {
+        p.poisonAcc -= tk;
         p.poisonTicksLeft--;
-        hurtPlayer(p.id, RAFF_CFG.POISON_DAMAGE, true);
+        hurtPlayer(p.id, pd, true);
       }
     }
     if (p.dizzyUntil && now >= p.dizzyUntil) p.dizzyUntil = 0;
@@ -743,6 +764,7 @@ function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각
   if (golSim) add(golSim.golems);
   if (gorillaSim) add(gorillaSim.gorillas);
   if (jackalSim) add(jackalSim.jackals);
+  if (scorpionSim) add(scorpionSim.scorpions);
   if (rafflesiaSim) add(rafflesiaSim.plants);
   if (flytrapSim) add(flytrapSim.plants);
   if (bossSim && bossSim.boss) out.push(bossSim.boss);
@@ -760,7 +782,7 @@ function resolveArrow(p, now, cfg = ARROW, opt = {}) {   // cfg: 화살(ARROW) �
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
   const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry, half: cfg.HALF_W, halfL: len / 2, dmg: opt.dmg !== undefined ? opt.dmg : ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
-  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
+  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
 function resolveAttack(attacker, now) {
@@ -772,6 +794,7 @@ function resolveAttack(attacker, now) {
   if (golSim) golSim.playerAttack(attacker, now);
   if (gorillaSim) gorillaSim.playerAttack(attacker, now);
   if (jackalSim) jackalSim.playerAttack(attacker, now);
+  if (scorpionSim) scorpionSim.playerAttack(attacker, now);
   if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
   if (flytrapSim) flytrapSim.playerAttack(attacker, now);
 }
@@ -1261,7 +1284,7 @@ io.on('connection', (socket) => {
     if (!IM.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 직업에 맞지 않는 스킬
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1448,7 +1471,7 @@ io.on('connection', (socket) => {
     if (!JOBS_MOD.JOB_SKILLS_ENABLED) return;   // 직업 전용 스킬 끔 (jobs.mjs 의 JOB_SKILLS_ENABLED)
     const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
     if (!J || J.id !== d.id) return;
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1591,6 +1614,21 @@ setInterval(() => {
       }
     } catch (e) {
       console.error('슬라임 업데이트 오류:', e);
+    }
+  }
+  if (scorpionSim) {
+    try {
+      scorpionSim.update(dt, now, players, {
+        hurt: hurtFrom,
+        hit: hitCb('scorpion'),
+        poison: (pid) => { const p = players.get(pid); if (p) applyPoison(p, { time: SCOR_CFG.POISON_TIME, tick: SCOR_CFG.POISON_TICK, dmg: SCOR_CFG.POISON_DAMAGE }); },   // 집게에 맞으면 30%: 10초 동안 1초에 12.5
+        kill: (pid) => { io.to(pid).emit('kill', { msg: '전갈을 처치했습니다!' }); giveLoot(pid, 'scorpion'); giveExp(pid, 'scorpion'); }
+      });
+      for (const p of players.values()) {
+        if (p.spawned && p.y >= UNDER_Y) io.to(p.id).emit('sco', scorpionSim.snapshot(p.x, p.z));
+      }
+    } catch (e) {
+      console.error('전갈 업데이트 오류:', e);
     }
   }
   if (jackalSim) {
@@ -1778,7 +1816,7 @@ setInterval(() => {
 let mobFxOn = false;
 setInterval(() => {
   const now = Date.now(), w = [], b = [];
-  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
+  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : scorpionSim && scorpionSim.scorpions.includes(m) ? 1.7 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
   for (const m of arrowTargets()) {
     if (!m || m.dead || m.mode === 3 || !Number.isFinite(m.x)) continue;
     if (m.weakUntil > now) w.push([Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, big(m), Math.round((m.weakUntil - now) / 100) / 10]);
