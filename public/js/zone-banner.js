@@ -23,6 +23,8 @@ const ZONES = {
              grad: ['#e8e0d0', '#9a8466', '#4a3a2a'], glow: '170,130,80', edge: '#140c06' },
   jackal:  { title: '자칼 사냥터', sub: '황금 목걸이를 건 사나운 자칼들이 무리지어 배회합니다.', lv: [58, 62],   // 자칼 Lv.58
              grad: ['#fff4c0', '#ffd24a', '#d9741a'], glow: '255,200,70', edge: '#5a2a06' },
+  scorpion: { title: '전갈 둥지', sub: '거대한 전갈이 모래 속에서 집게를 치켜들고 있습니다.', lv: [70, 74],   // 전갈 Lv.70
+             grad: ['#ffe9c0', '#e0a050', '#8a4a1c'], glow: '230,160,70', edge: '#3a1c08' },
   desert:  { title: '광활한 사막', sub: '뜨거운 태양과 거센 모래바람이 몰아칩니다.',
              grad: ['#fff0b0', '#ffc94a', '#e8892a'], glow: '255,190,70', edge: '#5a2e0a' },
   plain:   { title: '평원', sub: '푸른 초원이 펼쳐집니다.',
