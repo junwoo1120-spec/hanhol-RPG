@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 // 크기: 모델에서 가장 긴 쪽(집게 끝 ~ 꼬리 뒤)이 사람 키(2.4m)의 1.7배 = 4.08m 가 되게 맞춰요 (아래 LONG_SIDE 만 바꾸면 크기가 바뀌어요)
 const HUMAN_H = 2.4, LONG_SIDE = HUMAN_H * 1.7;
-const SCORPION = { HP: 7950, ATTACK_WINDUP: 0.5, DEATH_FALL: 1.2, BAR_H: 3.4 };   // scorpion-ai.mjs 의 SCORPION 과 같게
+const SCORPION = { HP: 8950, ATTACK_WINDUP: 0.5, DEATH_FALL: 1.2, BAR_H: 3.4 };   // scorpion-ai.mjs 의 SCORPION 과 같게
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
