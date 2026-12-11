@@ -1208,7 +1208,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -3765,6 +3765,31 @@ body.tw-open .toast{z-index:90}
     }
   });
 
+  // ---------- 전갈 (사막, 집게로 내려치고 맞으면 독) ----------
+  // scorpion.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
+  let scorpions = null, scoMod = null, scoErrShown = false;
+  let lastSco = [];
+  const scoError = (what, err) => {
+    console.error(what, err);
+    if (scoErrShown) return;
+    scoErrShown = true;
+    toast(what + ' → ' + String((err && err.message) || err).slice(0, 120));
+  };
+  import('./scorpion.mjs')
+    .then((m) => {
+      scoMod = m;
+      scorpions = m.createScorpionWorld({ scene, camera, T, WATER_LEVEL });
+      scorpions.onSnapshot(lastSco);
+    })
+    .catch((err) => { console.error('전갈 로드 실패:', err); toast('전갈 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });
+  socket.on('sco', (list) => {
+    lastSco = Array.isArray(list) ? list : [];
+    if (scorpions) {
+      try { scorpions.onSnapshot(lastSco); } catch (err) { scoError('전갈을 만들다 오류', err); }
+      if (scoMod && scoMod.lastScorpionError) scoError('전갈 모델 오류 (대신 단순한 모양으로 보여요)', scoMod.lastScorpionError);
+    }
+  });
+
   // ---------- 라플레시아 (정글 식인 식물: 닫힌 봉오리 → 사람이 다가오면 활짝 → 노란 꽃가루로 중독 + 멀미) ----------
   // rafflesia.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요. 중독·멀미 아이콘/화면 일렁임은 status-ui.js 가 해요.
   let rafflesias = null;
@@ -4421,6 +4446,9 @@ body.tw-open .toast{z-index:90}
     }
     if (gorillas) {
       try { gorillas.update(dt); } catch (err) { gorError('고릴라 그리기 오류 (고릴라만 끕니다)', err); gorillas = null; }
+    }
+    if (scorpions) {
+      try { scorpions.update(dt); } catch (err) { scoError('전갈 그리기 오류 (전갈만 끕니다)', err); scorpions = null; }
     }
     if (jackals) {
       try { jackals.update(dt); } catch (err) { jacError('자칼 그리기 오류 (자칼만 끕니다)', err); jackals = null; }
