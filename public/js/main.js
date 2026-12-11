@@ -11,6 +11,7 @@ import { requestToggleWeapon, setRemoteWeapon, startWeaponAttack, startWeaponSwe
 import { createNatureKit } from './nature.js';
 import { createNatureWorld } from './nature-world.js';
 import { createZoneBanner } from './zone-banner.js';
+import { bgm } from './bgm.js';
 import { createMosquitoFx } from './mosquito-fx.js';
 import { createStatusUI } from './status-ui.js';
 import { createVillageChief } from './npc.js';
@@ -443,6 +444,7 @@ $('login').style.display = 'none';
 const titleEl = $('title');
 function leaveTitle() {
   if (!titleEl || titleEl.classList.contains('hide')) return;
+  bgm.start();                      // 배경음악 시작 (클릭한 순간이라 브라우저가 소리를 허락해요)
   titleEl.classList.add('hide');
   setTimeout(() => titleEl.remove(), 800);
   startAerial();                    // 하늘에서 본 월드를 로그인 화면 뒤에 깔아요
@@ -509,7 +511,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   const T = makeTerrain(seed);
   let monsterZoneAt = null;   // 몬스터 구역(자칼 사냥터·정글 3구역·부족지·보스 터) 판정기. 파일을 못 불러오면 그냥 지형 이름만 떠요
   import('./monster-zones.mjs').then((m) => { monsterZoneAt = m.makeZoneResolver(T, WATER_LEVEL, PLAY_RADIUS, VILLAGE); }).catch((err) => console.error('몬스터 구역 판정 로드 실패 (지형 이름만 보여요):', err));
-  const zoneBanner = createZoneBanner((x, z) => { const b = T.biome(x, z); return monsterZoneAt ? monsterZoneAt(x, z, b) : b; });   // 지형 진입 알림
+  const zoneBanner = createZoneBanner((x, z) => { const b = T.biome(x, z); return monsterZoneAt ? monsterZoneAt(x, z, b) : b; }, (id) => bgm.zone(id));   // 지형 진입 알림
 
   // 렌더러
   const renderer = new THREE.WebGLRenderer({ antialias: true });
