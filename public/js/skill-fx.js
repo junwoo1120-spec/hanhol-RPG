@@ -150,7 +150,7 @@ function makePoints(N, size, color, additive, map) {
 // 로컬 좌표: 원점 = 출발 위치(발밑), +Z = 대쉬 방향
 // ============================================================
 export const DASH_FX = {
-  dist: 5,            // 대쉬 거리 (main.js DASH.dist 와 같게)
+  dist: 7,            // 대쉬 거리 (main.js DASH.dist 와 같게)
   time: 0.18,         // 대쉬 시간(초) (main.js DASH.time 과 같게)
   life: 0.55,         // 이펙트 전체 수명(초)
   streaks: [          // 속도선: 높이, 좌우 위치, 굵기, 꼬리 길이, 색
