@@ -165,6 +165,8 @@ export const ITEMS = {
   skull_staff: { name: '족장의 해골 지팡이', kind: 'gear', slot: 'weapon', weapon: 'skull_staff', dmg: 4.5, stack: false, icon: '💀', label: '무기', note: '장착하면 들고 있는 무기가<br>해골 지팡이로 바뀌어요.<br>마법 공격 데미지가 4.5배!<br>마법 공격이 맞은 몬스터는 10% 확률로<br>5초간 나약해져요.', desc: '정글 부족 족장 우르카툼바가 들고 있던 지팡이입니다.<br>뿔 달린 해골과 송곳니, 붉은 천이 달려 있어요.<br><br><b>· 착용 시 마법 공격 데미지 4.5배</b><br><b>· 마법 공격이 맞으면 10% 확률로 \'나약함\'</b><br>(5초간 상대의 공격력과 체력 -60%, 몸에 검은 기운이 감돌아요)' },
   book_radiance: { name: '스킬북: 광휘', kind: 'skillbook', skill: 'radiance', icon: '📙', label: '스킬북', desc: '우르카툼바의 빛 기술 \'광휘\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>' },
   jackal_hide: { name: '자칼 가죽', kind: 'material', icon: '🟤', label: '재료', desc: '사막의 자칼에게서 벗겨낸 질긴 가죽입니다.<br>모래바람에 단련되어 결이 거칠어요.' },
+  scorpion_shell: { name: '전갈 껍질', kind: 'material', icon: '🦂', label: '재료', desc: '사막 전갈의 단단한 껍질입니다.<br>각진 마디마다 황갈색 결이 나 있어요.' },
+  scorpion_claw: { name: '전갈 집게', kind: 'material', icon: '🦀', label: '재료', desc: '전갈의 커다란 집게입니다.<br>끝이 날카롭게 휘어 있어요.' },
   jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', hpPct: 0.10, con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>CON 스탯 +10,<br>최대 체력이 10% 늘어나요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 CON +10</b><br><b>· 착용 시 최대 체력 +10%</b>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
 };
@@ -288,6 +290,10 @@ export const LOOT = {
   jackal: [   // 사막 자칼
     { id: 'jackal_hide', chance: 1, min: 1, max: 3 },          // 100% · 1~3개
     { id: 'jackal_necklace', chance: 0.05, min: 1, max: 1 },   // 5%  자칼 목걸이
+  ],
+  scorpion: [   // 사막 전갈
+    { id: 'scorpion_shell', chance: 1, min: 1, max: 3 },     // 100% · 1~3개
+    { id: 'scorpion_claw', chance: 0.5, min: 1, max: 2 },    // 50% · 1~2개
   ],
   boss: [   // 오크 대전사: 피해를 준 사람마다 각자 받아요
     { id: 'mana_low', chance: 1, min: 10, max: 15 },
