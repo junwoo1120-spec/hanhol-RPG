@@ -516,6 +516,76 @@ const sharedDagger = () => sharedDaggerOf('wood', sharedSword);
 const sharedStoneDagger = () => sharedDaggerOf('stone', sharedStoneSword);
 const sharedIronDagger = () => sharedDaggerOf('iron', sharedIronSword);
 
+
+// ============================================================
+// 샌드 무기 (샌드 소드 · 샌드 대검 · 샌드 단검): 사막 전갈 소재 무기
+//   황금빛 모래색 날 + 마디진 전갈 껍질색 자루 + 날밑은 전갈 집게(양쪽에서 날 쪽으로 휘어 올라감) +
+//   날끝 마지막 마디는 붉은 독침 + 자루 끝에 붉은 보석(전갈의 눈). 소드·단검은 날이 전갈 꼬리처럼 살짝 휘고 뒷날에 가시 톱니가 있어요
+// ============================================================
+const SAND_COL = {
+  blade: 0xe6bd6e, bladeLt: 0xf7e2a6, edge: 0xfff4cf, groove: 0xb98a45, band: 0x8a5a36,
+  shell: 0x6f432c, shellLt: 0xa06a44, red: 0xd1432a, redDk: 0x8f2418, gold: 0xe8b028, gem: 0xe6342c, grip: 0x3a2418, wrap: 0x96643a,
+};
+const SAND_CFG = {   // len = 날 길이, w = 날 폭, curve = 날끝이 휜 정도(m), seg = 마디 수, base = 날 시작 높이, grip = 자루 길이, gs = 날밑 집게 크기 배율
+  sword: { len: 0.62, w: 0.108, curve: 0.075, seg: 5, base: 0.10, grip: 0.17, gs: 1.0, thick: 0.030, serr: 4 },
+  great: { len: 0.80, w: 0.150, curve: 0.0, seg: 5, base: 0.08, grip: 0.38, gs: 1.65, thick: 0.030, serr: 0 },
+  dagger: { len: 0.30, w: 0.066, curve: 0.085, seg: 3, base: 0.06, grip: 0.12, gs: 0.7, thick: 0.024, serr: 2 },
+};
+function sandParts(kind) {
+  const C = SAND_COL, K = SAND_CFG[kind], parts = [];
+  const add = (g, at, hex, o = {}) => parts.push({ g, at, hex, ...o });
+  // --- 날: 마디(segment)를 이어 붙여 휘어지게. 마지막 마디는 붉은 독침 ---
+  const xAt = (t) => K.curve * t * t, ang = (t) => Math.atan((2 * K.curve * t) / K.len);
+  for (let i = 0; i < K.seg; i++) {
+    const t0 = i / K.seg, t1 = (i + 1) / K.seg, tm = (t0 + t1) / 2, segL = K.len / K.seg;
+    const w = K.w * (1 - 0.22 * tm), y = K.base + K.len * tm, x = xAt(tm), rz = -ang(tm), last = i === K.seg - 1;
+    const body = last ? C.red : (i % 2 ? C.blade : 0xdcb062);
+    add(bx(w, segL * 1.05, K.thick), [x, y, 0], body, { rz });
+    add(bx(w * 0.17, segL * 1.03, K.thick * 1.45), [x, y, 0], last ? C.redDk : C.bladeLt, { rz });                // 가운데 능선(밝게)
+    add(bx(0.011, segL * 1.03, K.thick * 1.2), [x + Math.cos(rz) * (w / 2), y - Math.sin(rz) * (w / 2) * 0, 0], C.edge, { rz });   // 바깥 날(밝은 선)
+    add(bx(0.011, segL * 1.03, K.thick * 1.2), [x - Math.cos(rz) * (w / 2), y, 0], last ? C.redDk : C.groove, { rz });   // 안쪽(뒷날)
+  }
+  const tipW = K.w * 0.78;
+  const tip = new THREE.ConeGeometry(tipW * 0.62, K.len * 0.2, 4); tip.rotateY(Math.PI / 4); tip.scale(1, 1, 0.38);
+  add(tip, [xAt(1) + K.len * 0.2 * 0.5 * Math.sin(ang(1)), K.base + K.len + K.len * 0.1, 0], C.redDk, { rz: -ang(1) });   // 붉은 독침 끝
+  // 대검: 날 위의 껍질 마디 줄 3개
+  if (kind === 'great') for (const t of [0.28, 0.5, 0.72]) add(bx(K.w * 0.9, 0.018, K.thick * 1.25), [0, K.base + K.len * t, 0], C.band);
+  // 뒷날 가시 톱니 (전갈 가시)
+  for (let i = 0; i < K.serr; i++) {
+    const t = 0.18 + (0.52 * (i + 0.5)) / K.serr, w = K.w * (1 - 0.22 * t);
+    add(bx(0.026, 0.026, K.thick * 1.1), [xAt(t) - w / 2, K.base + K.len * t, 0], C.shell, { rz: Math.PI / 4 - ang(t) });
+  }
+  // --- 날밑: 전갈 집게 (가운데 몸통 + 양쪽 팔 + 위로 휘어 올라가는 붉은 집게발 두 가닥) ---
+  const g = K.gs, gy = K.base - 0.005;
+  add(bx(0.075 * g, 0.048 * g, 0.062 * g), [0, gy, 0], C.shell);
+  add(bx(0.052 * g, 0.014, 0.05 * g), [0, gy + 0.03 * g, 0], C.shellLt);
+  for (const sd of [1, -1]) {
+    add(bx(0.085 * g, 0.032 * g, 0.048 * g), [sd * 0.08 * g, gy + 0.005, 0], C.shell);                         // 팔
+    add(bx(0.034 * g, 0.105 * g, 0.042 * g), [sd * 0.145 * g, gy + 0.05 * g, 0], C.redDk, { rz: sd * 0.32 });     // 큰 집게발(안쪽으로 휨)
+    add(bx(0.026 * g, 0.07 * g, 0.036 * g), [sd * 0.105 * g, gy + 0.04 * g, 0], C.red, { rz: sd * 0.12 });       // 작은 집게발
+    const cl = new THREE.ConeGeometry(0.017 * g, 0.06 * g, 4);
+    add(cl, [sd * 0.118 * g, gy + 0.115 * g, 0], C.red, { rz: sd * 0.45 });                                      // 집게 끝 뾰족한 이빨
+  }
+  // --- 자루 + 감은 띠 + 금 테 + 붉은 보석 자루끝 ---
+  add(cy(0.022, 0.022, K.grip, 8), [0, 0, 0], C.grip);
+  const nw = Math.max(3, Math.round(K.grip / 0.05));
+  for (let i = 0; i < nw; i++) add(cy(0.0265, 0.0265, 0.012, 8), [0, K.grip / 2 - 0.03 - (i * (K.grip - 0.06)) / Math.max(1, nw - 1), 0], i % 2 ? C.wrap : C.shell);
+  const pe = -K.grip / 2;
+  add(cy(0.032, 0.026, 0.026, 8), [0, pe - 0.01, 0], C.gold);
+  add(new THREE.OctahedronGeometry(0.036).scale(1, 0.85, 1), [0, pe - 0.05, 0], C.gem);
+  const sting = new THREE.ConeGeometry(0.014, 0.05, 5); sting.rotateX(Math.PI);
+  add(sting, [0, pe - 0.10, 0], C.gold);
+  return parts;
+}
+const sandCache = {};
+function sharedSand(kind) {
+  if (!sandCache[kind]) sandCache[kind] = { geo: buildPartsGeometry(sandParts(kind)), mat: new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 70, specular: 0x8a6a3a, emissive: 0x1c0d03 }) };
+  return sandCache[kind];
+}
+const sharedSandSword = () => sharedSand('sword');
+const sharedSandGreatsword = () => sharedSand('great');
+const sharedSandDagger = () => sharedSand('dagger');
+
 // 무기 종류 표 (나중에 무기를 더할 때 여기에 추가)
 const WEAPONS = {
   wooden_sword: { build: sharedSword, grip: GRIP },
@@ -527,6 +597,9 @@ const WEAPONS = {
   wooden_dagger: { build: sharedDagger, grip: GRIP },   // 나무 단검 (도적 전직 보상)
   stone_dagger: { build: sharedStoneDagger, grip: GRIP },   // 돌 단검 (대장간 제작)
   iron_dagger: { build: sharedIronDagger, grip: GRIP },   // 철 단검 (대장간 제작)
+  sand_sword: { build: sharedSandSword, grip: GRIP },   // 샌드 소드 (대장간 제작: 전갈 껍질 + 마정석 + 자칼 가죽)
+  sand_greatsword: { build: sharedSandGreatsword, grip: GRIP },   // 샌드 대검
+  sand_dagger: { build: sharedSandDagger, grip: GRIP },   // 샌드 단검
   mana_staff: { build: sharedManaStaff, grip: GRIP },   // 마정석 지팡이 (대장간 제작, 마법사 두 번째 지팡이). 모션은 나무검과 같음
   skull_staff: { build: sharedSkullStaff, grip: GRIP },   // 족장의 해골 지팡이 (우르카툼바 드랍). 모션은 나무검과 같음
   wooden_staff: { build: sharedStaff, grip: GRIP },   // 나무 지팡이 (마법사 전직 퀘스트). 모션은 나무검과 같음
@@ -637,6 +710,7 @@ MOTION.wooden_greatsword = { ...MOTION.wooden_sword, twoHand: true, ready: GREAT
 MOTION.wooden_dagger = { ...MOTION.wooden_sword, atk: scaleAtk(DAGGER_SPD) };   // 단검은 1.3배 빠르게
 MOTION.stone_greatsword = MOTION.wooden_greatsword; MOTION.iron_greatsword = MOTION.wooden_greatsword;   // 돌·철 대검도 같은 두 손 모션
 MOTION.stone_dagger = MOTION.wooden_dagger; MOTION.iron_dagger = MOTION.wooden_dagger;   // 돌·철 단검도 같은 빠른 모션
+MOTION.sand_sword = MOTION.wooden_sword; MOTION.sand_greatsword = MOTION.wooden_greatsword; MOTION.sand_dagger = MOTION.wooden_dagger;   // 샌드 무기도 같은 모션(소드·대검·단검 각각)
 // 나무 활: 활을 앞으로 내밀고 당겼다가 놓는 짧은 모션 (windup = 당김, swing = 놓는 순간 → 이때 화살이 나가요). 휩쓸기·내려찍기는 서버가 막아서 쓰지 않아요
 const BOW_SHOT = {
   windup: [-0.80, 0.15, 0.55, -0.85, 0, 0.35, 0.45, 0.30, 0.15, 0.04, 0.30, 0],
