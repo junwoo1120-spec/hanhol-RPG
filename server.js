@@ -253,7 +253,7 @@ const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.ex
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
 const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 5000, scorpion: 10000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 3000, scorpion: 6000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
