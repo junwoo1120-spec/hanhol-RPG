@@ -8,7 +8,7 @@ import { PLAYER_ATK } from './goblin-ai.mjs';
 
 // 플레이어가 쓰는 '내려찍기' (오크 대전사의 스킬을 책으로 배운 것)
 export const SLAM = {
-  DAMAGE: PLAYER_ATK.DAMAGE * 6,   // 범위 안 몬스터 전부에게 주는 피해: 평타 데미지의 6배 (평타와 같이 STR·무기 배율이 곱해져요)
+  DAMAGE: PLAYER_ATK.DAMAGE * 6 * 1.55,   // 범위 안 몬스터 전부에게 주는 피해: 평타 데미지의 6배 × 1.55 = 9.3배 (평타와 같이 STR·무기 배율이 곱해져요)
   COOLDOWN: 10,      // 쿨타임(초)
   SIZE: 10,          // 정사각형 한 변 길이(m). 쓰는 사람을 중심으로, 바라보던 방향에 맞춰 고정
   DELAY: 0.6,        // 스킬을 누르고 땅을 찍을 때까지(초). 그 사이에 노란 네모로 범위가 보여요
@@ -31,11 +31,11 @@ export const RADIANCE = {
 // ---------- 직업 기본 스킬 (전직 NPC 가 전직을 축하하며 줘요) ----------
 // 피해 숫자는 '기본 피해'예요. 쓰는 사람의 공격력 배율(스탯·무기)이 곱해져요. 쿨타임·마나·범위는 전부 여기 숫자만 바꾸면 돼요 (서버와 화면이 같이 읽어요)
 export const SMASH = {        // 검사 '강타': 검을 위에서 아래로 내리쳐 앞쪽 부채꼴을 때려요
-  DAMAGE: 10, COOLDOWN: 8, REACH: 4.4, ARC_DEG: 120,
+  DAMAGE: 11, COOLDOWN: 8, REACH: 4.4, ARC_DEG: 120,
   DELAY: 0.36,                // 모션이 시작되고 실제로 맞는 순간(검이 아래로 내리쳐지는 순간)까지(초) — weapon.js 의 강타 모션 타이밍과 맞춤
 };
 export const FIREBALL = {     // 마법사 '파이어볼': 앞에 작은 빨간 마법진이 생기고 불덩이가 날아가요 (마나를 쓰는 스킬)
-  DAMAGE: 10, COOLDOWN: 7, MP: 15,
+  DAMAGE: 8.5, COOLDOWN: 7, MP: 15,
   CHARGE: 0.5,                // 마법진이 생기고 불덩이가 나갈 때까지(초)
   RANGE: 24, SPEED: 24, HALF_W: 1.0, BODY: 1.0,   // 사거리(m) · 날아가는 속도(m/초) · 판정 폭 · 몬스터 몸집 여유
 };
@@ -164,9 +164,11 @@ export const ITEMS = {
   // ----- 정글 부족 족장 '우르카툼바' 드랍 (LOOT.tribe) -----
   skull_staff: { name: '족장의 해골 지팡이', kind: 'gear', slot: 'weapon', weapon: 'skull_staff', dmg: 4.5, stack: false, icon: '💀', label: '무기', note: '장착하면 들고 있는 무기가<br>해골 지팡이로 바뀌어요.<br>마법 공격 데미지가 4.5배!<br>마법 공격이 맞은 몬스터는 10% 확률로<br>5초간 나약해져요.', desc: '정글 부족 족장 우르카툼바가 들고 있던 지팡이입니다.<br>뿔 달린 해골과 송곳니, 붉은 천이 달려 있어요.<br><br><b>· 착용 시 마법 공격 데미지 4.5배</b><br><b>· 마법 공격이 맞으면 10% 확률로 \'나약함\'</b><br>(5초간 상대의 공격력과 체력 -60%, 몸에 검은 기운이 감돌아요)' },
   book_radiance: { name: '스킬북: 광휘', kind: 'skillbook', skill: 'radiance', icon: '📙', label: '스킬북', desc: '우르카툼바의 빛 기술 \'광휘\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(이미 배운 스킬이면 배울 수 없어요)</span>' },
+  jackal_hide: { name: '자칼 가죽', kind: 'material', icon: '🟤', label: '재료', desc: '사막의 자칼에게서 벗겨낸 질긴 가죽입니다.<br>모래바람에 단련되어 결이 거칠어요.' },
+  jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', hpPct: 0.10, con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>CON 스탯 +10,<br>최대 체력이 10% 늘어나요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 CON +10</b><br><b>· 착용 시 최대 체력 +10%</b>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
 };
-export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '가면' };
+export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
 export const WEAPON_IDS = Object.keys(ITEMS).filter((k) => ITEMS[k].kind === 'gear' && ITEMS[k].slot === 'weapon');
 
@@ -283,6 +285,10 @@ export const LOOT = {
     { id: 'gorilla_hide', chance: 1, min: 1, max: 5 },       // 100% · 1~5개
     { id: 'gorilla_skull', chance: 0.5, min: 1, max: 1 },    // 50%
   ],
+  jackal: [   // 사막 자칼
+    { id: 'jackal_hide', chance: 1, min: 1, max: 3 },          // 100% · 1~3개
+    { id: 'jackal_necklace', chance: 0.05, min: 1, max: 1 },   // 5%  자칼 목걸이
+  ],
   boss: [   // 오크 대전사: 피해를 준 사람마다 각자 받아요
     { id: 'mana_low', chance: 1, min: 10, max: 15 },
     { id: 'orc_hide', chance: 1, min: 1, max: 5 },       // 100% · 1~5개
@@ -318,6 +324,11 @@ export const WEAPON_JOB = {
   wooden_greatsword: 'warrior', stone_greatsword: 'warrior', iron_greatsword: 'warrior', stone_sword: 'warrior', iron_sword: 'warrior', orc_axe: 'warrior',
   wooden_dagger: 'rogue', stone_dagger: 'rogue', iron_dagger: 'rogue',
 };
+export function gearCon(gear) {   // 장비로 늘어나는 CON 스탯 합 (자칼 목걸이 +10)
+  let t = 0;
+  if (gear) for (const k of Object.keys(gear)) { const d = gear[k] && ITEMS[gear[k]]; if (d && d.con) t += d.con; }
+  return t;
+}
 export function gearHp(gear) {
   let t = 0;
   for (const k of Object.keys(GEAR_SLOT_NAME)) { const d = gear && ITEMS[gear[k]]; if (d && d.hp) t += d.hp; }
