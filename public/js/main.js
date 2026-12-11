@@ -507,7 +507,9 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   $('login').style.display = 'none';
 
   const T = makeTerrain(seed);
-  const zoneBanner = createZoneBanner((x, z) => T.biome(x, z));   // 지형 진입 알림
+  let monsterZoneAt = null;   // 몬스터 구역(자칼 사냥터·정글 3구역·부족지·보스 터) 판정기. 파일을 못 불러오면 그냥 지형 이름만 떠요
+  import('./monster-zones.mjs').then((m) => { monsterZoneAt = m.makeZoneResolver(T, WATER_LEVEL, PLAY_RADIUS, VILLAGE); }).catch((err) => console.error('몬스터 구역 판정 로드 실패 (지형 이름만 보여요):', err));
+  const zoneBanner = createZoneBanner((x, z) => { const b = T.biome(x, z); return monsterZoneAt ? monsterZoneAt(x, z, b) : b; });   // 지형 진입 알림
 
   // 렌더러
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1206,7 +1208,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -2090,7 +2092,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     };
     return wHead(820, 152, '장비') +
       '<img src="/ui/silhouette.png" alt="" style="position:absolute;left:991px;top:378px;width:211px;height:270px;pointer-events:none">' +
-      sl('slot_head', 1043, 252, 112, 107, 1099, 363, '가면', 'head') +
+      sl('slot_head', 1043, 252, 112, 107, 1099, 363, '투구', 'head') +
       sl('slot_armor', 858, 426, 118, 118, 917, 548, '갑옷', 'armor') +
       sl('slot_weapon', 1225, 426, 119, 118, 1284, 548, '무기', 'weapon') +
       sl('slot_boots', 1038, 626, 121, 121, 1099, 752, '바지', 'pants') +
@@ -3738,6 +3740,31 @@ body.tw-open .toast{z-index:90}
     }
   });
 
+  // ---------- 자칼 (사막, 사람을 보면 울부짖은 뒤 무리로 달려와 물어뜯음) ----------
+  // jackal.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
+  let jackals = null, jacMod = null, jacErrShown = false;
+  let lastJac = [];
+  const jacError = (what, err) => {
+    console.error(what, err);
+    if (jacErrShown) return;
+    jacErrShown = true;
+    toast(what + ' → ' + String((err && err.message) || err).slice(0, 120));
+  };
+  import('./jackal.mjs')
+    .then((m) => {
+      jacMod = m;
+      jackals = m.createJackalWorld({ scene, camera, T, WATER_LEVEL });
+      jackals.onSnapshot(lastJac);
+    })
+    .catch((err) => { console.error('자칼 로드 실패:', err); toast('자칼 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });
+  socket.on('jac', (list) => {
+    lastJac = Array.isArray(list) ? list : [];
+    if (jackals) {
+      try { jackals.onSnapshot(lastJac); } catch (err) { jacError('자칼을 만들다 오류', err); }
+      if (jacMod && jacMod.lastJackalError) jacError('자칼 모델 오류 (대신 단순한 모양으로 보여요)', jacMod.lastJackalError);
+    }
+  });
+
   // ---------- 라플레시아 (정글 식인 식물: 닫힌 봉오리 → 사람이 다가오면 활짝 → 노란 꽃가루로 중독 + 멀미) ----------
   // rafflesia.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요. 중독·멀미 아이콘/화면 일렁임은 status-ui.js 가 해요.
   let rafflesias = null;
@@ -3960,7 +3987,7 @@ body.tw-open .toast{z-index:90}
     const g = d && d.gear ? d.gear : {};
     gearEq = {};
     for (const k of Object.keys(GEAR_SLOT_NAME)) gearEq[k] = g[k] && ITEMS[g[k]] ? g[k] : null;
-    setOutfit(myAvatar, { armor: !!gearEq.armor, pants: !!gearEq.pants, mask: !!gearEq.head });   // 입은 옷이 내 캐릭터에 보임
+    setOutfit(myAvatar, { armor: !!gearEq.armor, pants: !!gearEq.pants, mask: gearEq.head === 'tribe_mask' });   // 입은 옷이 내 캐릭터에 보임
     setWeaponKind(myRig, (gearEq.weapon && ITEMS[gearEq.weapon] && ITEMS[gearEq.weapon].weapon) || 'wooden_sword');   // 장착한 무기(오크 도끼·돌 검)가 손에 보임
     if (winOpenNow()) renderWin();
     refreshQuests();   // 돌 검 같은 장비를 입고 벗을 때도 퀘스트 진행(가진 걸로 침)을 다시 계산
@@ -4394,6 +4421,9 @@ body.tw-open .toast{z-index:90}
     }
     if (gorillas) {
       try { gorillas.update(dt); } catch (err) { gorError('고릴라 그리기 오류 (고릴라만 끕니다)', err); gorillas = null; }
+    }
+    if (jackals) {
+      try { jackals.update(dt); } catch (err) { jacError('자칼 그리기 오류 (자칼만 끕니다)', err); jackals = null; }
     }
     if (rafflesias) {
       try { rafflesias.update(dt); } catch (err) { console.error('라플레시아 그리기 오류 (라플레시아만 끕니다):', err); rafflesias = null; }
