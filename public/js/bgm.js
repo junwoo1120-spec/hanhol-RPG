@@ -1,5 +1,5 @@
 // 배경음악: 음악 파일 없이 브라우저가 직접 만들어 연주해요 (Web Audio). 지형이 바뀌면 분위기가 부드럽게 바뀌어요.
-// 직접 만든/구한 음악을 쓰고 싶으면 public/audio/ 폴더에 town.mp3, field.mp3 ... (아래 MOODS 이름) 을 넣으면 그 파일이 우선이에요.
+// 직접 만든/구한 음악을 쓰고 싶으면 public/audio/ 폴더에 town.mp3 (또는 .ogg), field.mp3 ... (아래 MOODS 이름) 을 넣으면 그 파일이 우선이에요.
 // M 키 또는 왼쪽 아래 버튼으로 켜고 끌 수 있어요.
 
 const N = (n) => 440 * Math.pow(2, (n - 69) / 12);   // MIDI 번호 → 주파수
@@ -87,15 +87,17 @@ function applyMood(next) {   // 부드럽게 교체: 이전 소리는 줄이고 
 }
 
 // ---- 직접 넣은 음악 파일이 있으면 그걸 써요 (없으면 위의 자동 연주) ----
-function probeFiles() {
+function probeFiles() {   // mp3 또는 ogg 파일이 있는지 확인
   Object.keys(MOODS).forEach((k) => {
-    fetch('/audio/' + k + '.mp3', { method: 'HEAD' }).then((r) => { if (r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || '')) files[k] = true; }).catch(() => {});
+    ['mp3', 'ogg'].forEach((ext) => {
+      fetch('/audio/' + k + '.' + ext, { method: 'HEAD' }).then((r) => { if (r.ok && /audio|mpeg|ogg|octet/.test(r.headers.get('content-type') || '') && !files[k]) { files[k] = ext; if (k === mood) playFile(k); } }).catch(() => {});
+    });
   });
 }
 function playFile(k) {
   if (curAudio) { const a = curAudio; let v = a.volume; const iv = setInterval(() => { v -= 0.05; if (v <= 0) { clearInterval(iv); a.pause(); } else a.volume = v; }, 120); curAudio = null; }
   if (!files[k] || !enabled) { if (moodGain) moodGain.gain.value = MOODS[k].vol; return; }
-  const a = new Audio('/audio/' + k + '.mp3'); a.loop = true; a.volume = 0;
+  const a = new Audio('/audio/' + k + '.' + files[k]); a.loop = true; a.volume = 0;
   a.play().then(() => { curAudio = a; let v = 0; const iv = setInterval(() => { v += 0.05; if (v >= volume) { a.volume = volume; clearInterval(iv); } else a.volume = v; }, 120); }).catch(() => {});
   if (moodGain) moodGain.gain.value = 0.0001;   // 파일을 쓰는 동안 자동 연주는 조용히
 }
