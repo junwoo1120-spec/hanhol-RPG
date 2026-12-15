@@ -14,6 +14,7 @@ import { createZoneBanner } from './zone-banner.js';
 import { bgm } from './bgm.js';
 import { createMosquitoFx } from './mosquito-fx.js';
 import { createStatusUI } from './status-ui.js';
+import { createSandAura } from './sand-aura-fx.js';
 import { createVillageChief } from './npc.js';
 import { createJobNpc } from './npc-jobs.js';
 import { JOBS, JOB_NPCS, JOB_LEVEL_REQ, JOB_TALK_RANGE, JOB_QUESTS, JOB_SKILLS_ENABLED, jobQuestText } from './jobs.mjs';
@@ -21,7 +22,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=14';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -1210,7 +1211,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, mummy: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -2030,7 +2031,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', fireball: '🔥', rush: '💨', multishot: '🏹' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -3519,7 +3520,13 @@ body.tw-open .toast{z-index:90}
     if (uiOpen || dead || held || rushWind > 0) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
-    if (!skillAllowed(myJob, def.id)) { toast(SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요'); return; }
+    if (!skillAllowed(myJob, def.id)) { toast(def.id === 'desert_bless' ? '마법사는 사막의 가호를 쓸 수 없어요' : (SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요')); return; }
+    if (def.id === 'desert_bless') {   // 사막의 가호: 무기를 안 들어도, 활을 들어도 쓸 수 있는 버프 (효과·모래 회오리는 서버가 알려줘요)
+      if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
+      skillReadyAt[def.id] = performance.now() + def.cd * 1000;
+      socket.emit('skill', { id: 'desert_bless' });
+      return;
+    }
     if (!isWeaponEquipped(myRig)) return;   // 무기를 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
     const bowOn = gearEq.weapon === 'wooden_bow';
     if (def.id === 'multishot' ? !bowOn : bowOn) return;   // 다중 발사는 활로만, 나머지 스킬은 활로 못 써요
@@ -3791,6 +3798,58 @@ body.tw-open .toast{z-index:90}
       if (scoMod && scoMod.lastScorpionError) scoError('전갈 모델 오류 (대신 단순한 모양으로 보여요)', scoMod.lastScorpionError);
     }
   });
+
+  // ---------- 미라 (사막, 모래 회오리 '사막의 가호'로 받는 피해 -50% · 주는 피해 +50%) ----------
+  // mummy.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
+  let mummies = null, mumMod = null, mumErrShown = false;
+  let lastMum = [];
+  const mumError = (what, err) => {
+    console.error(what, err);
+    if (mumErrShown) return;
+    mumErrShown = true;
+    toast(what + ' → ' + String((err && err.message) || err).slice(0, 120));
+  };
+  import('./mummy.mjs')
+    .then((m) => {
+      mumMod = m;
+      mummies = m.createMummyWorld({ scene, camera, T, WATER_LEVEL });
+      mummies.onSnapshot(lastMum);
+    })
+    .catch((err) => { console.error('미라 로드 실패:', err); toast('미라 파일을 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 140)); });
+  socket.on('mum', (list) => {
+    lastMum = Array.isArray(list) ? list : [];
+    if (mummies) {
+      try { mummies.onSnapshot(lastMum); } catch (err) { mumError('미라를 만들다 오류', err); }
+      if (mumMod && mumMod.lastMummyError) mumError('미라 모델 오류 (대신 단순한 모양으로 보여요)', mumMod.lastMummyError);
+    }
+  });
+
+  // ---------- 사막의 가호 (플레이어 스킬): 5초 동안 몸에 모래 회오리 + 노란 기운 (효과 계산은 서버, 여기는 모양만) ----------
+  const blessAuras = new Map();   // 플레이어 id -> { aura, parent, left }
+  function startBlessAura(pid, parent, sec) {
+    const old = blessAuras.get(pid);
+    if (old) { old.parent.remove(old.aura.group); old.aura.dispose(); }
+    const aura = createSandAura({ height: 2.4, radius: 1.0, particles: 50 });
+    parent.add(aura.group);
+    aura.setOn(true);
+    blessAuras.set(pid, { aura, parent, left: sec });
+  }
+  function stopBlessAura(pid) { const b = blessAuras.get(pid); if (b) b.left = 0; }
+  function updateBlessAuras(dt) {
+    for (const [pid, b] of blessAuras) {
+      b.left -= dt;
+      if (b.left <= 0) b.aura.setOn(false);
+      b.aura.update(dt);
+      if (b.left <= 0 && b.aura.level === 0) { b.parent.remove(b.aura.group); b.aura.dispose(); blessAuras.delete(pid); }
+    }
+  }
+  socket.on('blessfx', (d) => {
+    if (!d) return;
+    const sec = (Number(d.ms) || 5000) / 1000;
+    const parent = String(d.id) === String(id) ? myAvatar : (remotes.get(d.id) && remotes.get(d.id).g);
+    if (parent) { try { startBlessAura(d.id, parent, sec); } catch (err) { console.error('사막의 가호 이펙트 오류:', err); } }
+  });
+  socket.on('blessend', (d) => { if (d) stopBlessAura(d.id); });
 
   // ---------- 라플레시아 (정글 식인 식물: 닫힌 봉오리 → 사람이 다가오면 활짝 → 노란 꽃가루로 중독 + 멀미) ----------
   // rafflesia.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요. 중독·멀미 아이콘/화면 일렁임은 status-ui.js 가 해요.
@@ -4452,6 +4511,10 @@ body.tw-open .toast{z-index:90}
     if (scorpions) {
       try { scorpions.update(dt); } catch (err) { scoError('전갈 그리기 오류 (전갈만 끕니다)', err); scorpions = null; }
     }
+    if (mummies) {
+      try { mummies.update(dt); } catch (err) { mumError('미라 그리기 오류 (미라만 끕니다)', err); mummies = null; }
+    }
+    try { updateBlessAuras(dt); } catch (err) { console.error('사막의 가호 이펙트 오류:', err); }
     if (jackals) {
       try { jackals.update(dt); } catch (err) { jacError('자칼 그리기 오류 (자칼만 끕니다)', err); jackals = null; }
     }
