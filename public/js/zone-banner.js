@@ -25,6 +25,8 @@ const ZONES = {
              grad: ['#fff4c0', '#ffd24a', '#d9741a'], glow: '255,200,70', edge: '#5a2a06' },
   scorpion: { title: '전갈 둥지', sub: '거대한 전갈이 모래 속에서 집게를 치켜들고 있습니다.', lv: [70, 74],   // 전갈 Lv.70
              grad: ['#ffe9c0', '#e0a050', '#8a4a1c'], glow: '230,160,70', edge: '#3a1c08' },
+  mummy:   { title: '미라의 모래 무덤', sub: '붕대를 휘감은 미라들이 모래 속을 헤맵니다.', lv: [80, 84],   // 미라 Lv.80
+             grad: ['#fff6d0', '#e9c15a', '#a8741c'], glow: '240,190,80', edge: '#4a3008' },
   desert:  { title: '광활한 사막', sub: '뜨거운 태양과 거센 모래바람이 몰아칩니다.',
              grad: ['#fff0b0', '#ffc94a', '#e8892a'], glow: '255,190,70', edge: '#5a2e0a' },
   plain:   { title: '평원', sub: '푸른 초원이 펼쳐집니다.',
