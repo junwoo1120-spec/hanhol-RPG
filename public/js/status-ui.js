@@ -11,7 +11,8 @@ const DEFS = {
   bleed: { img: '/ui/status_bleed.png', name: '출혈', tint: 'rgba(170,10,10,.34)' },   // tint: 화면 가장자리에 깔리는 색 (약하게)
   poison: { img: '/ui/status_poison.png', name: '중독' },   // 라플레시아 꽃가루: 1초마다 체력 -7 (피해는 서버가 줘요)
   dizzy: { img: '/ui/status_dizzy.png', name: '멀미', wobble: true },   // 라플레시아 꽃가루: 화면 일렁거림
-  blind: { img: '/ui/status_blind.png', name: '실명', blackout: true }   // 부족 족장의 빛: 화면이 밝은 하얀색으로 가려짐
+  blind: { img: '/ui/status_blind.png', name: '실명', blackout: true },
+  bless: { img: '/ui/status_bless.png', name: '사막의 가호', buff: true },   // 내가 쓴 버프 스킬: 받는 피해 -30% · 주는 피해 +30% (메시지는 '걸렸습니다' 대신 '발동')   // 부족 족장의 빛: 화면이 밝은 하얀색으로 가려짐
 };
 
 export function createStatusUI({ toast, wobbleEl } = {}) {
@@ -129,7 +130,7 @@ export function createStatusUI({ toast, wobbleEl } = {}) {
       act.set(id, { el, end });
       refreshTint();
       refreshWobble();
-      say('상태이상 ' + d.name + '에 걸렸습니다!');   // 상태 메시지
+      say(d.buff ? d.name + '이(가) 발동했습니다!' : '상태이상 ' + d.name + '에 걸렸습니다!');   // 상태 메시지
     }
     if (!timer) timer = setInterval(tick, 100);
   }
