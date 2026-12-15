@@ -46,6 +46,12 @@ export const MULTISHOT = {    // 궁수 '다중 발사': 화살 3발을 한꺼�
   DAMAGE: 8, COOLDOWN: 6, COUNT: 3, SPREAD_DEG: 9,   // 가운데 화살은 정면, 양옆 화살은 이 각도만큼 벌어져요
   LAUNCH: 0.2,                // 모션이 시작되고 화살이 손을 떠날 때까지(초)
 };
+export const DESERT_BLESS = {   // 모든 직업(마법사 제외)이 쓰는 버프 스킬 '사막의 가호' (미라의 스킬을 책으로 익힌 것). 서버와 화면이 같이 읽어요
+  DURATION: 5,       // 지속 시간(초)
+  COOLDOWN: 25,      // 쿨타임(초)
+  TAKEN_MUL: 0.7,    // 버프 중 받는 피해 배율 (-30%)
+  DEALT_MUL: 1.3,    // 버프 중 주는 피해 배율 (+30%)
+};
 export const SKILL_SLOT_KEYS = ['E', 'R', 'T'];   // 스킬을 장착하는 칸 (어떤 스킬이든 어느 칸에나 끼울 수 있어요)
 export const STAFF_WEAPONS = ['wooden_staff', 'mana_staff', 'skull_staff'];   // 지팡이: 공격력 배율은 '마나를 쓰는 스킬'(마나 구체·파이어볼 등)에만 적용돼요
 export const isStaff = (w) => STAFF_WEAPONS.includes(w);
@@ -57,7 +63,9 @@ export const JOB_FIRST_SKILL = { warrior: 'smash', mage: 'fireball', rogue: 'rus
 export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer' };
 const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot'];
 export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬', rogue: '도적 스킬', archer: '궁수 스킬' };
+export const NO_MAGE_SKILLS = ['desert_bless'];   // 마법사만 못 쓰는 스킬 (다른 직업은 전부 사용 가능)
 export function skillAllowed(job, id) {
+  if (NO_MAGE_SKILLS.includes(id)) return job !== 'mage';
   const owner = SKILL_JOB[id];
   if (!owner) return true;
   if (STRICT_SKILLS.includes(id)) return job === owner;   // 직업 기본 스킬은 그 직업만
@@ -102,6 +110,12 @@ export const SKILL_INFO = {
       '쓰면 바닥에 노란 네모(' + SLAM.SIZE + 'm × ' + SLAM.SIZE + 'm)로 범위가 뜨고, ' + SLAM.DELAY + '초 뒤 땅이 부서지며 파편이 솟아오릅니다. 범위 안의 모든 몬스터에게 <b>' + SLAM.DAMAGE + '</b>의 피해를 줍니다.<br>' +
       '쿨타임 ' + SLAM.COOLDOWN + '초 · 검을 들고 있어야 사용<br>' +
       '<span style="color:#7a5a30">오크 대전사의 기술을 책으로 익힌 스킬</span>',
+  },
+  desert_bless: {
+    name: '사막의 가호', cd: DESERT_BLESS.COOLDOWN,
+    desc: '몸에 모래 회오리를 두르고 노란 기운을 일으킵니다. <b>' + DESERT_BLESS.DURATION + '초</b> 동안 받는 피해가 <b>' + Math.round((1 - DESERT_BLESS.TAKEN_MUL) * 100) + '%</b> 줄고, 주는 피해가 <b>' + Math.round((DESERT_BLESS.DEALT_MUL - 1) * 100) + '%</b> 늘어납니다.<br>' +
+      '무기를 들지 않아도 쓸 수 있어요 · 쿨타임 ' + DESERT_BLESS.COOLDOWN + '초<br>' +
+      '<span style="color:#7a5a30">마법사를 뺀 모든 직업이 쓸 수 있는 스킬 · 미라의 기술을 책으로 익힌 스킬</span>',
   },
   radiance: {
     name: '광휘', cd: RADIANCE.COOLDOWN,
@@ -173,6 +187,9 @@ export const ITEMS = {
   scorpion_claw: { name: '전갈 집게', kind: 'material', icon: '🦀', label: '재료', desc: '전갈의 커다란 집게입니다.<br>끝이 날카롭게 휘어 있어요.' },
   jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>체력(CON) 스탯 +10을 줘요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 체력(CON) 스탯 +10</b>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
+  // ----- 사막 미라 드랍 (LOOT.mummy) -----
+  bandage: { name: '붕대', kind: 'material', icon: '🩹', img: '/ui/items/bandage.png', label: '재료', desc: '미라의 몸을 칭칭 감고 있던 낡은 붕대입니다.<br>모래먼지가 잔뜩 묻어 있어요.' },
+  book_desert_bless: { name: '스킬북: 사막의 가호', kind: 'skillbook', skill: 'desert_bless', icon: '📒', label: '스킬북', desc: '미라의 기술 \'사막의 가호\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(마법사는 배울 수 없어요 · 이미 배운 스킬이면 배울 수 없어요)</span>' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
@@ -304,6 +321,10 @@ export const LOOT = {
   scorpion: [   // 사막 전갈
     { id: 'scorpion_shell', chance: 1, min: 1, max: 3 },     // 100% · 1~3개
     { id: 'scorpion_claw', chance: 0.5, min: 1, max: 2 },    // 50% · 1~2개
+  ],
+  mummy: [   // 사막 미라
+    { id: 'bandage', chance: 1, min: 1, max: 3 },                 // 100% · 1~3개
+    { id: 'book_desert_bless', chance: 0.01, min: 1, max: 1 },    // 1%  스킬북: 사막의 가호
   ],
   boss: [   // 오크 대전사: 피해를 준 사람마다 각자 받아요
     { id: 'mana_low', chance: 1, min: 10, max: 15 },
