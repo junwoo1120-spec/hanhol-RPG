@@ -19,7 +19,7 @@ const MOODS = {
 const ZONE_MOOD = {
   village: 'town', plain: 'field', rabbit: 'field', goblin: 'field', slime: 'field',
   forest: 'forest', gorilla: 'forest', rafflesia: 'forest', flytrap: 'forest', tribe: 'boss', orc: 'boss',
-  desert: 'desert', jackal: 'desert', scorpion: 'desert',
+  desert: 'desert', jackal: 'desert', scorpion: 'desert', mummy: 'desert',
   snow: 'snow', icelake: 'snow', volcano: 'volcano', cave: 'cave', sea: 'sea',
 };
 
