@@ -2015,6 +2015,10 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
 .uwb-btn{display:inline-block;margin-top:6px;padding:10px 44px;font-size:36px;font-weight:700;color:#f1dfb6;background:#5a3b1c;border:3px solid #2a1a0c;border-radius:6px;cursor:pointer;box-shadow:0 3px 0 #2a1a0c}
 .uwb-btn:hover{filter:brightness(1.2)}
 .uwb-btn.off{background:#7a7468;color:#c8c0b0;cursor:default;box-shadow:none}
+.uwb-grid.dense .uw-slot .ic img{width:42px!important;height:42px!important}
+.uwb-grid.dense .uw-slot .ic span{font-size:36px!important}
+.uwb-grid.dense .uw-slot .ic small{font-size:13px;margin-top:0;max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uwb-grid.dense .uw-slot .cnt{font-size:20px;right:5px;bottom:2px}
 `;
   document.head.appendChild(winStyle);
   const winEl = document.createElement('div');
@@ -2044,8 +2048,8 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     return '<div class="uw-slot' + (e && winSel.inv === e.i ? ' sel' : '') + '"' + (e ? ' data-inv="' + e.i + '"' : '') + '>' +
       (def ? '<div class="ic">' + iconHtml(def, 80) + '<small>' + (def.label || '아이템') + '</small></div>' + (it.n > 1 ? '<span class="cnt">' + it.n + '</span>' : '') : '') + '</div>';
   };
-  const wInv = () => { const list = tabList(), rows = Math.max(5, Math.ceil(list.length / 6)); return wHead(138, 158, winIdx === 1 ? '보관 장비' : '인벤토리') +   // 인벤토리는 무제한: 30칸이 넘으면 줄이 늘어나고 위아래로 스크롤돼요
-    '<div class="uwb-grid" style="' + at(147, 249, 581, 551) + ';grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(' + rows + ',107px);overflow-y:auto;overflow-x:hidden;align-content:start;scrollbar-width:thin;scrollbar-color:#8a6a3a transparent">' + Array.from({ length: rows * 6 }, (_, k) => itemSlot(list[k])).join('') + '</div>' +
+  const wInv = () => { const list = tabList(), rows = Math.max(7, Math.ceil(list.length / 8)); return wHead(138, 158, winIdx === 1 ? '보관 장비' : '인벤토리') +   // 인벤토리는 무제한: 30칸이 넘으면 줄이 늘어나고 위아래로 스크롤돼요
+    '<div class="uwb-grid dense" style="' + at(147, 249, 581, 551) + ';grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(' + rows + ',70px);overflow-y:auto;overflow-x:hidden;align-content:start;scrollbar-width:thin;scrollbar-color:#8a6a3a transparent">' + Array.from({ length: rows * 8 }, (_, k) => itemSlot(list[k])).join('') + '</div>' +
     '<img src="/ui/icon_bag.png" alt="" style="position:absolute;left:153px;top:831px;width:40px;height:40px;object-fit:contain;filter:sepia(.7) brightness(.45)">' +
     '<div style="position:absolute;left:205px;top:832px;font-size:30px;font-weight:700">' + invItems.length + ' / ∞</div>'; };
   const invDetail = () => {
@@ -3165,6 +3169,31 @@ body.tw-open .toast{z-index:90}
 .cf-tab.on{border-color:#c9a24e;background:linear-gradient(#5a4528,#3a2d1a);color:#ffe9a0;box-shadow:inset 0 1px 0 rgba(255,235,190,.3)}
 .cf-job{padding:8px 16px 0;font-size:13px;color:#a8996f}
 .cf-desc{font-size:14px;color:#cdbf9a;line-height:1.45}
+.cf-ban{grid-column:1/-1}
+@media (max-height:640px){
+.cf-box{max-height:96vh;width:min(96vw,720px)}
+.cf-hd{padding:5px 10px;gap:8px}
+.cf-hd .ic{width:30px;height:30px;font-size:16px}
+.cf-hd h2{font-size:17px}
+.cf-x{font-size:20px;padding:2px 6px}
+.cf-tabs{padding:6px 10px 0;gap:4px}
+.cf-tab{flex-direction:row;justify-content:center;gap:6px;padding:4px 6px;font-size:13px;min-width:56px}
+.cf-tab .ti{font-size:15px}
+.cf-job{display:none}
+.cf-sec{padding:6px 12px 4px;font-size:15px}
+.cf-body{padding:0 10px 8px}
+.cf-body.list{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;align-content:start}
+.cf-row,.cf-mat,.cf-ban,.cf-info2{padding:5px 8px;gap:8px;margin-bottom:6px}
+.cf-ic{width:42px;height:42px}
+.cf-ic img{max-width:32px;max-height:32px}
+.cf-ic.sm{width:36px;height:36px}
+.cf-nm{font-size:14px}
+.cf-sub{margin-top:2px;font-size:11px}
+.cf-info2{font-size:13px}
+.cf-back{margin:6px 0 0 10px;padding:2px 6px;font-size:13px}
+.cf-btn{padding:8px 12px;font-size:15px}
+}
+@media (max-height:640px) and (max-width:520px){.cf-body.list{grid-template-columns:1fr}}
 `;
   document.head.appendChild(craftStyle);
   const craftEl = document.createElement('div');
@@ -3206,7 +3235,7 @@ body.tw-open .toast{z-index:90}
           '<div class="cf-sub">' + (r.craftable ? (def.dmg ? '공격력 ×' + def.dmg + (def.spd && def.spd !== 1 ? ' · 공속 ×' + def.spd : '') + ' · ' : '') + '눌러서 재료 보기' : esc(r.note || '아직 만들 수 없어요')) + '</div></div>' +
           (r.craftable ? '<span class="cf-go">›</span>' : '<span class="cf-tag">' + esc(r.tag || '준비 중') + '</span>') + '</div>';
       }).join('');
-      craftEl.innerHTML = '<div class="cf-box">' + head + '<div class="cf-tabs">' + tabs + '</div><div class="cf-job">현재 직업: ' + esc(jobCur()) + ' · 내 직업에 맞는 무기만 만들 수 있어요</div><div class="cf-sec">' + (cat ? esc(cat.name) + ' 제작 목록' : '제작 목록') + '</div><div class="cf-body">' + body + '</div></div>';
+      craftEl.innerHTML = '<div class="cf-box">' + head + '<div class="cf-tabs">' + tabs + '</div><div class="cf-job">현재 직업: ' + esc(jobCur()) + ' · 내 직업에 맞는 무기만 만들 수 있어요</div><div class="cf-sec">' + (cat ? esc(cat.name) + ' 제작 목록' : '제작 목록') + '</div><div class="cf-body list">' + body + '</div></div>';
     } else {   // ----- 재료 화면 -----
       const r = craftRec(craftView), res = ITEMS[r.result], mine = !!craftState && craftState.id === r.id;
       const enough = r.mats.every((m) => haveN(m.id) >= m.n);
