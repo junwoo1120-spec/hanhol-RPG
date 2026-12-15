@@ -136,6 +136,22 @@ let scorpionSim = null, SCOR_CFG = null;
   }
 })();
 
+// ---------- 미라 (사막 몬스터: 자칼·전갈 구역이 아닌 남은 사막. 몸에 모래 회오리를 두르는 '사막의 가호'로 받는 피해 -50%, 주는 피해 +50%) ----------
+// 계산 코드는 public/js/mummy-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
+let mummySim = null, MUM_CFG = null;
+(async () => {
+  try {
+    const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
+    const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/mummy-ai.mjs')).href);
+    MUM_CFG = ai.MUMMY;
+    mummySim = ai.createMummySim({ T: terr.makeTerrain(SEED), seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, PLAY_RADIUS: terr.PLAY_RADIUS, VILLAGE: terr.VILLAGE });
+    console.log('미라 ' + mummySim.mummies.length + '마리 배치 완료');
+  } catch (e) {
+    console.error('미라 시스템 로드 실패 (미라 없이 계속 진행):', e);
+  }
+})();
+
 // ---------- 라플레시아 (정글 식인 식물: 정글 나머지 3분의 1 구역, 가만히 있다가 사람이 다가오면 노란 꽃가루로 중독 + 멀미) ----------
 // 계산 코드는 public/js/rafflesia-ai.mjs. 로드에 실패해도 다른 몬스터·게임은 그대로 돌아가요.
 let rafflesiaSim = null, RAFF_CFG = null;
@@ -187,7 +203,8 @@ let ITEMS_MOD = null;
 // 경험치·골드: 숫자가 아니면 0, 음수는 0, 상한 초과는 상한으로 잘라서(정수) 저장·복구해요
 const EXP_MAX = 1e12, GOLD_MAX = 1e12;
 const cleanNum = (v, max) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
-const MAX_LEVEL = 100;   // 만렙
+const MAX_LEVEL = 200;   // 만렙 (예전 100 → 200)
+const STAT_REF_LEVEL = 100;   // 스탯 1포인트당 효과(DEX 이동 속도·LUK 드랍 확률)를 정할 때 기준으로 삼는 레벨. 만렙을 올려도 이미 찍은 스탯의 효과가 안 바뀌게 100 으로 고정해요
 const expNeed = (lv) => { lv = Math.max(1, lv); return (10 + 5 * lv) * (10 + lv); };   // 레벨 N 에서 다음 레벨까지 필요한 경험치 (화면 main.js 의 expNeed 와 같은 공식이어야 해요)
 // 경험치가 다 차면 레벨이 올라가요 (남은 경험치는 다음 레벨로 이월, 한 번에 여러 레벨도 가능)
 const settleExp = (p) => {
@@ -251,15 +268,15 @@ const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, e
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
-const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
+const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70, mummy: 80 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 3000, scorpion: 6000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 3000, scorpion: 4500, mummy: 5500 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
 //  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라 → 라플레시아)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
 //    (내 단계 = 내 레벨 이하인 몬스터 중 가장 강한 몬스터. 예: 1레벨은 토끼 단계라서 고블린까지만 보상, 슬라임은 0)
-const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal', 'scorpion'];
+const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal', 'scorpion', 'mummy'];
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
 const MOB_TIER_OF = { flytrap: 'rafflesia', tribem: 'rafflesia', tribe: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
 const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
@@ -353,10 +370,10 @@ const STAT_KEYS = ['str', 'dex', 'con', 'int', 'luk', 'agi'];
 const STAT = {
   PER_LEVEL: 6,                     // 레벨업마다 받는 포인트. 남은 포인트는 'PER_LEVEL × (레벨-1) − 찍은 합'으로 늘 새로 계산해서, 이 숫자를 바꾸면 이미 있는 사람들도 바뀐 만큼 자동으로 더 받아요
   STR_DMG: 0.04,                    // STR: 공격력 +4%
-  DEX_MOVE: 1 / (5 * (MAX_LEVEL - 1)), MOVE_MAX: 1.0,   // DEX: 이동 속도 — 만렙(100레벨)의 총 495포인트를 전부 찍으면 정확히 +100% (포인트당 약 +0.2%)
+  DEX_MOVE: 1 / (5 * (STAT_REF_LEVEL - 1)), MOVE_MAX: 1.0,   // DEX: 이동 속도 — 만렙(100레벨)의 총 495포인트를 전부 찍으면 정확히 +100% (포인트당 약 +0.2%)
   CON_HP: 10,                       // CON: 최대 HP +10
   INT_MP: 6, MP_BASE: 50,           // INT: 최대 MP +6 (기본 50)
-  LUK_CRITDMG: 0.02 * 2 / 3, CRITDMG_BASE: 1.5 * 2 / 3, LUK_DROP: 2 / (6 * (MAX_LEVEL - 1)), DROP_MAX: 2.0,   // LUK: 치명타 피해 +1.33%(기본 100% = 예전 150%의 2/3), 아이템 획득 확률: 만렙까지 받는 포인트(6×99)를 전부 LUK 에 찍어야 +200%(3배, 1% → 3%)
+  LUK_CRITDMG: 0.02 * 2 / 3, CRITDMG_BASE: 1.5 * 2 / 3, LUK_DROP: 2 / (6 * (STAT_REF_LEVEL - 1)), DROP_MAX: 2.0,   // LUK: 치명타 피해 +1.33%(기본 100% = 예전 150%의 2/3), 아이템 획득 확률: 만렙까지 받는 포인트(6×99)를 전부 LUK 에 찍어야 +200%(3배, 1% → 3%)
   AGI_ASPD: 0.008, ASPD_MAX: 0.5,   // AGI: 공격 속도 +0.8% (최대 +50%)
   AGI_CRIT: 0.008, CRIT_MAX: 0.5    // AGI: 치명타 확률 +0.8% (최대 50%)
 };
@@ -373,7 +390,7 @@ const atkStat = (p) => (p.job === 'mage' ? p.stats.int : p.stats.str);
 function applyStats(p) {
   fitStats(p);
   const s = p.stats;
-  p.dmgMult = (p.devDmg || 1) * (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p);   // 개발자 도구 배율 × STR × 들고 있는 무기 배율(돌 검 1.4배, 오크 도끼 2.2배, 철검 3배)
+  p.dmgMult = (p.devDmg || 1) * (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p) * (p.blessUntil > Date.now() && ITEMS_MOD && ITEMS_MOD.DESERT_BLESS ? ITEMS_MOD.DESERT_BLESS.DEALT_MUL : 1);   // 사막의 가호 중이면 주는 피해 +30%   // 개발자 도구 배율 × STR × 들고 있는 무기 배율(돌 검 1.4배, 오크 도끼 2.2배, 철검 3배)
   p.critChance = Math.min(STAT.CRIT_MAX, STAT.AGI_CRIT * s.agi);
   p.critDmg = STAT.CRITDMG_BASE + STAT.LUK_CRITDMG * s.luk;
   p.dropMul = 1 + Math.min(STAT.DROP_MAX, STAT.LUK_DROP * s.luk);
@@ -529,6 +546,7 @@ const PLAYER_DEATH_MS = 3000;   // 쓰러진 뒤 시작 마을로 돌아가기�
 function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 번쩍이지 않음 (모기·출혈처럼 자잘한 피해)
   const p = players.get(pid);
   if (!p || p.dead || p.hp <= 0) return;
+  if (p.blessUntil > Date.now() && ITEMS_MOD && ITEMS_MOD.DESERT_BLESS) dmg *= ITEMS_MOD.DESERT_BLESS.TAKEN_MUL;   // 사막의 가호 중: 받는 피해 -30%
   p.hp = Math.max(0, p.hp - dmg);
   io.to(pid).emit('hp', { hp: p.hp, max: p.hpMax, q: quiet ? 1 : 0 });
   if (p.hp > 0) return;
@@ -543,6 +561,7 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (gorillaSim) gorillaSim.dropTarget(pid);
   if (jackalSim) jackalSim.dropTarget(pid);
   if (scorpionSim) scorpionSim.dropTarget(pid);
+  if (mummySim) mummySim.dropTarget(pid);
   if (rafflesiaSim) rafflesiaSim.dropTarget(pid);
   if (flytrapSim) flytrapSim.dropTarget(pid);
   io.to(pid).emit('dead');
@@ -589,7 +608,7 @@ function switchJobWeapons(p, newJob) {
   if (returned.length) msg += ' 맡겨 둔 대장간 무기(' + names(returned) + ')를 돌려받았어요!';
   return msg;
 }
-const skillDenyMsg = (job) => (job === 'mage' ? '마법사는 검 스킬(휩쓸기·내려찍기)을 쓸 수 없어요' : job === 'warrior' ? '검사는 마법 스킬을 쓸 수 없어요' : '이 직업은 쓸 수 없는 스킬이에요');
+const skillDenyMsg = (job, id) => (id === 'desert_bless' ? '마법사는 사막의 가호를 쓸 수 없어요' : job === 'mage' ? '마법사는 검 스킬(휩쓸기·내려찍기)을 쓸 수 없어요' : job === 'warrior' ? '검사는 마법 스킬을 쓸 수 없어요' : '이 직업은 쓸 수 없는 스킬이에요');
 // 전직(또는 접속)할 때: 새 직업이 못 쓰는 스킬은 잃고(맡겨 둠), 그 스킬의 직업으로 다시 전직하면 돌려받아요
 function switchJobSkills(p, newJob) {
   const IM = ITEMS_MOD;
@@ -599,7 +618,7 @@ function switchJobSkills(p, newJob) {
   for (const id of [...p.learned]) {
     if (IM.skillAllowed(newJob, id)) continue;
     p.learned.splice(p.learned.indexOf(id), 1);
-    const owner = IM.SKILL_JOB[id];
+    const owner = IM.SKILL_JOB[id] || '_any';   // 주인 직업이 없는 스킬(사막의 가호)은 '_any' 에 맡겨 두고, 쓸 수 있는 직업으로 바꾸면 돌려받아요
     p.skillStash[owner] = p.skillStash[owner] || [];
     if (!p.skillStash[owner].includes(id)) p.skillStash[owner].push(id);
     lost.push(id);
@@ -608,6 +627,10 @@ function switchJobSkills(p, newJob) {
   for (const k of IM.SKILL_SLOT_KEYS) if (p.slots[k] && (!p.learned.includes(p.slots[k]) || !IM.skillAllowed(newJob, p.slots[k]))) p.slots[k] = null;   // 못 쓰게 된 스킬은 칸에서 빠져요
   for (const id of p.skillStash[newJob] || []) if (!p.learned.includes(id)) { p.learned.push(id); back.push(id); }
   delete p.skillStash[newJob];
+  if (p.skillStash._any) {   // 주인 없는 스킬: 새 직업이 쓸 수 있으면 돌려줘요
+    for (const id of [...p.skillStash._any]) if (!p.learned.includes(id) && IM.skillAllowed(newJob, id)) { p.learned.push(id); back.push(id); p.skillStash._any.splice(p.skillStash._any.indexOf(id), 1); }
+    if (!p.skillStash._any.length) delete p.skillStash._any;
+  }
   const nm = (ids) => ids.map((id) => IM.SKILL_INFO[id] ? IM.SKILL_INFO[id].name : id).join(', ');
   let msg = '';
   if (lost.length) msg += ' 이 직업이 쓸 수 없는 스킬(' + nm(lost) + ')은 사라졌어요. (그 직업으로 다시 전직하면 돌려받아요)';
@@ -648,6 +671,7 @@ function clearStatus(p) {   // 상태이상 전부 끝 (죽었을 때)
   if (p.poisonTicksLeft) { p.poisonTicksLeft = 0; io.to(p.id).emit('status', { id: 'poison', ms: 0 }); }
   if (p.dizzyUntil) { p.dizzyUntil = 0; io.to(p.id).emit('status', { id: 'dizzy', ms: 0 }); }
   if (p.blindUntil) { p.blindUntil = 0; io.to(p.id).emit('status', { id: 'blind', ms: 0 }); }   // 실명도 죽으면 끝
+  if (p.blessUntil) { p.blessUntil = 0; io.to(p.id).emit('status', { id: 'bless', ms: 0 }); io.emit('blessend', { id: p.id }); applyStats(p); }   // 사막의 가호도 죽으면 끝
   if (p.grabbed) { p.grabbed = false; io.to(p.id).emit('grab', { on: 0 }); }   // 파리지옥에 붙잡혀 있었으면 풀림
   p.biteAt = 0; p.mosqT = 0;
 }
@@ -765,6 +789,7 @@ function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각
   if (gorillaSim) add(gorillaSim.gorillas);
   if (jackalSim) add(jackalSim.jackals);
   if (scorpionSim) add(scorpionSim.scorpions);
+  if (mummySim) add(mummySim.mummies);
   if (rafflesiaSim) add(rafflesiaSim.plants);
   if (flytrapSim) add(flytrapSim.plants);
   if (bossSim && bossSim.boss) out.push(bossSim.boss);
@@ -782,7 +807,7 @@ function resolveArrow(p, now, cfg = ARROW, opt = {}) {   // cfg: 화살(ARROW) �
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
   const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry, half: cfg.HALF_W, halfL: len / 2, dmg: opt.dmg !== undefined ? opt.dmg : ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
-  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
+  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
 function resolveAttack(attacker, now) {
@@ -795,6 +820,7 @@ function resolveAttack(attacker, now) {
   if (gorillaSim) gorillaSim.playerAttack(attacker, now);
   if (jackalSim) jackalSim.playerAttack(attacker, now);
   if (scorpionSim) scorpionSim.playerAttack(attacker, now);
+  if (mummySim) mummySim.playerAttack(attacker, now);
   if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
   if (flytrapSim) flytrapSim.playerAttack(attacker, now);
 }
@@ -1126,7 +1152,7 @@ io.on('connection', (socket) => {
     if (!p || !ITEMS_MOD || !d || typeof d.id !== 'string') return;
     const def = ITEMS_MOD.ITEMS[d.id], st = p.inv.find((i) => i.id === d.id);
     if (!def || def.kind !== 'skillbook' || !st) return;
-    if (!ITEMS_MOD.skillAllowed(p.job, def.skill)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 마법사는 검 스킬북을, 검사는 마법 스킬북을 못 배워요 (책은 그대로 남아요)
+    if (!ITEMS_MOD.skillAllowed(p.job, def.skill)) { sendToast(p, skillDenyMsg(p.job, def.skill)); return; }   // 마법사는 검 스킬북을, 검사는 마법 스킬북을 못 배워요 (책은 그대로 남아요)
     if (p.learned.includes(def.skill)) { sendToast(p, '이미 배운 스킬이에요'); return; }
     st.n -= 1;
     if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1);
@@ -1276,15 +1302,32 @@ io.on('connection', (socket) => {
   // 스킬 사용. 배운 스킬을 E·R·T 칸 어디에든 장착해서 써요. 쿨타임은 서버가 다시 검사하고, 피해는 서버가 범위 안의 몬스터 전부에게 확정
   //  - 휩쓸기·강타·내려찍기: 활이 아닌 무기를 들고 있어야 해요 / 다중 발사: 활을 들고 있어야 해요 / 파이어볼: 마나를 써요 / 돌진: 자세를 잡는 동안 서 있고 그 뒤 앞으로 순간 이동
   //  - 지팡이 공격력 보너스는 마나를 쓰는 스킬(파이어볼)에만 붙어요 (withSkillMult)
-  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot'];
+  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless'];
   socket.on('skill', (d) => {
     const p = players.get(socket.id), IM = ITEMS_MOD;
-    if (!p || p.dead || !p.eq || !SKILLS || !IM || !d || !SKILL_IDS.includes(d.id)) return;
+    if (!p || p.dead || !SKILLS || !IM || !d || !SKILL_IDS.includes(d.id)) return;
+    if (!p.eq && d.id !== 'desert_bless') return;   // 무기를 들고 있어야 쓰는 스킬 (사막의 가호만 맨손이어도 돼요)
     if (!p.learned.includes(d.id) || !Object.values(p.slots || {}).includes(d.id)) return;   // 배우고 칸에 장착한 스킬만
-    if (!IM.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job)); return; }   // 직업에 맞지 않는 스킬
+    if (!IM.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job, d.id)); return; }   // 직업에 맞지 않는 스킬
+    if (d.id === 'desert_bless') {   // 사막의 가호: DURATION 초 동안 받는 피해 -30% · 주는 피해 +30% (마법사 빼고 모두, 무기·활 상관없음)
+      const DB = IM.DESERT_BLESS;
+      if (!DB) return;
+      const nowB = Date.now();
+      p.skillCd = p.skillCd || {};
+      if (nowB < (p.skillCd.desert_bless || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
+      p.skillCd.desert_bless = nowB + DB.COOLDOWN * 1000;
+      p.blessUntil = nowB + DB.DURATION * 1000;
+      applyStats(p);   // 공격력 배율에 +30% 반영
+      io.to(p.id).emit('status', { id: 'bless', ms: DB.DURATION * 1000 });   // 왼쪽 위에 버프 아이콘
+      socket.emit('blessfx', { id: socket.id, ms: DB.DURATION * 1000 });
+      socket.broadcast.emit('blessfx', { id: socket.id, ms: DB.DURATION * 1000 });   // 모두에게 모래 회오리 이펙트
+      const pid = p.id;
+      setTimeout(() => { const q = players.get(pid); if (q && !(q.blessUntil > Date.now())) { q.blessUntil = 0; applyStats(q); } }, DB.DURATION * 1000 + 80);   // 끝나면 공격력을 원래대로
+      return;
+    }
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1471,7 +1514,7 @@ io.on('connection', (socket) => {
     if (!JOBS_MOD.JOB_SKILLS_ENABLED) return;   // 직업 전용 스킬 끔 (jobs.mjs 의 JOB_SKILLS_ENABLED)
     const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
     if (!J || J.id !== d.id) return;
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1629,6 +1672,20 @@ setInterval(() => {
       }
     } catch (e) {
       console.error('전갈 업데이트 오류:', e);
+    }
+  }
+  if (mummySim) {
+    try {
+      mummySim.update(dt, now, players, {
+        hurt: hurtFrom,
+        hit: hitCb('mummy'),
+        kill: (pid) => { io.to(pid).emit('kill', { msg: '미라를 처치했습니다!' }); giveLoot(pid, 'mummy'); giveExp(pid, 'mummy'); }
+      });
+      for (const p of players.values()) {
+        if (p.spawned && p.y >= UNDER_Y) io.to(p.id).emit('mum', mummySim.snapshot(p.x, p.z));
+      }
+    } catch (e) {
+      console.error('미라 업데이트 오류:', e);
     }
   }
   if (jackalSim) {
@@ -1816,7 +1873,7 @@ setInterval(() => {
 let mobFxOn = false;
 setInterval(() => {
   const now = Date.now(), w = [], b = [];
-  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : scorpionSim && scorpionSim.scorpions.includes(m) ? 1.7 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
+  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : scorpionSim && scorpionSim.scorpions.includes(m) ? 1.7 : mummySim && mummySim.mummies.includes(m) ? 1.5 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
   for (const m of arrowTargets()) {
     if (!m || m.dead || m.mode === 3 || !Number.isFinite(m.x)) continue;
     if (m.weakUntil > now) w.push([Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, big(m), Math.round((m.weakUntil - now) / 100) / 10]);
