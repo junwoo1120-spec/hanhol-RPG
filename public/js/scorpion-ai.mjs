@@ -9,6 +9,7 @@
 
 import { PLAYER_ATK, SKILLS, inSquare, dmgMul, rollHit, h32 } from './goblin-ai.mjs';
 import { makeDesertZone } from './monster-zones.mjs';
+import { makeKeepOut } from './pyramid-layout.mjs';
 
 export { SKILLS };
 
@@ -61,7 +62,8 @@ export function makeSpawns(T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE) {
     const s = Math.max(Math.abs(T.height(x + 5, z) - h), Math.abs(T.height(x, z + 5) - h));
     return s < 3.2;   // 너무 가파른 비탈은 제외
   };
-  const isHome = (x, z) => T.biome(x, z) === 'desert' && zone.inZone(x, z) && okLand(x, z);
+  const keepOut = makeKeepOut(T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE);   // 피라미드 둘레엔 안 살아요
+  const isHome = (x, z) => T.biome(x, z) === 'desert' && zone.inZone(x, z) && okLand(x, z) && !keepOut(x, z);
   const cand = [];
   for (let x = -R; x <= R; x += STEP) for (let z = -R; z <= R; z += STEP) {
     if (Math.hypot(x, z) > R || !isHome(x, z)) continue;
