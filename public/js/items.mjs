@@ -328,9 +328,6 @@ export const LOOT = {
     { id: 'book_desert_bless', chance: 0.01, min: 1, max: 1 },    // 1%  스킬북: 사막의 가호
     { id: 'mummy_head', chance: 0.10, min: 1, max: 1 },           // 10% 미라 머리 (사막 피라미드 횃불 막대기에 올려요)
   ],
-  emummy: [   // 피라미드 안 강화된 미라
-    { id: 'bandage', chance: 1, min: 2, max: 5 },                 // 100% · 2~5개
-  ],
   boss: [   // 오크 대전사: 피해를 준 사람마다 각자 받아요
     { id: 'mana_low', chance: 1, min: 10, max: 15 },
     { id: 'orc_hide', chance: 1, min: 1, max: 5 },       // 100% · 1~5개
