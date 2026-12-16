@@ -48,27 +48,15 @@ export const MUMMY = {
   VIEW_DIST: 240,          // 플레이어에게 이 거리 안의 미라만 전송
 };
 
-// 피라미드 안 '강화된 미라': 같은 두뇌(createMummySim)를 cfg 로 바꿔서 써요. 미로라서 길을 따라 돌아서 쫓아와요(nav).
-export const MUMMY_E = {
+// 피라미드 안(땅 밑 미로)에 사는 미라: 사막 미라와 같은 몸·같은 능력치예요. 다른 점은 미로 길을 따라 돌아서 쫓아오는 것(nav)과
+// 좁은 미로라서 제자리에서 두리번거리는 것(LEASH 0)뿐이에요. createMummySim({ cfg: MUMMY_TOMB, spawns, nav, eligible }) 로 써요.
+export const MUMMY_TOMB = {
   ...MUMMY,
-  NAME: '강화된 미라',
-  LEVEL: 90,
-  COUNT: 14,
-  STAND_H: 3.2,
-  HIT_RADIUS: 1.6,
-  HP: 32000,
-  DAMAGE: 950,
-  AGGRO_DIST: 16,          // 걸어서 이 거리(벽을 돌아서) 안이면 알아봐요
-  CHASE_SPEED: 7 * 1.05 * 1.3,
-  ATTACK_RANGE: 3.6,
-  ATTACK_COOLDOWN: 1.5,
-  BLESS_SEC: 10,
-  BLESS_COOLDOWN: 16,
-  BLESS_DEALT_MUL: 1.6,
-  LEASH: 0,                // 미로 안에서는 제자리에서 두리번거려요
+  LEASH: 0,
   RETURN_DIST: 130,
-  RESPAWN_SEC: 120,
   VIEW_DIST: 150,
+  AGGRO_DIST: 16,   // 걸어서 이 거리(벽을 돌아서) 안이면 알아봐요
+  RESPAWN_SEC: 90,
 };
 
 const TAU = Math.PI * 2;
@@ -153,7 +141,7 @@ function makeWander(T, WATER_LEVEL, C) {
 // ---------- 미라 시뮬레이션 ----------
 // mode: 0 = 배회, 1 = 추적(이동 중), 2 = 공격(사정거리 안), 4 = 위협, 5 = 사막의 가호 시전, (스냅샷에서만) 3 = 죽어서 쓰러짐
 export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg, spawns: customSpawns, nav, eligible: eligibleFn }) {
-  const C = cfg || MUMMY;   // 사막 미라는 MUMMY, 피라미드 안 강화된 미라는 MUMMY_E (+ spawns · nav · eligible)
+  const C = cfg || MUMMY;   // 사막 미라는 MUMMY, 피라미드 안(땅 밑 미로) 미라는 MUMMY_TOMB (+ spawns · nav · eligible)
   const sd = (Number(seed) | 0) || 1;
   const pose = makeWander(T, WATER_LEVEL, C);
   const info = customSpawns ? { spawns: customSpawns, zone: null } : makeSpawns(T, sd, WATER_LEVEL, PLAY_RADIUS, VILLAGE || { x: 0, z: 0 });
