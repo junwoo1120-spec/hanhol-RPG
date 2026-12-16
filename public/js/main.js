@@ -1211,7 +1211,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, mummy: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, mummy: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6, emummy: 3.4 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -1416,6 +1416,10 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let curCave = false;       // 지금 동굴 안(지하)에 있는지
   const caveBg = new THREE.Color(0x010204), caveFog = new THREE.Fog(0x010204, 18, 120), caveAmb = [0.03, 0.035, 0.06];   // 동굴 안에서 그릴 때 쓰는 배경·안개·주변광 (아주 어둡게, 빛은 수정에서만)
   let diving = false;        // 동굴 구멍에 뛰어든 뒤 화면이 어두워지는 중인지
+  let pyr = null;            // 사막 피라미드 (서버가 알려주면 만들어짐). pyr.layout = 안쪽 미로 지도
+  let curPyr = false;        // 지금 피라미드 안(지하 미로)에 있는지
+  let pyrWas = 'idle', pyrGateBusy = false;
+  const pyrBg = new THREE.Color(0x070402), pyrFog = new THREE.Fog(0x070402, 20, 95);   // 피라미드 안에서 그릴 때 쓰는 배경·안개
   const fadeEl = document.createElement('div');   // 동굴 출입할 때 잠깐 어두워지는 막
   fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:15;transition:opacity .25s';
   document.body.appendChild(fadeEl);
@@ -1435,6 +1439,24 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     fadeBlink();
     teleportTo(o.x, o.y, o.z, o.yaw);
   }
+  function enterPyramid() {
+    if (!pyr || !pyr.gateOpen()) return;
+    const e = pyr.layout.entry;
+    curPyr = true; pyr.setInside(true);
+    openedDoor = -1;
+    fadeBlink();
+    teleportTo(e.x, e.y, e.z, e.yaw);
+  }
+  function leavePyramid(toGate = true) {
+    if (!pyr) { curPyr = false; return; }
+    curPyr = false; pyr.setInside(false);
+    if (typeof eMums !== 'undefined' && eMums) eMums.onSnapshot([]);
+    fadeBlink();
+    if (toGate) {   // 서쪽 문 앞으로
+      const g = pyr.gate, gy = T.height(g.x - 3, g.z);
+      teleportTo(g.x - 3, gy, g.z, Math.PI / 2 * 3);
+    }
+  }
   let openedDoor = -1;       // 내가 열어 둔 문 (멀어지면 자동으로 닫음)
   const doorHint = document.createElement('div');
   doorHint.style.cssText = 'position:fixed;left:0;top:0;transform:translate(-50%,-50%);padding:7px 16px;border-radius:12px;' +
@@ -1442,6 +1464,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     'z-index:20;display:none;cursor:pointer;user-select:none;text-shadow:0 1px 3px rgba(0,0,0,.6);backdrop-filter:blur(2px)';
   document.body.appendChild(doorHint);
   let hintAct = null;
+  const pyrSlots = 12;
 
   function setDoor(i, open) { setDoorOpen(i, open); socket.emit('door', { i, open }); }
   function teleportTo(x, y, z, yaw) {
@@ -1470,6 +1493,19 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   }
   // 지금 할 수 있는 동작 (없으면 null). 안내 문구가 뜰 위치(x,y,z)도 같이 돌려줌
   function currentAction() {
+    if (pyr) {
+      if (curPyr) {   // 피라미드 안: 입구 앞에서만 "나가기"
+        const ex = pyr.layout.exit;
+        if (Math.hypot(me.x - ex.x, me.z - ex.z) < ex.reach) return { text: '피라미드 나가기', x: ex.x, y: ex.y + 3.0, z: ex.z, run: () => leavePyramid(true) };
+        return null;
+      }
+      if (curRoom < 0 && !curCave && Math.abs(me.y - T.height(me.x, me.z)) < 6) {   // 땅 위: 횃불 막대기에 미라 머리 올리기
+        const tq = pyr.nearestTorch(me.x, me.z);
+        if (tq && !tq.filled && pyr.state === 'idle' && invItems.some((i) => i.id === 'mummy_head' && i.n > 0)) {
+          return { text: '미라 머리 올리기 (' + pyr.filled() + '/' + pyrSlots + ')', x: tq.x, y: tq.y, z: tq.z, run: () => socket.emit('pyr:insert', { i: tq.i }) };
+        }
+      }
+    }
     if (cave) {
       if (curCave) {   // 동굴 안: 출구 빛기둥 앞에서만 "나가기"
         const ex = cave.layout.exit;
@@ -3947,7 +3983,7 @@ body.tw-open .toast{z-index:90}
   import('./minimap.mjs')
     .then((m) => m.createMinimap({
       T,
-      getMe: () => ({ x: me.x, z: me.z, ry: me.ry, under: curCave || curRoom >= 0 }),
+      getMe: () => ({ x: me.x, z: me.z, ry: me.ry, under: curCave || curPyr || curRoom >= 0 }),
       getOthers: () => {
         const out = [];
         for (const r of remotes.values()) if (r && r.t && r.t.y > -100) out.push([r.t.x, r.t.z]);   // 지하(동굴·집 안)에 있는 사람은 지도에 안 찍음
@@ -3984,6 +4020,39 @@ body.tw-open .toast{z-index:90}
     lastGol = Array.isArray(list) ? list : [];
     if (golems && curCave) golems.onSnapshot(lastGol);
   });
+
+  // ---------- 사막 피라미드 + 안쪽 미로의 강화된 미라 ----------
+  // 서버가 피라미드 상태(횃불 막대기 12개에 머리가 몇 개 올라갔는지 · 솟는 중인지)를 알려줘요. 못 불러와도 게임 자체는 그대로 돌아가요.
+  let pyrLoading = false, lastPyr = null, eMums = null, lastEmu = [];
+  function applyPyr(d) {
+    const r = pyr.setState(d);
+    if (!r) return;
+    if (r.was === 'idle' && r.now !== 'idle' && !curPyr && !curCave && curRoom < 0) {   // 솟기 시작할 때 피라미드 자리에 서 있으면 밖으로 옮겨요
+      const e = pyr.eject(me.x, me.z);
+      if (e) teleportTo(e.x, T.height(e.x, e.z) + 0.5, e.z, me.yaw);
+    }
+    if (r.now !== 'risen' && curPyr) leavePyramid(true);   // 개발자가 피라미드를 처음으로 돌렸으면 안에 있던 사람도 밖으로
+  }
+  socket.on('pyr', (d) => {
+    if (!d || !d.site || !Number.isFinite(d.site.x) || !Number.isFinite(d.site.z)) return;
+    lastPyr = d;
+    if (pyr) { applyPyr(d); return; }
+    if (pyrLoading) return;
+    pyrLoading = true;
+    import('./pyramid.js')
+      .then((pm) => { pyr = pm.createPyramid({ scene, T, seed, site: d.site, WATER_LEVEL }); applyPyr(lastPyr); })
+      .catch((err) => { console.error('피라미드 로드 실패:', err); toast('피라미드를 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 120)); pyrLoading = false; });
+    import('./mummy.mjs')
+      .then((m) => {
+        eMums = m.createMummyWorld({ scene, camera, T, WATER_LEVEL, opts: { variant: 'elite', scale: 1.22, hpMax: 32000, barH: 4.3, floorY: () => (pyr ? pyr.layout.Y : -600), keepInCave: true } });
+        eMums.onSnapshot(lastEmu);
+      })
+      .catch((err) => console.error('강화된 미라 로드 실패:', err));
+  });
+  socket.on('emu', (list) => {
+    lastEmu = Array.isArray(list) ? list : [];
+    if (eMums && curPyr) { try { eMums.onSnapshot(lastEmu); } catch (err) { console.error('강화된 미라 오류:', err); } }
+  });
   // 체력이 0이 되면 서버가 'dead' → 몇 초 뒤 시작 마을로 옮기고 'alive'
   socket.on('dead', () => {
     dead = true; deadT = 0; deadSide = Math.random() < 0.5 ? -1 : 1;
@@ -4001,6 +4070,7 @@ body.tw-open .toast{z-index:90}
   // 동굴 안에서 쓰러지면 서버가 땅 위 시작 마을로 보내줘요
   socket.on('surface', (p) => {
     curCave = false;
+    if (curPyr) { curPyr = false; if (pyr) pyr.setInside(false); if (eMums) eMums.onSnapshot([]); }
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) { me.x = p.x; me.z = p.z; me.y = Number.isFinite(p.y) ? p.y : me.y; vy = 0; grounded = false; }
   });
 
@@ -4194,7 +4264,7 @@ body.tw-open .toast{z-index:90}
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
     {
-      const inWorld = curRoom < 0 && !(curCave && cave) && innFloor(me.x, me.z, me.y) === null;
+      const inWorld = curRoom < 0 && !(curCave && cave) && !(curPyr && pyr) && innFloor(me.x, me.z, me.y) === null;
       waterDepth = inWorld ? Math.max(0, WATER_LEVEL - T.height(me.x, me.z)) : 0;
       if (!swimming) {
         if (waterDepth > 2.0 && me.y < WATER_LEVEL - 0.9) { swimming = true; swimVy = vy * 0.35; grounded = false; }
@@ -4232,10 +4302,14 @@ body.tw-open .toast{z-index:90}
         } else if (curCave && cave) {
           const cc2 = cave.layout.collide(nx, nz, CRd);   // 동굴: 벽·기둥
           nx = cc2.x; nz = cc2.z;
+        } else if (curPyr && pyr) {
+          const cc2 = pyr.layout.collide(nx, nz, CRd);   // 피라미드 안: 미로 벽·기둥
+          nx = cc2.x; nz = cc2.z;
         } else if (!fast) {
           const cc = nature.collide(nx, nz, CRd);
           const bc = collideBuildings(cc.x, cc.z, CRd, me.y);
           nx = bc.x; nz = bc.z;
+          if (pyr) { const pc = pyr.collide(nx, nz, CRd); nx = pc.x; nz = pc.z; }   // 솟은 피라미드는 통과 못 해요
         }
         px = nx; pz = nz;
       }
@@ -4275,10 +4349,14 @@ body.tw-open .toast{z-index:90}
       } else if (curCave && cave) {
         const cc2 = cave.layout.collide(px, pz, CR);   // 동굴: 벽·기둥
         px = cc2.x; pz = cc2.z;
+      } else if (curPyr && pyr) {
+        const cc2 = pyr.layout.collide(px, pz, CR);   // 피라미드 안: 미로 벽·기둥
+        px = cc2.x; pz = cc2.z;
       } else if (!fast) {
         const cc = nature.collide(px, pz, CR);
         const bc = collideBuildings(cc.x, cc.z, CR, me.y);
         px = bc.x; pz = bc.z;
+        if (pyr) { const pc = pyr.collide(px, pz, CR); px = pc.x; pz = pc.z; }   // 솟은 피라미드는 통과 못 해요
       }
 
       moved = Math.hypot(px - me.x, pz - me.z);
@@ -4305,6 +4383,7 @@ body.tw-open .toast{z-index:90}
     let ground;
     if (curRoom >= 0) ground = roomFloorY(curRoom);
     else if (curCave && cave) ground = cave.layout.floorAt(me.x, me.z);
+    else if (curPyr && pyr) ground = pyr.layout.floorAt(me.x, me.z);
     else {
       const fl = innFloor(me.x, me.z, me.y);
       ground = fl !== null ? fl : T.height(me.x, me.z);   // 바다는 해저까지 내려감
@@ -4362,7 +4441,7 @@ body.tw-open .toast{z-index:90}
       vy = 0; grounded = false; dashT = 0;
     }
     const inHouse = updateHouses(dt, me.x, me.y, me.z, curRoom);   // 문 열림 애니메이션 + 방 보이기 + 실내 조명
-    zoneBanner.update(me.x, me.z, curCave && !!cave, curRoom >= 0);   // 지형 이름 알림
+    zoneBanner.update(me.x, me.z, (curPyr && pyr) ? 'pyramid' : curCave && !!cave, curRoom >= 0);   // 지형 이름 알림
     myAvatar.position.set(me.x, me.y, me.z);
     myAvatar.rotation.y = me.ry;
     // 대쉬 모션: 달리기 동작을 빠르게 + 몸을 이동 방향으로 기울임 (끝나면 부드럽게 원래대로)
@@ -4416,10 +4495,10 @@ body.tw-open .toast{z-index:90}
     }
 
     const ty = me.y + eyeH;
-    if (curRoom >= 0 || inHouse >= 0 || (curCave && cave)) {
+    if (curRoom >= 0 || inHouse >= 0 || (curCave && cave) || (curPyr && pyr)) {
       // 방 안/여관 안: 시선 방향(위/아래)은 입력 그대로 두고, 벽/천장/바닥에 닿으면
       // 같은 방향 선상에서 캐릭터 쪽으로만 거리를 줄임 (방향이 바뀌지 않아 위아래가 뒤집히지 않음)
-      const fit = (x, y, z) => (curCave && cave) ? cave.layout.clampCamera(x, y, z) : curRoom >= 0 ? clampCameraRoom(curRoom, x, y, z) : clampCameraInRoom(inHouse, x, y, z, me.y);
+      const fit = (x, y, z) => (curPyr && pyr) ? pyr.layout.clampCamera(x, y, z) : (curCave && cave) ? cave.layout.clampCamera(x, y, z) : curRoom >= 0 ? clampCameraRoom(curRoom, x, y, z) : clampCameraInRoom(inHouse, x, y, z, me.y);
       const ry0 = ty + Math.sin(me.pitch) * dist;   // 지형 보정 없는 원래 카메라 높이
       const ok = (m) => {
         const x = tx + (cx - tx) * m, y = ty + (ry0 - ty) * m, z = tz + (cz - tz) * m;
@@ -4453,7 +4532,7 @@ body.tw-open .toast{z-index:90}
 
     // 물속 효과: 카메라가 수면 아래로 내려가면 시야가 푸르러지고 멀리는 뿌옇게 보임
     {
-      const inWorld = curRoom < 0 && inHouse < 0 && !(curCave && cave);
+      const inWorld = curRoom < 0 && inHouse < 0 && !(curCave && cave) && !(curPyr && pyr);
       const cyc = camera.position.y;
       if (!uwOn && cyc < WATER_LEVEL - 0.05) uwOn = true; else if (uwOn && cyc > WATER_LEVEL + 0.25) uwOn = false;
       const want = inWorld && uwOn ? 1 : 0;
@@ -4477,7 +4556,7 @@ body.tw-open .toast{z-index:90}
     waterUniforms.uTime.value += dt;
 
     updateChunks(me.x, me.z);
-    seaLife.update(me.x, me.z, dt, curRoom < 0 && !(curCave && cave));   // 해초·산호
+    seaLife.update(me.x, me.z, dt, curRoom < 0 && !(curCave && cave) && !(curPyr && pyr));   // 해초·산호
 
     // 나침반 (0.1초마다)
     compassTimer += dt;
@@ -4577,6 +4656,19 @@ body.tw-open .toast{z-index:90}
     }
     if (cave) { try { cave.update(dt, curCave); } catch (err) { console.error('동굴 오류 (동굴만 끕니다):', err); cave = null; curCave = false; } }
     if (golems) { try { golems.update(dt, curCave); } catch (err) { console.error('골렘 오류 (골렘만 끕니다):', err); golems = null; } }
+    if (pyr) {
+      try {
+        pyr.update(dt, me.x, me.z);
+        if (!curPyr && !pyrGateBusy && curRoom < 0 && !curCave && pyr.gateOpen()) {   // 다 솟은 피라미드의 돌문 앞 발판에 들어서면 안으로
+          const g = pyr.gate;
+          if (Math.hypot(me.x - g.x, me.z - g.z) < g.r && Math.abs(me.y - T.height(me.x, me.z)) < 6) {
+            pyrGateBusy = true; fadeEl.style.opacity = '1';
+            setTimeout(() => { pyrGateBusy = false; if (!curPyr) enterPyramid(); }, 240);
+          }
+        }
+      } catch (err) { console.error('피라미드 오류 (피라미드만 끕니다):', err); pyr = null; curPyr = false; }
+    }
+    if (eMums && curPyr) { try { eMums.update(dt); } catch (err) { console.error('강화된 미라 그리기 오류:', err); eMums = null; } }
 
     // 서버로 이동 정보 전송
     sendTimer += dt;
@@ -4594,7 +4686,7 @@ body.tw-open .toast{z-index:90}
 
     // 자연 오브젝트: 배치 계산은 프레임 예산 안에서, 빠른 이동(×30 이상)에는 새 배치를 미룸
     if (curRoom >= 0) updatePortalCamera();        // 방 안에서는 유령 위치 기준으로 자연 오브젝트를 불러옴
-    if (!curCave) nature.update(curRoom >= 0 ? vcam : camera, { fast: fast && fastMult >= 30 });   // 동굴 안에선 땅 위 자연물이 필요 없음
+    if (!curCave && !curPyr) nature.update(curRoom >= 0 ? vcam : camera, { fast: fast && fastMult >= 30 });   // 동굴 안에선 땅 위 자연물이 필요 없음
     const ns = nature.stats();
     const ri = renderer.info.render;   // 직전 프레임 값 (render 전에 읽음)
 
@@ -4605,6 +4697,8 @@ body.tw-open .toast{z-index:90}
       `드로우콜 ${ri.calls}  삼각형 ${ri.triangles}`;
 
 
+    const shk = pyr ? pyr.shakeOffset(me.x, me.z) : null;   // 피라미드가 울릴 때 화면 흔들림
+    if (shk) camera.position.add(shk);
     if (curRoom >= 0) {
       renderPortal();                              // 창문에 보일 바깥 풍경을 먼저 그림
       // 방 안 화면에는 방/조명/캐릭터만 그리면 되므로 땅·자연·마을은 잠깐 숨겨서 그리기 부담을 줄임
@@ -4617,8 +4711,9 @@ body.tw-open .toast{z-index:90}
       }
       renderer.render(scene, camera);
       for (const o of hidden) o.visible = true;
-    } else if (curCave && cave) {
-      // 동굴 안: 땅·하늘·자연·마을은 잠깐 숨기고(깊은 땅 밑이라 어차피 안 보임) 동굴만 어둡게 그림
+    } else if ((curCave && cave) || (curPyr && pyr)) {
+      const inPy = curPyr && pyr;   // 피라미드 안이면 따뜻한 어둠, 동굴이면 푸른 어둠
+      // 동굴·피라미드 안: 땅·하늘·자연·마을은 잠깐 숨기고(깊은 땅 밑이라 어차피 안 보임) 동굴만 어둡게 그림
       const keep = new Set([myAvatar]);
       for (const r of remotes.values()) keep.add(r.g);
       const hidden = [];
@@ -4627,12 +4722,12 @@ body.tw-open .toast{z-index:90}
         o.visible = false; hidden.push(o);
       }
       const bg0 = scene.background, fog0 = scene.fog;
-      scene.background = caveBg; scene.fog = caveFog;
+      scene.background = inPy ? pyrBg : caveBg; scene.fog = inPy ? pyrFog : caveFog;
       const hemi = scene.children.find((o) => o.isHemisphereLight);
       const h0 = hemi ? { c: hemi.color.getHex(), g: hemi.groundColor.getHex(), i: hemi.intensity } : null, s0 = sun.intensity;
       if (hemi) {   // 캐릭터·골렘에 입히는 주변광: 가까운 수정 색으로 은은하게 물듦
-        cave.ambientAt(me.x, me.y, me.z, caveAmb);
-        hemi.color.setRGB(caveAmb[0], caveAmb[1], caveAmb[2]); hemi.groundColor.setRGB(caveAmb[0] * 0.4, caveAmb[1] * 0.4, caveAmb[2] * 0.5);
+        if (inPy) { const pa = pyr.interiorAmbient; hemi.color.setRGB(pa[0], pa[1], pa[2]); hemi.groundColor.setRGB(pa[0] * 0.5, pa[1] * 0.5, pa[2] * 0.5); }
+        else { cave.ambientAt(me.x, me.y, me.z, caveAmb); hemi.color.setRGB(caveAmb[0], caveAmb[1], caveAmb[2]); hemi.groundColor.setRGB(caveAmb[0] * 0.4, caveAmb[1] * 0.4, caveAmb[2] * 0.5); }
         hemi.intensity = 1.0;
       }
       sun.intensity = 0.02;
@@ -4642,6 +4737,7 @@ body.tw-open .toast{z-index:90}
       sun.intensity = s0;
       for (const o of hidden) o.visible = true;
     } else renderer.render(scene, camera);
+    if (shk) camera.position.sub(shk);
   }
 
   // 초기 청크를 빠르게 생성
