@@ -10,6 +10,7 @@
 
 import { PLAYER_ATK, SKILLS, inSquare, dmgMul, rollHit, h32 } from './goblin-ai.mjs';
 import { makeDesertZone } from './monster-zones.mjs';
+import { makeKeepOut } from './pyramid-layout.mjs';
 
 export { SKILLS };
 
@@ -47,6 +48,29 @@ export const MUMMY = {
   VIEW_DIST: 240,          // 플레이어에게 이 거리 안의 미라만 전송
 };
 
+// 피라미드 안 '강화된 미라': 같은 두뇌(createMummySim)를 cfg 로 바꿔서 써요. 미로라서 길을 따라 돌아서 쫓아와요(nav).
+export const MUMMY_E = {
+  ...MUMMY,
+  NAME: '강화된 미라',
+  LEVEL: 90,
+  COUNT: 14,
+  STAND_H: 3.2,
+  HIT_RADIUS: 1.6,
+  HP: 32000,
+  DAMAGE: 950,
+  AGGRO_DIST: 16,          // 걸어서 이 거리(벽을 돌아서) 안이면 알아봐요
+  CHASE_SPEED: 7 * 1.05 * 1.3,
+  ATTACK_RANGE: 3.6,
+  ATTACK_COOLDOWN: 1.5,
+  BLESS_SEC: 10,
+  BLESS_COOLDOWN: 16,
+  BLESS_DEALT_MUL: 1.6,
+  LEASH: 0,                // 미로 안에서는 제자리에서 두리번거려요
+  RETURN_DIST: 130,
+  RESPAWN_SEC: 120,
+  VIEW_DIST: 150,
+};
+
 const TAU = Math.PI * 2;
 const TURN = 1.0;
 const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
@@ -66,7 +90,8 @@ export function makeSpawns(T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE) {
     const s = Math.max(Math.abs(T.height(x + 5, z) - h), Math.abs(T.height(x, z + 5) - h));
     return s < 3.2;   // 너무 가파른 비탈은 제외
   };
-  const isHome = (x, z) => T.biome(x, z) === 'desert' && zone.inZone(x, z) && okLand(x, z);
+  const keepOut = makeKeepOut(T, sd, WATER_LEVEL, PLAY_RADIUS, VILLAGE);   // 피라미드 둘레엔 안 살아요
+  const isHome = (x, z) => T.biome(x, z) === 'desert' && zone.inZone(x, z) && okLand(x, z) && !keepOut(x, z);
   const cand = [];
   for (let x = -R; x <= R; x += STEP) for (let z = -R; z <= R; z += STEP) {
     if (Math.hypot(x, z) > R || !isHome(x, z)) continue;
@@ -85,13 +110,13 @@ export function makeSpawns(T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE) {
 }
 
 // ---------- 평소 배회 (시계로 위치 계산) ----------
-function makeWander(T, WATER_LEVEL) {
+function makeWander(T, WATER_LEVEL, C) {
   function wp(g, k) {
     const memo = g.memo || (g.memo = new Map());
     let p = memo.get(k);
     if (p) return p;
     const a = h32(g.id, k, 101 + g.seed) * TAU;
-    const rr = Math.sqrt(h32(g.id, k, 202 + g.seed)) * MUMMY.LEASH;
+    const rr = Math.sqrt(h32(g.id, k, 202 + g.seed)) * C.LEASH;
     let x = g.hx + Math.cos(a) * rr, z = g.hz + Math.sin(a) * rr;
     if (T.height(x, z) < WATER_LEVEL + 1.2) { x = g.hx; z = g.hz; }
     p = [x, z];
@@ -105,7 +130,7 @@ function makeWander(T, WATER_LEVEL) {
     return Math.hypot(dx, dz) < 0.4 ? h32(g.id, k, 505) * TAU : Math.atan2(dx, dz);
   };
   return function pose(g, tSec, out) {
-    const L = MUMMY.SEGMENT;
+    const L = C.SEGMENT;
     const tt = tSec + g.off;
     const k = Math.floor(tt / L), f = tt - k * L;
     const A = wp(g, k), B = wp(g, k + 1);
@@ -127,13 +152,14 @@ function makeWander(T, WATER_LEVEL) {
 
 // ---------- 미라 시뮬레이션 ----------
 // mode: 0 = 배회, 1 = 추적(이동 중), 2 = 공격(사정거리 안), 4 = 위협, 5 = 사막의 가호 시전, (스냅샷에서만) 3 = 죽어서 쓰러짐
-export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
+export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg, spawns: customSpawns, nav, eligible: eligibleFn }) {
+  const C = cfg || MUMMY;   // 사막 미라는 MUMMY, 피라미드 안 강화된 미라는 MUMMY_E (+ spawns · nav · eligible)
   const sd = (Number(seed) | 0) || 1;
-  const pose = makeWander(T, WATER_LEVEL);
-  const info = makeSpawns(T, sd, WATER_LEVEL, PLAY_RADIUS, VILLAGE || { x: 0, z: 0 });
+  const pose = makeWander(T, WATER_LEVEL, C);
+  const info = customSpawns ? { spawns: customSpawns, zone: null } : makeSpawns(T, sd, WATER_LEVEL, PLAY_RADIUS, VILLAGE || { x: 0, z: 0 });
   const mummies = info.spawns.map((c, id) => ({
-    id, seed: sd, hx: c.x, hz: c.z, off: h32(id, sd, 61) * MUMMY.SEGMENT * 9,
-    x: c.x, z: c.z, ry: h32(id, sd, 71) * TAU, hp: MUMMY.HP, mode: 0, target: null,
+    id, seed: sd, hx: c.x, hz: c.z, off: h32(id, sd, 61) * C.SEGMENT * 9,
+    x: c.x, z: c.z, ry: h32(id, sd, 71) * TAU, hp: C.HP, mode: 0, target: null,
     threatUntil: 0, atkReady: 0, atkN: 0, winding: false, hitAt: 0,
     blessUntil: 0, blessReady: 0, castUntil: 0, castN: 0,   // 사막의 가호: 켜져 있는 시간 끝 · 다시 쓸 수 있는 시각 · 시전 끝 · 시전 횟수(화면이 모션 시작에 써요)
     dead: false, respawnAt: 0, deadAt: 0, wp: { x: c.x, z: c.z, heading: 0 },
@@ -141,17 +167,17 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
   const swings = [];   // 플레이어가 휘두른 검 (맞는 순간 대기 중)
   let lastNow = 0;
 
-  const eligible = (pl) => !!pl && pl.spawned && pl.hp > 0 && pl.y >= -100;   // 땅 위에 있는 살아 있는 플레이어
+  const eligible = eligibleFn || ((pl) => !!pl && pl.spawned && pl.hp > 0 && pl.y >= -100);   // 땅 위에 있는 살아 있는 플레이어
   const clearBless = (g) => { g.blessUntil = 0; g.blessReady = 0; g.castUntil = 0; };
-  const returnHome = (g) => { g.mode = 0; g.target = null; g.winding = false; g.hp = MUMMY.HP; g.x = g.wp.x; g.z = g.wp.z; clearBless(g); };
+  const returnHome = (g) => { g.mode = 0; g.target = null; g.winding = false; g.hp = C.HP; g.x = g.wp.x; g.z = g.wp.z; clearBless(g); };
   const startThreat = (g, pid, nowMs) => {   // 팔을 활짝 벌려 위협 → THREAT_SEC 뒤에 (가호를 두르고) 다가옴
     g.mode = 4; g.target = pid; g.winding = false;
-    g.threatUntil = nowMs + MUMMY.THREAT_SEC * 1000;
+    g.threatUntil = nowMs + C.THREAT_SEC * 1000;
     g.atkReady = Math.max(g.atkReady, g.threatUntil + 200);
   };
   const startCast = (g, nowMs) => {   // 사막의 가호 시전 시작: 제자리에서 팔을 들어 올리고, 끝나는 순간 버프가 켜져요
     g.mode = 5; g.winding = false;
-    g.castUntil = nowMs + MUMMY.BLESS_CAST * 1000;
+    g.castUntil = nowMs + C.BLESS_CAST * 1000;
     g.castN = (g.castN + 1) & 255;
   };
   const blessed = (g, nowMs) => g.blessUntil > nowMs;
@@ -160,7 +186,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
     const dt = Math.min(dtIn, 0.2);
     lastNow = nowMs;
     const tSec = nowMs / 1000;
-    const A2 = MUMMY.AGGRO_DIST * MUMMY.AGGRO_DIST;
+    const A2 = C.AGGRO_DIST * C.AGGRO_DIST;
 
     // 1) 플레이어 검이 맞는 순간 처리
     for (let i = swings.length - 1; i >= 0; i--) {
@@ -168,23 +194,23 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
       if (nowMs < s.at) continue;
       swings.splice(i, 1);
       const pl = players.get(s.pid);
-      if (!pl || !pl.spawned || pl.hp <= 0 || pl.y < -100) continue;
+      if (!eligible(pl)) continue;
       const fx = Math.sin(pl.ry), fz = Math.cos(pl.ry), cosArc = Math.cos((s.arc / 2) * Math.PI / 180);
       for (const g of mummies) {
         if (g.dead) continue;
         const dx = g.x - pl.x, dz = g.z - pl.z, d = Math.hypot(dx, dz);
-        if (s.sq) { if (!inSquare(g.x, g.z, s.sq, MUMMY.HIT_RADIUS)) continue; }
+        if (s.sq) { if (!inSquare(g.x, g.z, s.sq, C.HIT_RADIUS)) continue; }
         else {
-          if (d > s.reach + MUMMY.HIT_RADIUS) continue;
-          if (d > 0.8 + MUMMY.HIT_RADIUS && (dx * fx + dz * fz) / d < cosArc) continue;
+          if (d > s.reach + C.HIT_RADIUS) continue;
+          if (d > 0.8 + C.HIT_RADIUS && (dx * fx + dz * fz) / d < cosArc) continue;
         }
         const h = rollHit(pl, s.dmg);   // 치명타 판정 (몬스터마다 따로)
-        const dealt = blessed(g, nowMs) ? h.dmg * MUMMY.BLESS_TAKEN_MUL : h.dmg;   // 사막의 가호 중이면 받는 피해 -50%
+        const dealt = blessed(g, nowMs) ? h.dmg * C.BLESS_TAKEN_MUL : h.dmg;   // 사막의 가호 중이면 받는 피해 -50%
         g.hp -= dealt;
         if (cb.hit) cb.hit(s.pid, g, dealt, h.crit);
         if (g.hp <= 0) {
           g.dead = true; g.mode = 0; g.target = null; g.winding = false; g.deadAt = nowMs; clearBless(g);
-          g.respawnAt = MUMMY.RESPAWN_SEC > 0 ? nowMs + MUMMY.RESPAWN_SEC * 1000 : Infinity;
+          g.respawnAt = C.RESPAWN_SEC > 0 ? nowMs + C.RESPAWN_SEC * 1000 : Infinity;
           if (cb.kill) cb.kill(s.pid, g);
         } else if (g.mode === 0) startThreat(g, s.pid, nowMs);   // 맞으면 때린 사람을 보고 위협한 뒤 달려듦
       }
@@ -193,7 +219,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
     // 2) 미라 행동
     for (const g of mummies) {
       if (g.dead) {
-        if (nowMs >= g.respawnAt) { g.dead = false; g.hp = MUMMY.HP; g.mode = 0; g.target = null; g.winding = false; g.x = g.hx; g.z = g.hz; clearBless(g); }
+        if (nowMs >= g.respawnAt) { g.dead = false; g.hp = C.HP; g.mode = 0; g.target = null; g.winding = false; g.x = g.hx; g.z = g.hz; clearBless(g); }
         continue;
       }
       if (g.blindUntil > nowMs) { g.ry = (nowMs / 1000 * 7) % 6.2832; g.hitAt = 0; g.winding = false; continue; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글 (마법사 광휘 스킬)
@@ -204,6 +230,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
         for (const pl of players.values()) {
           if (!eligible(pl)) continue;
           const d2 = (pl.x - g.x) ** 2 + (pl.z - g.z) ** 2;
+          if (nav && !nav.near(g.x, g.z, pl.x, pl.z, C.AGGRO_DIST, nowMs)) continue;   // 미로: 벽 너머는 못 알아봐요
           if (d2 <= bd) { bd = d2; best = pl; }
         }
         if (best) startThreat(g, best.id, nowMs);
@@ -211,7 +238,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
       }
       const pl = players.get(g.target);
       if (!eligible(pl)) { returnHome(g); continue; }
-      if (Math.hypot(g.x - g.hx, g.z - g.hz) > MUMMY.RETURN_DIST) { returnHome(g); continue; }   // 너무 멀리 끌려옴 → 복귀
+      if (Math.hypot(g.x - g.hx, g.z - g.hz) > C.RETURN_DIST) { returnHome(g); continue; }   // 너무 멀리 끌려옴 → 복귀
       const dx = pl.x - g.x, dz = pl.z - g.z, d = Math.hypot(dx, dz);
 
       if (g.mode === 4) {   // 위협: 제자리에서 상대 쪽을 보며 팔을 벌림. 끝나면 가호가 준비돼 있으면 먼저 두르고 다가와요
@@ -222,8 +249,8 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
       if (g.mode === 5) {   // 사막의 가호 시전: 제자리에서 팔을 들어 올림 → 끝나면 버프 시작
         if (d > 0.01) g.ry += angDiff(g.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 4);
         if (nowMs >= g.castUntil) {
-          g.blessUntil = nowMs + MUMMY.BLESS_SEC * 1000;
-          g.blessReady = nowMs + MUMMY.BLESS_COOLDOWN * 1000;
+          g.blessUntil = nowMs + C.BLESS_SEC * 1000;
+          g.blessReady = nowMs + C.BLESS_COOLDOWN * 1000;
           g.mode = 1;
         }
         continue;
@@ -234,38 +261,41 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
         if (d > 0.01 && nowMs < g.hitAt - 100) g.ry += angDiff(g.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 12);
         if (nowMs >= g.hitAt) {
           g.winding = false;
-          if (d <= MUMMY.ATTACK_RANGE + MUMMY.ATTACK_SLACK && cb.hurt) cb.hurt(pl.id, MUMMY.DAMAGE * (blessed(g, nowMs) ? MUMMY.BLESS_DEALT_MUL : 1), g);   // 가호 중이면 주는 피해 +50%
+          if (d <= C.ATTACK_RANGE + C.ATTACK_SLACK && cb.hurt) cb.hurt(pl.id, C.DAMAGE * (blessed(g, nowMs) ? C.BLESS_DEALT_MUL : 1), g);   // 가호 중이면 주는 피해 +50%
         }
         continue;
       }
 
       // 싸우는 중에 가호가 준비되면 다시 둘러요 (공격 모션 중에는 안 끊어요)
-      if (nowMs >= g.blessReady && d <= MUMMY.AGGRO_DIST * 1.6) { startCast(g, nowMs); continue; }
+      if (nowMs >= g.blessReady && d <= C.AGGRO_DIST * 1.6) { startCast(g, nowMs); continue; }
 
       if (d > 0.01) g.ry = Math.atan2(dx, dz);
-      if (d > MUMMY.ATTACK_RANGE) {
+      if (d > C.ATTACK_RANGE) {
         g.mode = 1;
-        const step = Math.min(d - MUMMY.ATTACK_RANGE * 0.8, MUMMY.CHASE_SPEED * dt);
-        g.x += (dx / d) * step; g.z += (dz / d) * step;
+        if (nav) { const m = nav.chase(g, pl.x, pl.z, C.CHASE_SPEED * dt, nowMs); g.x = m.x; g.z = m.z; g.ry = m.ry; }   // 미로: 길을 따라 돌아서
+        else {
+          const step = Math.min(d - C.ATTACK_RANGE * 0.8, C.CHASE_SPEED * dt);
+          g.x += (dx / d) * step; g.z += (dz / d) * step;
+        }
       } else {
         g.mode = 2;
         if (nowMs >= g.atkReady) {
-          g.atkReady = nowMs + MUMMY.ATTACK_COOLDOWN * 1000;
+          g.atkReady = nowMs + C.ATTACK_COOLDOWN * 1000;
           g.atkN = (g.atkN + 1) & 255;      // 화면이 이 숫자가 바뀌는 걸 보고 할퀴는 모션을 시작해요
           g.winding = true;
-          g.hitAt = nowMs + MUMMY.ATTACK_WINDUP * 1000;
+          g.hitAt = nowMs + C.ATTACK_WINDUP * 1000;
         }
       }
     }
 
     // 3) 미라끼리 겹치지 않게 살짝 밀어내기
-    for (let i = 0; i < mummies.length; i++) {
+    for (let i = 0; i < mummies.length && !nav; i++) {
       const a = mummies[i];
       if (a.dead || a.mode === 0) continue;
       for (let j = i + 1; j < mummies.length; j++) {
         const b = mummies[j];
         if (b.dead || b.mode === 0) continue;
-        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = MUMMY.HIT_RADIUS * 2;
+        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = C.HIT_RADIUS * 2;
         if (d < m) {
           const push = d > 0.001 ? (m - d) / 2 / d : 0.4;
           const ux = d > 0.001 ? dx : 1, uz = d > 0.001 ? dz : 0;
@@ -294,8 +324,8 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE }) {
 
   // 플레이어 주변 미라 목록: [id, x, z, 바라보는 방향, mode(3 = 죽어서 쓰러짐), hp, 공격횟수, 가호 켜짐(0/1), 가호 시전 횟수]
   function snapshot(px, pz) {
-    const v2 = MUMMY.VIEW_DIST * MUMMY.VIEW_DIST, out = [];
-    const linger = (MUMMY.DEATH_FALL + MUMMY.DEATH_LIE) * 1000;
+    const v2 = C.VIEW_DIST * C.VIEW_DIST, out = [];
+    const linger = (C.DEATH_FALL + C.DEATH_LIE) * 1000;
     for (const g of mummies) {
       if (g.dead && lastNow - g.deadAt > linger) continue;   // 누워 있는 동안만 계속 보내고, 그 뒤엔 목록에서 빠져 사라져요
       if ((g.x - px) ** 2 + (g.z - pz) ** 2 > v2) continue;
