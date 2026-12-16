@@ -20,7 +20,7 @@ const ZONE_MOOD = {
   village: 'town', plain: 'field', rabbit: 'field', goblin: 'field', slime: 'field',
   forest: 'forest', gorilla: 'forest', rafflesia: 'forest', flytrap: 'forest', tribe: 'boss', orc: 'boss',
   desert: 'desert', jackal: 'desert', scorpion: 'desert', mummy: 'desert',
-  snow: 'snow', icelake: 'snow', volcano: 'volcano', cave: 'cave', sea: 'sea',
+  snow: 'snow', icelake: 'snow', volcano: 'volcano', cave: 'cave', pyramid: 'cave', sea: 'sea',
 };
 
 let ctx = null, master = null, moodGain = null, timer = null, enabled = true, started = false;
