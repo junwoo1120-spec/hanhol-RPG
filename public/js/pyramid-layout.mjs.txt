@@ -6,7 +6,8 @@
 //     '미라 머리'를 가진 사람이 막대기에 다가가 E 로 하나씩 올려요 (여러 명이 나눠서 넣어도 돼요).
 //  3) 12개가 다 차면 사막이 울리고(RUMBLE_SEC), 피라미드가 드드드 솟아올라요(RISE_SEC).
 //  4) 다 솟으면 서쪽 면 아래의 문 앞으로 가서 안으로 들어가요. 안은 땅 밑 따로 떨어진 공간(INT Y)의 미로이고,
-//     한가운데에 파라오의 방이 있어요 (파라오는 아직 없음). 미로에는 '강화된 미라'가 살아요.
+//     한가운데에 파라오의 방이 있고, 방 한가운데 세워진 큰 황금 관 속에 파라오가 잠들어 있어요. 미로에는 미라가 살아요.
+//  5) 관 가까이(WAKE_DIST) 처음 다가가면 파라오가 깨어나요: 관 뚜껑이 쓰러지고 파라오가 걸어 나오는 컷씬. (싸우는 AI 는 나중에)
 //
 // 수치(크기·시간·미로 크기 등)는 아래 PYRAMID 에서 바꾸면 서버와 화면이 같이 따라가요.
 
@@ -45,8 +46,10 @@ export const PYRAMID = {
   ROOM_LO: 7, ROOM_HI: 13,   // 가운데 파라오의 방이 차지하는 칸 범위 (7칸 × 7칸 = 42m)
   WALL_H: 13,                // 복도 천장 높이
   ROOM_H: 24,                // 파라오의 방 천장 높이
-  ENEMIES: 12,               // 미로에 사는 강화된 미라 수
-  GUARDS: 2,                 // 파라오의 방 입구를 지키는 강화된 미라 수
+  ENEMIES: 12,               // 미로에 사는 미라 수
+  GUARDS: 2,                 // 파라오의 방에 서 있는 미라 수
+  WAKE_DIST: 16,             // 관에서 이 거리 안으로 들어오면 파라오가 깨어나요
+  COFFIN_DZ: -2,             // 관 자리: 방 한가운데에서 북쪽(-z)으로 이만큼
 };
 
 const TAU = Math.PI * 2;
@@ -244,7 +247,8 @@ export function makeInterior(site, seed) {
   for (const [px, pz] of [[-13, -13], [13, -13], [-13, 13], [13, 13], [-13, 0], [13, 0]]) pillars.push({ x: rc.x + px, z: rc.z + pz, r: 1.35, kind: 'column' });
   for (const [px, pz] of [[-8, -8], [8, -8], [-8, 8], [8, 8]]) pillars.push({ x: rc.x + px, z: rc.z + pz, r: 0.9, kind: 'brazier' });
   pillars.push({ x: rc.x, z: rc.z - 17.5, r: 2.3, kind: 'throne' });      // 북쪽 벽 앞 황금 왕좌 (파라오가 앉을 자리)
-  pillars.push({ x: rc.x, z: rc.z + 1.5, r: 4.6, kind: 'sarcophagus' });  // 한가운데 황금 석관 단
+  const coffin = { x: rc.x, z: rc.z + P.COFFIN_DZ };                       // 파라오가 잠든 큰 황금 관 (세워져 있고 앞(+z)이 열려요)
+  pillars.push({ x: coffin.x, z: coffin.z, r: 3.4, kind: 'coffin' });
 
   // ---- 빛 (벽 횃불 + 방의 화로 + 석관) ----
   const lights = [], wallTorches = [];
@@ -259,10 +263,10 @@ export function makeInterior(site, seed) {
     lights.push({ x: x - di * 0.8, y: Y + 4.6, z: z - dj * 0.8, color: 0xffa040, rad: 11, k: 1.5, ti: i, tj: j });
   }
   for (const p of pillars) if (p.kind === 'brazier') lights.push({ x: p.x, y: Y + 2.4, z: p.z, color: 0x5fe6ff, rad: 15, k: 1.4, ti: P.ROOM_LO + 3, tj: P.ROOM_LO + 3, room: true });
-  lights.push({ x: rc.x, y: Y + 5, z: rc.z + 1.5, color: 0xffd25a, rad: 22, k: 1.7, ti: 10, tj: 10, room: true });
+  lights.push({ x: coffin.x, y: Y + 5, z: coffin.z + 3, color: 0xffd25a, rad: 22, k: 1.7, ti: 10, tj: 10, room: true });
   lights.push({ x: rc.x, y: Y + 6, z: rc.z - 17.5, color: 0xffb040, rad: 16, k: 1.2, ti: 10, tj: 7, room: true });
 
-  // ---- 강화된 미라 시작 위치 ----
+  // ---- 미라 시작 위치 ----
   const spawns = [];
   const cells = [];
   for (let i = 1; i < G; i += 2) for (let j = 1; j < G; j += 2) {
@@ -278,7 +282,7 @@ export function makeInterior(site, seed) {
       if (spawns.every((s) => Math.hypot(s.x - x, s.z - z) >= gap * TILE) && !spawns.some((s) => s.i === i && s.j === j)) spawns.push({ x, z, i, j });
     }
   }
-  for (let k = 0; k < P.GUARDS; k++) spawns.push({ x: rc.x + (k ? 6 : -6), z: rc.z + 14, i: 10, j: 12, guard: true });   // 파라오의 방 남쪽에 서 있는 호위
+  for (let k = 0; k < P.GUARDS; k++) spawns.push({ x: rc.x + (k ? 6 : -6), z: rc.z + 14, i: 10, j: 12, guard: true });   // 파라오의 방 남쪽에 서 있는 미라
 
   // ---- 충돌 ----
   const wallAt = (i, j) => !isOpenT(i, j);
@@ -309,7 +313,7 @@ export function makeInterior(site, seed) {
     return { x: c.x, y: Math.min(ceilAt(c.x, c.z) - 0.6, Math.max(Y + 0.5, y)), z: c.z };
   }
 
-  // ---- 길찾기 (강화된 미라가 벽을 돌아서 쫓아오게) ----
+  // ---- 길찾기 (미라가 벽을 돌아서 쫓아오게) ----
   const distCache = new Map();   // 목표 칸 → { t, d }
   function distFrom(bi, bj, now) {
     const key = bi * G + bj, c = distCache.get(key);
@@ -354,7 +358,7 @@ export function makeInterior(site, seed) {
 
   return {
     Y, G, TILE, H, origin: { x: ox, z: oz }, open, isOpenT, isOpen, isRoomAt, inRoomT, tileOf, tileCx, tileCz,
-    entry, exit, doors, pillars, lights, wallTorches, spawns, collide, floorAt, ceilAt, clampCamera, nav, seed: sd,
+    entry, exit, doors, coffin, pillars, lights, wallTorches, spawns, collide, floorAt, ceilAt, clampCamera, nav, seed: sd,
     room: { x: rc.x, z: rc.z, half: (P.ROOM_HI - P.ROOM_LO + 1) * TILE / 2 },
     bounds: { x0: ox - (H + 1) * TILE, x1: ox + (H + 1) * TILE, z0: oz - (H + 1) * TILE, z1: oz + (H + 1) * TILE },
     inside: (x, z) => Math.abs(x - ox) < (H + 1) * TILE && Math.abs(z - oz) < (H + 1) * TILE,
