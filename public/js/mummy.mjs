@@ -229,6 +229,7 @@ function buildParts() {
 
 // ================= 템플릿 (한 번만 만들어서 공유) =================
 let TEMPLATE = null, FULL = null, TEMPLATE_ERR = null, MAT = null, MAT_HIT = null, MAT_EYE = null;
+let MAT_E = null, MAT_E_HIT = null, MAT_E_EYE = null;   // 피라미드 안 '강화된 미라' (금빛 붕대 + 붉게 타는 눈)
 export let lastMummyError = null;   // 모델 만들기에 실패했을 때 그 오류 (화면에 알려주려고)
 
 function template() {
@@ -246,6 +247,9 @@ function template() {
   MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide });
   MAT_HIT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0.0, color: 0xff8a70, emissive: 0x5a1208, side: THREE.DoubleSide });
   MAT_EYE = new THREE.MeshBasicMaterial({ color: COL.eye });
+  MAT_E = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, metalness: 0.15, color: 0xe2b85c, emissive: 0x2a1604, side: THREE.DoubleSide });
+  MAT_E_HIT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, metalness: 0.1, color: 0xff8a70, emissive: 0x6a1608, side: THREE.DoubleSide });
+  MAT_E_EYE = new THREE.MeshBasicMaterial({ color: 0xff2418 });
   return TEMPLATE;
 }
 
@@ -260,7 +264,8 @@ function buildFallbackMummy() {   // 모델을 못 만들 때를 위한 단순�
   return root;
 }
 
-export function buildMummy() {
+export function buildMummy(variant) {
+  const elite = variant === 'elite';
   if (TEMPLATE_ERR) return buildFallbackMummy();
   try { template(); }
   catch (err) { TEMPLATE_ERR = err; lastMummyError = err; console.error('미라 모델 만들기 실패 (단순한 모양으로 대신 보여줘요):', err); return buildFallbackMummy(); }
@@ -275,13 +280,13 @@ export function buildMummy() {
     rest[k] = [g.position.x, g.position.y, g.position.z];
     const d = TEMPLATE[k];
     const shifted = (geo) => { const c = geo.clone(); c.translate(-pv[0], -pv[1], -pv[2]); return c; };   // 부품 좌표(모델 전체 기준)를 뼈대 안쪽 좌표로
-    if (d.cloth) { const m = new THREE.Mesh(shifted(d.cloth), MAT); m.frustumCulled = false; meshes.push(m); g.add(m); }
-    if (d.eye) { const m = new THREE.Mesh(shifted(d.eye), MAT_EYE); m.frustumCulled = false; g.add(m); }
+    if (d.cloth) { const m = new THREE.Mesh(shifted(d.cloth), elite ? MAT_E : MAT); m.frustumCulled = false; meshes.push(m); g.add(m); }
+    if (d.eye) { const m = new THREE.Mesh(shifted(d.eye), elite ? MAT_E_EYE : MAT_EYE); m.frustumCulled = false; g.add(m); }
     (par ? b[par] : bone).add(g);
     b[k] = g;
   }
-  const far = new THREE.Mesh(FULL, MAT); far.frustumCulled = false; far.visible = false; root.add(far);
-  root.userData.rig = { b, rest, meshes, bone, far, t: Math.random() * 30, ph: Math.random() * TAU, w: 0, chase: 0, threat: 0, cast: 0, atkT: -1, atkSide: 0, ht: -1, flash: 0, low: false, hitFlash: false };
+  const far = new THREE.Mesh(FULL, elite ? MAT_E : MAT); far.frustumCulled = false; far.visible = false; root.add(far);
+  root.userData.rig = { b, rest, meshes, bone, far, t: Math.random() * 30, ph: Math.random() * TAU, w: 0, chase: 0, threat: 0, cast: 0, atkT: -1, atkSide: 0, ht: -1, flash: 0, low: false, hitFlash: false, elite };
   return root;
 }
 
@@ -369,7 +374,7 @@ export function animateMummy(g, dt, speed, mode) {
     chest.rotation.x += -0.22 * k; head.rotation.x += 0.2 * k; hips.position.z -= 0.18 * k;
   }
   const wantHit = r.flash > 0;
-  if (wantHit !== r.hitFlash) { r.hitFlash = wantHit; for (const m of r.meshes) m.material = wantHit ? MAT_HIT : MAT; }
+  if (wantHit !== r.hitFlash) { r.hitFlash = wantHit; for (const m of r.meshes) m.material = wantHit ? (r.elite ? MAT_E_HIT : MAT_HIT) : (r.elite ? MAT_E : MAT); }
   if (r.flash > 0) r.flash = Math.max(0, r.flash - dt);
 }
 
@@ -397,7 +402,9 @@ const fallCurve = (k) => k >= 1 ? 1 : k < 0.8 ? (k / 0.8) ** 2 : 1 - 0.04 * Math
 // ================= 서버가 보낸 미라를 화면에 그리기 =================
 const ANIM_DIST = 120, LOD_NEAR = 50, LOD_FAR = 65, CULL_DIST = 200;
 
-export function createMummyWorld({ scene, camera, T, WATER_LEVEL }) {
+export function createMummyWorld({ scene, camera, T, WATER_LEVEL, opts = {} }) {
+  // opts: { variant: 'elite', scale, hpMax, barH, floorY(x, z) → 바닥 높이, keepInCave } — 피라미드 안 강화된 미라가 써요
+  const HPMAX = opts.hpMax || MUMMY.HP, BARH = opts.barH || MUMMY.BAR_H, SCALE = opts.scale || 1;
   const map = new Map();   // 미라 id -> { obj, bar, x, z, ry, tx, tz, tr, hp, atkN, mode, sp, buff, aura, dying, dd, side }
   const barGeo = new THREE.PlaneGeometry(1, 1);
   const barBgMat = new THREE.MeshBasicMaterial({ color: 0x120804, transparent: true, opacity: 0.9, depthTest: false, fog: false });
@@ -425,9 +432,12 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL }) {
       seen.add(id);
       let e = map.get(id);
       if (!e) {
-        const obj = buildMummy();
+        const obj = buildMummy(opts.variant);
         obj.rotation.order = 'YXZ';
+        if (SCALE !== 1) obj.scale.setScalar(SCALE);
+        if (opts.keepInCave) obj.userData.keepInCave = true;
         const bar = makeBar();
+        if (opts.keepInCave) bar.userData.keepInCave = true;
         scene.add(obj, bar);
         e = { obj, bar, x, z, ry, tx: x, tz: z, tr: ry, hp, atkN, mode, sp: 0, buff: 0, aura: null, dying: false, dd: 0, side: 1, first: true };
         map.set(id, e);
@@ -458,7 +468,7 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL }) {
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       e.sp += (Math.min(sp, 20) - e.sp) * ks;
 
-      const y = Math.max(T.height(e.x, e.z), WATER_LEVEL - 0.8);
+      const y = opts.floorY ? opts.floorY(e.x, e.z) : Math.max(T.height(e.x, e.z), WATER_LEVEL - 0.8);
       e.obj.position.set(e.x, y, e.z);
       e.obj.rotation.y = e.ry;
       const cx = e.x - camera.position.x, cz = e.z - camera.position.z, d2 = cx * cx + cz * cz;
@@ -490,11 +500,11 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL }) {
       if (near || e.first) animateMummy(e.obj, e.first ? 0.016 : dt, e.sp, e.mode);
       e.first = false;
 
-      const show = e.hp < MUMMY.HP;   // 체력바: 맞아서 체력이 줄었을 때만 머리 위에 표시
+      const show = e.hp < HPMAX;   // 체력바: 맞아서 체력이 줄었을 때만 머리 위에 표시
       e.bar.visible = show;
       if (show) {
-        const ratio = clamp(e.hp / MUMMY.HP, 0, 1);
-        e.bar.position.set(e.x, y + MUMMY.BAR_H, e.z);
+        const ratio = clamp(e.hp / HPMAX, 0, 1);
+        e.bar.position.set(e.x, y + BARH, e.z);
         e.bar.quaternion.copy(camera.quaternion);
         const fg = e.bar.userData.fg;
         fg.material = e.buff ? barBuffMat : barFgMat;
