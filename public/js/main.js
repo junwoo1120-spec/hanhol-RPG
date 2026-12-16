@@ -22,6 +22,7 @@ import { createArrowFx } from './arrow-fx.js';
 import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
+import { createCutscene } from './cutscene.js';
 import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
@@ -1187,7 +1188,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     socket.emit('weapon', { eq });
   }
   function doAttack() {
-    if (uiOpen || dead || held || !isWeaponEquipped(myRig)) return;
+    if (uiOpen || dead || held || cut.active || !isWeaponEquipped(myRig)) return;
     startWeaponAttack(myRig);
   }
 
@@ -1211,7 +1212,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
 .crit-pop b{display:block;font-size:14px;letter-spacing:1px;color:#fff1b8;text-shadow:-1px 0 #4a1000,1px 0 #4a1000,0 -1px #4a1000,0 1px #4a1000}
 .crit-pop span{display:block;font-size:32px;color:#ff5a1f;text-shadow:-2px 0 #4a1000,2px 0 #4a1000,0 -2px #4a1000,0 2px #4a1000,-2px -2px #4a1000,2px 2px #4a1000,-2px 2px #4a1000,2px -2px #4a1000,0 0 14px rgba(255,140,40,.9)}`;
   document.head.appendChild(critCss);
-  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, mummy: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6, emummy: 3.4 };   // 몬스터 머리 높이 (발 기준, m)
+  const CRIT_HEAD = { rabbit: 1.9, goblin: 2.3, slime: 1.0, golem: 3.6, gorilla: 3.0, jackal: 2.6, scorpion: 2.9, mummy: 3.0, rafflesia: 2.4, flytrap: 2.6, boss: 4.6 };   // 몬스터 머리 높이 (발 기준, m)
   const CRIT_LIFE = 0.95;                                                              // 글씨가 떠 있는 시간(초)
   const critPops = [];
   const _cv = new THREE.Vector3();
@@ -1416,6 +1417,8 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let curCave = false;       // 지금 동굴 안(지하)에 있는지
   const caveBg = new THREE.Color(0x010204), caveFog = new THREE.Fog(0x010204, 18, 120), caveAmb = [0.03, 0.035, 0.06];   // 동굴 안에서 그릴 때 쓰는 배경·안개·주변광 (아주 어둡게, 빛은 수정에서만)
   let diving = false;        // 동굴 구멍에 뛰어든 뒤 화면이 어두워지는 중인지
+  const cut = createCutscene();   // 컷씬 (피라미드가 솟아오를 때 · 파라오가 관에서 나올 때)
+  let phaAsked = false;      // 파라오를 깨워도 되냐고 서버에 이미 물어봤는지
   let pyr = null;            // 사막 피라미드 (서버가 알려주면 만들어짐). pyr.layout = 안쪽 미로 지도
   let curPyr = false;        // 지금 피라미드 안(지하 미로)에 있는지
   let pyrWas = 'idle', pyrGateBusy = false;
@@ -1450,7 +1453,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   function leavePyramid(toGate = true) {
     if (!pyr) { curPyr = false; return; }
     curPyr = false; pyr.setInside(false);
-    if (typeof eMums !== 'undefined' && eMums) eMums.onSnapshot([]);
+    if (typeof tombMums !== 'undefined' && tombMums) tombMums.onSnapshot([]);
     fadeBlink();
     if (toGate) {   // 서쪽 문 앞으로
       const g = pyr.gate, gy = T.height(g.x - 3, g.z);
@@ -3983,7 +3986,7 @@ body.tw-open .toast{z-index:90}
   import('./minimap.mjs')
     .then((m) => m.createMinimap({
       T,
-      getMe: () => ({ x: me.x, z: me.z, ry: me.ry, under: curCave || curPyr || curRoom >= 0 }),
+      getMe: () => ({ x: me.x, z: me.z, ry: me.ry, under: curCave || curPyr || curRoom >= 0, inPyr: curPyr }),
       getOthers: () => {
         const out = [];
         for (const r of remotes.values()) if (r && r.t && r.t.y > -100) out.push([r.t.x, r.t.z]);   // 지하(동굴·집 안)에 있는 사람은 지도에 안 찍음
@@ -3991,6 +3994,7 @@ body.tw-open .toast{z-index:90}
       },
       getBoss: () => (boss && boss.state ? boss.state() : null),
       getCave: () => (cave && cave.entrance ? cave.entrance : null),
+      getPyramid: () => (pyr ? { x: pyr.site.x, z: pyr.site.z, risen: pyr.state === 'risen' } : (lastPyr && lastPyr.site ? { x: lastPyr.site.x, z: lastPyr.site.z, risen: false } : null)),
       getGorZone: () => gorZone,
     }))
     .catch((err) => console.error('지도 로드 실패:', err));
@@ -4021,9 +4025,9 @@ body.tw-open .toast{z-index:90}
     if (golems && curCave) golems.onSnapshot(lastGol);
   });
 
-  // ---------- 사막 피라미드 + 안쪽 미로의 강화된 미라 ----------
+  // ---------- 사막 피라미드 + 안쪽 미로의 미라 ----------
   // 서버가 피라미드 상태(횃불 막대기 12개에 머리가 몇 개 올라갔는지 · 솟는 중인지)를 알려줘요. 못 불러와도 게임 자체는 그대로 돌아가요.
-  let pyrLoading = false, lastPyr = null, eMums = null, lastEmu = [];
+  let pyrLoading = false, lastPyr = null, tombMums = null, lastTomb = [];
   function applyPyr(d) {
     const r = pyr.setState(d);
     if (!r) return;
@@ -4031,6 +4035,18 @@ body.tw-open .toast{z-index:90}
       const e = pyr.eject(me.x, me.z);
       if (e) teleportTo(e.x, T.height(e.x, e.z) + 0.5, e.z, me.yaw);
     }
+    if (r.now === 'rising' && r.was !== 'rising' && !curPyr && !curCave && curRoom < 0 && !dead && !cut.active
+        && (Number(d.elapsed) || 0) < 3 && Math.hypot(me.x - pyr.site.x, me.z - pyr.site.z) < 450) {   // 피라미드가 솟는 걸 가까이서 보면 컷씬
+      cut.start({
+        dur: pyr.RISE_CUT_DUR, shot: (tt, cam) => pyr.riseShot(tt, cam),
+        captions: [
+          { from: 0.8, to: 4.4, text: '사막이 울기 시작한다…' },
+          { from: 6.0, to: 9.5, text: '모래 속에서 무언가가 솟아오른다' },
+          { from: 17.8, to: 22.8, big: true, text: '파라오의 피라미드', sub: '— 고대 왕의 무덤이 깨어났다 —' },
+        ],
+      });
+    }
+    if (d.pha === 'sleep') phaAsked = false;
     if (r.now !== 'risen' && curPyr) leavePyramid(true);   // 개발자가 피라미드를 처음으로 돌렸으면 안에 있던 사람도 밖으로
   }
   socket.on('pyr', (d) => {
@@ -4044,14 +4060,28 @@ body.tw-open .toast{z-index:90}
       .catch((err) => { console.error('피라미드 로드 실패:', err); toast('피라미드를 불러오지 못했어요 → ' + String((err && err.message) || err).slice(0, 120)); pyrLoading = false; });
     import('./mummy.mjs')
       .then((m) => {
-        eMums = m.createMummyWorld({ scene, camera, T, WATER_LEVEL, opts: { variant: 'elite', scale: 1.22, hpMax: 32000, barH: 4.3, floorY: () => (pyr ? pyr.layout.Y : -600), keepInCave: true } });
-        eMums.onSnapshot(lastEmu);
+        tombMums = m.createMummyWorld({ scene, camera, T, WATER_LEVEL, opts: { floorY: () => (pyr ? pyr.layout.Y : -600), keepInCave: true } });   // 사막 미라와 같은 모습, 바닥만 미로 바닥
+        tombMums.onSnapshot(lastTomb);
       })
-      .catch((err) => console.error('강화된 미라 로드 실패:', err));
+      .catch((err) => console.error('무덤 미라 로드 실패:', err));
   });
-  socket.on('emu', (list) => {
-    lastEmu = Array.isArray(list) ? list : [];
-    if (eMums && curPyr) { try { eMums.onSnapshot(lastEmu); } catch (err) { console.error('강화된 미라 오류:', err); } }
+  socket.on('pha', (d) => {   // 누군가 파라오를 깨웠어요
+    if (!pyr || !d || d.state !== 'awake') return;
+    const near = curPyr && !dead && !cut.active && pyr.nearCoffin(me.x, me.z, 46);
+    if (near) {   // 가까이 있으면 컷씬: 관 뚜껑이 쓰러지고 파라오가 걸어 나옴
+      pyr.playPharaoh();
+      cut.start({
+        dur: pyr.PHARAOH_DUR, shot: (tt, cam) => pyr.pharaohShot(tt, cam),
+        captions: [
+          { from: 0.6, to: 3.6, text: '관 속에서 무언가 깨어난다…' },
+          { from: 9.3, to: 12.0, big: true, text: '파라오', sub: '사막 유적의 언데드 파라오' },
+        ],
+      });
+    } else pyr.setPharaohState('awake');
+  });
+  socket.on('tomb', (list) => {
+    lastTomb = Array.isArray(list) ? list : [];
+    if (tombMums && curPyr) { try { tombMums.onSnapshot(lastTomb); } catch (err) { console.error('무덤 미라 오류:', err); } }
   });
   // 체력이 0이 되면 서버가 'dead' → 몇 초 뒤 시작 마을로 옮기고 'alive'
   socket.on('dead', () => {
@@ -4070,7 +4100,7 @@ body.tw-open .toast{z-index:90}
   // 동굴 안에서 쓰러지면 서버가 땅 위 시작 마을로 보내줘요
   socket.on('surface', (p) => {
     curCave = false;
-    if (curPyr) { curPyr = false; if (pyr) pyr.setInside(false); if (eMums) eMums.onSnapshot([]); }
+    if (curPyr) { curPyr = false; if (pyr) pyr.setInside(false); if (tombMums) tombMums.onSnapshot([]); }
     if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) { me.x = p.x; me.z = p.z; me.y = Number.isFinite(p.y) ? p.y : me.y; vy = 0; grounded = false; }
   });
 
@@ -4259,7 +4289,8 @@ body.tw-open .toast{z-index:90}
     }
 
     if (rushWind > 0) rushWind = Math.max(0, rushWind - dt);   // 돌진 자세를 잡는 동안은 제자리
-    if (uiOpen || dead || held || rushWind > 0) { inF = 0; inR = 0; }
+    if (cut.active) { for (const k of Object.keys(keys)) keys[k] = false; if (dead) cut.skip(); }   // 컷씬 중엔 조작 막음
+    if (uiOpen || dead || held || rushWind > 0 || cut.active) { inF = 0; inR = 0; }
     const mag = Math.min(1, Math.hypot(inF, inR));
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
@@ -4525,6 +4556,7 @@ body.tw-open .toast{z-index:90}
       camera.position.set(ex, hy, ez);
       camera.lookAt(ex - Math.sin(me.yaw) * cp, hy - Math.sin(me.pitch), ez - Math.cos(me.yaw) * cp);
     } else camera.lookAt(tx, ty, tz);
+    cut.apply(camera, dt);   // 컷씬이면 카메라를 영화처럼 (끝나면 평소 카메라로 부드럽게 돌아옴)
     updateCritPops(dt);   // 치명타 글씨 위치·사라짐
     chief.update(dt, me);   // 이장: 숨쉬기·눈 깜빡임·가까이 오면 바라봄
     for (const n of jobNpcs) n.update(dt, me);   // 전직 NPC 4명도 같은 움직임
@@ -4666,9 +4698,13 @@ body.tw-open .toast{z-index:90}
             setTimeout(() => { pyrGateBusy = false; if (!curPyr) enterPyramid(); }, 240);
           }
         }
+        if (curPyr && !cut.active && !dead) {   // 관 사정거리 안에 처음 들어서면 서버에 "깨워도 돼요?"
+          if (pyr.pharaohState !== 'sleep' || pyr.pharaohPlaying) phaAsked = true;
+          else if (!phaAsked && pyr.pharaohWakeReady(me.x, me.z)) { phaAsked = true; socket.emit('pha:wake'); setTimeout(() => { if (pyr && pyr.pharaohState === 'sleep') phaAsked = false; }, 4000); }
+        }
       } catch (err) { console.error('피라미드 오류 (피라미드만 끕니다):', err); pyr = null; curPyr = false; }
     }
-    if (eMums && curPyr) { try { eMums.update(dt); } catch (err) { console.error('강화된 미라 그리기 오류:', err); eMums = null; } }
+    if (tombMums && curPyr) { try { tombMums.update(dt); } catch (err) { console.error('무덤 미라 그리기 오류:', err); tombMums = null; } }
 
     // 서버로 이동 정보 전송
     sendTimer += dt;
@@ -4697,7 +4733,7 @@ body.tw-open .toast{z-index:90}
       `드로우콜 ${ri.calls}  삼각형 ${ri.triangles}`;
 
 
-    const shk = pyr ? pyr.shakeOffset(me.x, me.z) : null;   // 피라미드가 울릴 때 화면 흔들림
+    const shk = pyr && !cut.active ? pyr.shakeOffset(me.x, me.z) : null;   // 피라미드가 울릴 때 화면 흔들림
     if (shk) camera.position.add(shk);
     if (curRoom >= 0) {
       renderPortal();                              // 창문에 보일 바깥 풍경을 먼저 그림
