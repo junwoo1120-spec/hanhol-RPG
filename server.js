@@ -268,15 +268,15 @@ const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, e
 const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
-const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70, mummy: 80, emummy: 90 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
+const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70, mummy: 80 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
 const MOB_EXP_MULT = { boss: 4 };                                          // 보스는 같은 레벨 일반 몬스터의 4배
-const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 3000, scorpion: 4500, mummy: 5500, emummy: 12000 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
+const MOB_EXP_FIXED = { gorilla: 400, rafflesia: 500, flytrap: 500, tribem: 300, tribe: 2000, jackal: 3000, scorpion: 4500, mummy: 5500 };   // 몬스터 한 마리당 경험치 (같은 레벨일 때 기준값). 레벨 차이에 따라 늘고 주는 건 아래 expReward 가 그대로 적용해요
 const mobBaseExp = (type) => MOB_EXP_FIXED[type] ?? (10 + 5 * MOB_LV[type]) * (MOB_EXP_MULT[type] || 1);   // 같은 레벨일 때 주는 경험치
 // 내 레벨(plv)로 type 몬스터를 잡았을 때 받는 경험치
 //  - 위 몬스터: 레벨 차이 1당 +5%(최대 +25%) / 아래 몬스터: 레벨 차이 1당 -15%, 6 이상 낮으면 0
 //  - 몬스터 단계(레벨 낮은 순: 토끼 → 고블린 → 슬라임 → 골렘 → 오크 → 고릴라 → 라플레시아)로 따져서, 내 단계보다 두 단계 이상 강한 몬스터는 경험치·전리품 모두 없음
 //    (내 단계 = 내 레벨 이하인 몬스터 중 가장 강한 몬스터. 예: 1레벨은 토끼 단계라서 고블린까지만 보상, 슬라임은 0)
-const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal', 'scorpion', 'mummy', 'emummy'];
+const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'rafflesia', 'jackal', 'scorpion', 'mummy'];
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
 const MOB_TIER_OF = { flytrap: 'rafflesia', tribem: 'rafflesia', tribe: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
 const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
@@ -489,11 +489,12 @@ let tribeSim = null, TRIBE_CFG = null;
 })();
 
 // ---------- 피라미드 (사막 한가운데) ----------
-// 횃불 막대기 12개에 '미라 머리'를 올리면(여러 명이 나눠서 가능) 사막이 울리며 피라미드가 솟아오르고, 안(땅 밑 미로)에 강화된 미라가 살아요.
-// 위치·미로·충돌은 public/js/pyramid-layout.mjs, 강화된 미라 두뇌는 mummy-ai.mjs 의 MUMMY_E. 상태는 서버 메모리에만 있어서 서버를 다시 켜면 처음으로 돌아가요.
-let emuSim = null, PYR_L = null, pyrSite = null, pyrInt = null, pyrTorches = [];
-const pyr = { slots: Array(12).fill(''), state: 'idle', riseAt: 0 };   // state: 'idle'(머리 모으는 중) → 'rising'(울리고 솟는 중) → 'risen'(다 솟음)
-const pyrPayload = () => ({ site: pyrSite ? { x: pyrSite.x, z: pyrSite.z, baseY: pyrSite.baseY, apexY: pyrSite.apexY, groundY: pyrSite.groundY } : null, slots: pyr.slots, state: pyr.state, elapsed: pyr.state === 'idle' ? 0 : (Date.now() - pyr.riseAt) / 1000 });
+// 횃불 막대기 12개에 '미라 머리'를 올리면(여러 명이 나눠서 가능) 사막이 울리며 피라미드가 솟아오르고, 안(땅 밑 미로)에 미라가 살고 한가운데 방의 관 속에 파라오가 잠들어 있어요.
+// 위치·미로·충돌은 public/js/pyramid-layout.mjs, 안쪽 미라 두뇌는 mummy-ai.mjs 의 MUMMY_TOMB (사막 미라와 같은 능력치). 상태는 서버 메모리에만 있어서 서버를 다시 켜면 처음으로 돌아가요.
+let tombSim = null, PYR_L = null, pyrSite = null, pyrInt = null, pyrTorches = [];
+const pyr = { slots: Array(12).fill(''), state: 'idle', riseAt: 0 };
+const pha = { state: 'sleep', at: 0 };   // 파라오: 'sleep'(관 안) → 'awake'(관을 열고 나옴, 아직 AI 없이 서 있기만 함)   // state: 'idle'(머리 모으는 중) → 'rising'(울리고 솟는 중) → 'risen'(다 솟음)
+const pyrPayload = () => ({ site: pyrSite ? { x: pyrSite.x, z: pyrSite.z, baseY: pyrSite.baseY, apexY: pyrSite.apexY, groundY: pyrSite.groundY } : null, slots: pyr.slots, state: pyr.state, pha: pha.state, elapsed: pyr.state === 'idle' ? 0 : (Date.now() - pyr.riseAt) / 1000 });
 const pyrBroadcast = () => { if (pyrSite) io.emit('pyr', pyrPayload()); };
 const inPyrInterior = (p) => !!pyrInt && p.spawned && Math.abs(p.y - pyrInt.Y) < 60 && pyrInt.inside(p.x, p.z);
 (async () => {
@@ -508,13 +509,13 @@ const inPyrInterior = (p) => !!pyrInt && p.spawned && Math.abs(p.y - pyrInt.Y) <
     pyrInt = PYR_L.makeInterior(pyrSite, SEED);
     pyrTorches = PYR_L.torchPositions(pyrSite, T);
     const flatT = { height: () => 50, biome: () => 'desert' };   // 미로 안은 땅 지형이 필요 없어요
-    emuSim = ai.createMummySim({
+    tombSim = ai.createMummySim({
       T: flatT, seed: SEED, WATER_LEVEL: terr.WATER_LEVEL, PLAY_RADIUS: terr.PLAY_RADIUS, VILLAGE: terr.VILLAGE,
-      cfg: ai.MUMMY_E, spawns: pyrInt.spawns, nav: pyrInt.nav,
+      cfg: ai.MUMMY_TOMB, spawns: pyrInt.spawns, nav: pyrInt.nav,
       eligible: (pl) => !!pl && pl.spawned && pl.hp > 0 && inPyrInterior(pl),
     });
     pyrBroadcast();
-    console.log('피라미드 (' + pyrSite.x + ', ' + pyrSite.z + '), 강화된 미라 ' + emuSim.mummies.length + '마리 배치 완료');
+    console.log('피라미드 (' + pyrSite.x + ', ' + pyrSite.z + '), 무덤 미라 ' + tombSim.mummies.length + '마리 배치 완료');
   } catch (e) {
     console.error('피라미드 시스템 로드 실패 (피라미드 없이 계속 진행):', e);
   }
@@ -597,7 +598,7 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   if (jackalSim) jackalSim.dropTarget(pid);
   if (scorpionSim) scorpionSim.dropTarget(pid);
   if (mummySim) mummySim.dropTarget(pid);
-  if (emuSim) emuSim.dropTarget(pid);
+  if (tombSim) tombSim.dropTarget(pid);
   if (rafflesiaSim) rafflesiaSim.dropTarget(pid);
   if (flytrapSim) flytrapSim.dropTarget(pid);
   io.to(pid).emit('dead');
@@ -826,7 +827,7 @@ function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각
   if (jackalSim) add(jackalSim.jackals);
   if (scorpionSim) add(scorpionSim.scorpions);
   if (mummySim) add(mummySim.mummies);
-  if (emuSim) add(emuSim.mummies);
+  if (tombSim) add(tombSim.mummies);
   if (rafflesiaSim) add(rafflesiaSim.plants);
   if (flytrapSim) add(flytrapSim.plants);
   if (bossSim && bossSim.boss) out.push(bossSim.boss);
@@ -844,7 +845,7 @@ function resolveArrow(p, now, cfg = ARROW, opt = {}) {   // cfg: 화살(ARROW) �
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
   const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry, half: cfg.HALF_W, halfL: len / 2, dmg: opt.dmg !== undefined ? opt.dmg : ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
-  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, emuSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
+  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
 function resolveAttack(attacker, now) {
@@ -858,7 +859,7 @@ function resolveAttack(attacker, now) {
   if (jackalSim) jackalSim.playerAttack(attacker, now);
   if (scorpionSim) scorpionSim.playerAttack(attacker, now);
   if (mummySim) mummySim.playerAttack(attacker, now);
-  if (emuSim) emuSim.playerAttack(attacker, now);
+  if (tombSim) tombSim.playerAttack(attacker, now);
   if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
   if (flytrapSim) flytrapSim.playerAttack(attacker, now);
 }
@@ -1236,7 +1237,8 @@ io.on('connection', (socket) => {
   socket.on('dev:give', (d) => {
     const p = players.get(socket.id);
     if (!p || p.nick !== DEV_NICK || !ITEMS_MOD || !d || typeof d.id !== 'string' || !ITEMS_MOD.ITEMS[d.id]) return;
-    if (addItem(p, d.id, 1)) { sendInv(p); io.to(p.id).emit('loot', { items: [{ id: d.id, n: 1 }] }); }
+    const n = Math.max(1, Math.min(999, Math.floor(Number(d.n)) || 1));
+    if (addItem(p, d.id, n)) { sendInv(p); io.to(p.id).emit('loot', { items: [{ id: d.id, n }] }); }
     else sendToast(p, '인벤토리가 가득 찼어요');
   });
 
@@ -1310,12 +1312,24 @@ io.on('connection', (socket) => {
     pyrBroadcast();
     io.emit('toast', { msg: p.nick + ' 님이 미라 머리를 올렸습니다 (' + n + '/' + pyr.slots.length + ')' });
   });
+  // 파라오: 관에서 가까운 곳(사정거리)에 처음 온 사람이 있으면 깨어나요 (모두에게 알림 → 가까운 사람은 컷씬)
+  socket.on('pha:wake', () => {
+    const p = players.get(socket.id);
+    if (!p || p.dead || !pyrInt || pha.state !== 'sleep' || pyr.state !== 'risen' || !inPyrInterior(p)) return;
+    const cf = pyrInt.coffin;
+    if (Math.hypot(p.x - cf.x, p.z - cf.z) > PYR_L.PYRAMID.WAKE_DIST + 4) return;
+    pha.state = 'awake'; pha.at = Date.now();
+    pyrBroadcast();
+    io.emit('pha', { state: 'awake', by: p.nick });
+  });
   // 개발자 도구: 미라 머리 12개 받기 / 피라미드 처음으로
   socket.on('dev:pyr', (d) => {
     const p = players.get(socket.id);
     if (!p || p.nick !== DEV_NICK || !pyrSite || !d) return;
     if (d.act === 'heads') { if (addItem(p, PYR_L.PYRAMID.HEAD_ITEM, 12)) { sendInv(p); io.to(p.id).emit('loot', { items: [{ id: PYR_L.PYRAMID.HEAD_ITEM, n: 12 }] }); } }
-    else if (d.act === 'reset') { pyr.slots = Array(pyr.slots.length).fill(''); pyr.state = 'idle'; pyr.riseAt = 0; pyrBroadcast(); }
+    else if (d.act === 'reset') { pyr.slots = Array(pyr.slots.length).fill(''); pyr.state = 'idle'; pyr.riseAt = 0; pha.state = 'sleep'; pha.at = 0; pyrBroadcast(); }
+    else if (d.act === 'open') { pyr.slots = Array(pyr.slots.length).fill('d'); pyr.state = 'rising'; pyr.riseAt = Date.now(); pyrBroadcast(); }   // 머리 없이 바로 솟게 (컷씬 시험)
+    else if (d.act === 'rewake') { pha.state = 'sleep'; pha.at = 0; pyrBroadcast(); }   // 파라오만 다시 관 속으로 (등장 컷씬 시험)
   });
 
   socket.on('doors?', () => {
@@ -1392,7 +1406,7 @@ io.on('connection', (socket) => {
     }
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, emuSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1579,7 +1593,7 @@ io.on('connection', (socket) => {
     if (!JOBS_MOD.JOB_SKILLS_ENABLED) return;   // 직업 전용 스킬 끔 (jobs.mjs 의 JOB_SKILLS_ENABLED)
     const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
     if (!J || J.id !== d.id) return;
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, emuSim, rafflesiaSim, flytrapSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1753,18 +1767,18 @@ setInterval(() => {
       console.error('미라 업데이트 오류:', e);
     }
   }
-  if (emuSim) {
+  if (tombSim) {
     try {
-      emuSim.update(dt, now, players, {
+      tombSim.update(dt, now, players, {
         hurt: hurtFrom,
-        hit: hitCb('emummy'),
-        kill: (pid) => { io.to(pid).emit('kill', { msg: '강화된 미라를 처치했습니다!' }); giveLoot(pid, 'emummy'); giveExp(pid, 'emummy'); }
+        hit: hitCb('mummy'),
+        kill: (pid) => { io.to(pid).emit('kill', { msg: '미라를 처치했습니다!' }); giveLoot(pid, 'mummy'); giveExp(pid, 'mummy'); }
       });
       for (const p of players.values()) {
-        if (inPyrInterior(p)) io.to(p.id).emit('emu', emuSim.snapshot(p.x, p.z));
+        if (inPyrInterior(p)) io.to(p.id).emit('tomb', tombSim.snapshot(p.x, p.z));
       }
     } catch (e) {
-      console.error('강화된 미라 업데이트 오류:', e);
+      console.error('무덤 미라 업데이트 오류:', e);
     }
   }
   if (jackalSim) {
@@ -1952,7 +1966,7 @@ setInterval(() => {
 let mobFxOn = false;
 setInterval(() => {
   const now = Date.now(), w = [], b = [];
-  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : scorpionSim && scorpionSim.scorpions.includes(m) ? 1.7 : mummySim && mummySim.mummies.includes(m) ? 1.5 : emuSim && emuSim.mummies.includes(m) ? 1.7 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
+  const big = (m) => (tribeSim && m === tribeSim.boss ? 3.4 : bossSim && m === bossSim.boss ? 2.8 : golSim && golSim.golems.includes(m) ? 1.9 : gorillaSim && gorillaSim.gorillas.includes(m) ? 1.6 : jackalSim && jackalSim.jackals.includes(m) ? 1.5 : scorpionSim && scorpionSim.scorpions.includes(m) ? 1.7 : mummySim && mummySim.mummies.includes(m) || (tombSim && tombSim.mummies.includes(m)) ? 1.5 : tribeSim && tribeSim.minions.includes(m) ? 1.15 : rabSim && rabSim.rabbits.includes(m) ? 0.6 : sliSim && sliSim.slimes.includes(m) ? 0.75 : 1);
   for (const m of arrowTargets()) {
     if (!m || m.dead || m.mode === 3 || !Number.isFinite(m.x)) continue;
     if (m.weakUntil > now) w.push([Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, big(m), Math.round((m.weakUntil - now) / 100) / 10]);
