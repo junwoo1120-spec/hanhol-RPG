@@ -20,7 +20,7 @@ const ZONE_NAME = { rabbit: '토끼 평원', goblin: '고블린 서식지', slim
 const ZONE_ICON = { rabbit: '🐇', goblin: '👺', slime: '🟢' };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZone }) {
+export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZone, getPyramid }) {
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const SMALL_W = touch ? 120 : 190, SMALL_H = Math.round(SMALL_W * AR);
   const dpr = Math.min(2, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
@@ -139,6 +139,8 @@ export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZon
     // 몬스터 구역 이름표는 동굴·보스 터·시작마을 표시와 겹치지 않게 살짝 밀어내요
     const caveNow = getCave && getCave(), avoid = [[VILLAGE.x, VILLAGE.z, 300]];
     if (caveNow) avoid.push([caveNow.x, caveNow.z, 260]);
+    const pyrNow = getPyramid && getPyramid();
+    if (pyrNow) avoid.push([pyrNow.x, pyrNow.z, 230]);
     if (T.arena) avoid.push([T.arena.x, T.arena.z, 280]);
     for (const zn of Object.keys(zoneAt)) {
       if (!zoneAt[zn]) continue;
@@ -160,6 +162,17 @@ export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZon
       ctx.fillStyle = '#1a1420'; ctx.strokeStyle = '#d9d0ff'; ctx.lineWidth = S(3, 1.5);
       ctx.beginPath(); ctx.arc(cx, cz, S(8, 3.4), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (big) outlined(ctx, '동굴 (골렘)', cx, cz + S(24, 0), S(17, 11), '#e4dcff');
+    }
+
+    // 피라미드 (사막 한가운데): 금빛 삼각형. 솟아오른 뒤에는 더 크고 환하게
+    if (pyrNow) {
+      const [qx, qz] = toPx(pyrNow.x, pyrNow.z), u = S(pyrNow.risen ? 12 : 9, pyrNow.risen ? 5 : 4);
+      ctx.save(); ctx.translate(qx, qz);
+      ctx.fillStyle = pyrNow.risen ? '#ffd35a' : '#d9b866'; ctx.strokeStyle = '#3a2406'; ctx.lineWidth = S(3, 1.5);
+      ctx.beginPath(); ctx.moveTo(0, -u); ctx.lineTo(u * 1.1, u * 0.8); ctx.lineTo(-u * 1.1, u * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.moveTo(0, -u * 0.95); ctx.lineTo(u * 0.28, -u * 0.35); ctx.lineTo(-u * 0.28, -u * 0.35); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      if (big) outlined(ctx, pyrNow.risen ? '피라미드 (열림)' : '피라미드 유적', qx, qz + S(26, 0), S(17, 11), '#ffe9a8');
     }
 
     // 보스 터 + 오크 대전사
@@ -205,7 +218,11 @@ export function createMinimap({ T, getMe, getOthers, getBoss, getCave, getGorZon
     // 나 (흰 화살표 / 동굴 안이면 입구에 파란 링)
     const me = getMe && getMe();
     if (me) {
-      if (me.under && cave) {
+      if (me.inPyr && pyrNow) {
+        const [qx, qz] = toPx(pyrNow.x, pyrNow.z);
+        ctx.strokeStyle = '#ffd35a'; ctx.lineWidth = S(4, 2); ctx.beginPath(); ctx.arc(qx, qz, S(18, 8), 0, Math.PI * 2); ctx.stroke();
+        if (big || w > 150) outlined(ctx, '피라미드 안', qx, qz - S(28, 12), S(17, 10), '#ffe9a8');
+      } else if (me.under && cave) {
         const [cx, cz] = toPx(cave.x, cave.z);
         ctx.strokeStyle = '#7fd6ff'; ctx.lineWidth = S(4, 2); ctx.beginPath(); ctx.arc(cx, cz, S(16, 7.5), 0, Math.PI * 2); ctx.stroke();
         if (big || w > 150) outlined(ctx, '동굴 안', cx, cz - S(26, 12), S(17, 10), '#bfeaff');
