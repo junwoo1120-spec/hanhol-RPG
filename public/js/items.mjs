@@ -189,6 +189,7 @@ export const ITEMS = {
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
   // ----- 사막 미라 드랍 (LOOT.mummy) -----
   bandage: { name: '붕대', kind: 'material', icon: '🩹', img: '/ui/items/bandage.png', label: '재료', desc: '미라의 몸을 칭칭 감고 있던 낡은 붕대입니다.<br>모래먼지가 잔뜩 묻어 있어요.' },
+  mummy_head: { name: '미라 머리', kind: 'material', icon: '🧟', img: '/ui/items/mummy_head.png', label: '재료', desc: '붕대로 칭칭 감긴 미라의 머리입니다.<br>사막 한가운데 꽂힌 불 없는 횃불 막대기에 올릴 수 있을 것 같아요...' },
   book_desert_bless: { name: '스킬북: 사막의 가호', kind: 'skillbook', skill: 'desert_bless', icon: '📒', label: '스킬북', desc: '미라의 기술 \'사막의 가호\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(마법사는 배울 수 없어요 · 이미 배운 스킬이면 배울 수 없어요)</span>' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
@@ -325,6 +326,10 @@ export const LOOT = {
   mummy: [   // 사막 미라
     { id: 'bandage', chance: 1, min: 1, max: 3 },                 // 100% · 1~3개
     { id: 'book_desert_bless', chance: 0.01, min: 1, max: 1 },    // 1%  스킬북: 사막의 가호
+    { id: 'mummy_head', chance: 0.10, min: 1, max: 1 },           // 10% 미라 머리 (사막 피라미드 횃불 막대기에 올려요)
+  ],
+  emummy: [   // 피라미드 안 강화된 미라
+    { id: 'bandage', chance: 1, min: 2, max: 5 },                 // 100% · 2~5개
   ],
   boss: [   // 오크 대전사: 피해를 준 사람마다 각자 받아요
     { id: 'mana_low', chance: 1, min: 10, max: 15 },
