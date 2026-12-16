@@ -127,8 +127,8 @@ for (const b of Object.values(RULES)) for (const arr of Object.values(b)) for (c
 const FLAT = new Set(['ash_mound']);
 
 // 동굴 입구 둘레(구멍 + 돌 테두리)에는 나무·바위·풀을 놓지 않아요. 서버가 입구 위치를 알려주면 cave.js 가 호출해요.
-let NO_ZONE = null;
-export function setNoNatureZone(x, z, r) { NO_ZONE = { x, z, r2: r * r }; }
+const NO_ZONES = [];   // 자연물을 놓지 않는 원들 (동굴 입구 둘레, 피라미드 둘레 …)
+export function setNoNatureZone(x, z, r) { const z0 = NO_ZONES.find((q) => q.x === x && q.z === z); if (z0) z0.r2 = r * r; else NO_ZONES.push({ x, z, r2: r * r }); }
 
 export function createPlacer(T, seedIn) {
   const seed = (Number(seedIn) | 0) || 1;
@@ -227,7 +227,7 @@ export function createPlacer(T, seedIn) {
 
   function decide(layer, x, z, prio, rBiome, rSpec, rAcc, rVar, r) {
     if (nearBuilding(x, z, 4)) return null;                           // 마을 건물 자리(+여유 4칸)는 비움
-    if (NO_ZONE && (x - NO_ZONE.x) ** 2 + (z - NO_ZONE.z) ** 2 < NO_ZONE.r2) return null;   // 동굴 입구 둘레는 비움
+    for (const q of NO_ZONES) if ((x - q.x) ** 2 + (z - q.z) ** 2 < q.r2) return null;   // 동굴 입구·피라미드 둘레는 비움
     if (T.arena && (x - T.arena.x) ** 2 + (z - T.arena.z) ** 2 < (T.arena.r + 2) ** 2) return null;   // 보스 터(어두운 흙 빈터)는 나무·풀·바위 없이 비움
     if (T.camp && (x - T.camp.x) ** 2 + (z - T.camp.z) ** 2 < (T.camp.r + 2) ** 2) return null;   // 정글 부족지도 나무·풀·바위 없이 비움
     if (coneRatio(x, z) < CONE_CLEAR) return null;                   // 화산 옆면/분화구 안쪽은 비움
