@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PYRAMID, pyramidPhase, torchPositions, gateTrigger, pyramidCollide, pyramidEjectPoint, makeInterior, bakeInteriorLight } from './pyramid-layout.mjs';
 import { setNoNatureZone } from './nature-placement.js';
+import { createPharaohSet, PHARAOH_SEQ } from './pharaoh.js';
 
 // ============================================================
 // 피라미드 (화면에 그리는 부분)
@@ -8,6 +9,7 @@ import { setNoNatureZone } from './nature-placement.js';
 //    12개가 다 차면 땅이 울리고(화면 흔들림 · 낮게 울리는 소리 · 모래먼지) 피라미드가 솟아올라요.
 //  - 땅 밑: 아주 깊은 곳(PYRAMID.INT_Y)에 따로 있는 미로. 바닥·벽·천장에 횃불 빛을 꼭짓점 색에 미리 구워 넣어서 조명 없이도 환해요 (동굴과 같은 방식).
 //  - 위치·미로·충돌은 pyramid-layout.mjs (서버와 같은 파일)에서 와요.
+//  - 한가운데 방의 황금 관과 파라오는 pharaoh.js. 솟아오를 때 컷씬 카메라(riseShot)도 여기 있어요.
 // ============================================================
 
 const TAU = Math.PI * 2;
@@ -243,7 +245,7 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
   }
 
   // ================= 땅 밑 미로 (처음 들어갈 때 만들어요) =================
-  let inner = null, innerBuilt = false, flames = [], flameT = 0;
+  let inner = null, innerBuilt = false, flames = [], flameT = 0, pha = null, phaState = 'sleep', phaPlaying = false;
   function buildInterior() {
     innerBuilt = true;
     inner = new THREE.Group();
@@ -311,6 +313,7 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     const RH = P.ROOM_H;
     for (const p of layout.pillars) {
       const g = new THREE.Group(); g.position.set(p.x, Y, p.z);
+      if (p.kind === 'coffin') continue;   // 관은 pharaoh.js 가 그려요
       if (p.kind === 'column') {
         const sh = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, RH - 1.5, 10), sand); sh.position.y = (RH - 1.5) / 2 + 0.5; g.add(sh);
         const base = new THREE.Mesh(new THREE.BoxGeometry(3, 0.7, 3), sand); base.position.y = 0.35; g.add(base);
@@ -333,18 +336,20 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
         }
         const sun = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.35, 14), gold); sun.rotation.x = Math.PI / 2; sun.position.set(0, 8.4, -1.3); g.add(sun);
         g.rotation.y = 0;   // 남쪽(+z)을 바라봄
-      } else if (p.kind === 'sarcophagus') {
-        for (let s = 0; s < 4; s++) { const st = new THREE.Mesh(new THREE.BoxGeometry(12 - s * 2.2, 0.5, 12 - s * 2.2), s % 2 ? gold : lapis); st.position.y = 0.25 + s * 0.5; g.add(st); }
-        const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 6.4), gold); body.position.set(0, 3.0, 0); g.add(body);
-        const lid = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 6.4, 12, 1, false, 0, Math.PI), gold); lid.rotation.x = Math.PI / 2;   // 긴 쪽이 앞뒤(z)
-        const lidG = new THREE.Group(); lidG.rotation.z = Math.PI / 2; lidG.position.set(0, 3.9, 0); lidG.add(lid); g.add(lidG);   // 둥근 쪽이 위로
-        const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 9), gold); head.scale.set(1, 1, 1.15); head.position.set(0, 4.4, -2.7); g.add(head);
-        const mask = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 0.4), lapis); mask.position.set(0, 4.35, -3.6); g.add(mask);
-        for (const sx of [-0.35, 0.35]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.12), blackM); e.position.set(sx, 4.5, -3.85); g.add(e); }
-        for (let k = 0; k < 3; k++) { const bd = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.22, 0.9), lapis); bd.position.set(0, 4.1, -0.9 + k * 1.5); g.add(bd); }
       }
       inner.add(g);
     }
+    // 파라오 + 관
+    pha = createPharaohSet({ layout });
+    inner.add(pha.group);
+    if (phaState === 'awake') pha.setAwakeNow(), addPharaohSolid();
+  }
+  let phaSolid = false;
+  function addPharaohSolid() {   // 서 있는 파라오는 통과 못 해요
+    if (phaSolid) return;
+    phaSolid = true;
+    const s = pha.standPos();
+    layout.pillars.push({ x: s.x, z: s.z, r: 2.1, kind: 'pharaoh' });
   }
 
   // ================= 상태 · 매 프레임 =================
@@ -358,9 +363,70 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     riseAt = state === 'idle' ? 0 : Number(d.elapsed) || 0;
     recvAt = performance.now();
     for (const t of torches) t.head.visible = !!slotsNow[t.i];
+    if (d.pha) setPharaohState(d.pha);
     return { was, now: state };
   }
   const filled = () => slotsNow.filter(Boolean).length;
+
+  // ---- 파라오 ----
+  function setPharaohState(s) {   // 서버가 알려주는 상태: 'sleep' | 'awake'
+    phaState = s === 'awake' ? 'awake' : 'sleep';
+    if (!pha || phaPlaying) return;
+    if (phaState === 'awake' && pha.state === 'sleep') { pha.setAwakeNow(); addPharaohSolid(); }
+    else if (phaState === 'sleep' && pha.state !== 'sleep') { pha.setSleep(); const k = layout.pillars.findIndex((q) => q.kind === 'pharaoh'); if (k >= 0) layout.pillars.splice(k, 1); phaSolid = false; }
+  }
+  // 깨어나는 연출을 시작 (컷씬은 main.js 가 따로 틀어요). 안쪽이 아직 안 만들어졌으면 만들어요
+  function playPharaoh() {
+    if (!innerBuilt) buildInterior();
+    phaState = 'awake'; phaPlaying = true;
+    pha.play();
+    setTimeout(() => { phaPlaying = false; if (phaState === 'awake') addPharaohSolid(); }, PHARAOH_SEQ.DUR * 1000);
+  }
+  const pharaohShot = (t, cam) => pha.cutShot(t, cam);
+  // 관 사정거리 안이고 아직 자고 있으면 true (main.js 가 서버에 "깨워도 돼?" 하고 물어요)
+  function pharaohWakeReady(x, z) {
+    if (!inside || phaState !== 'sleep' || state !== 'risen') return false;
+    return Math.hypot(x - layout.coffin.x, z - layout.coffin.z) < P.WAKE_DIST;
+  }
+  const nearCoffin = (x, z, r) => Math.hypot(x - layout.coffin.x, z - layout.coffin.z) < r;
+
+  // ---- 피라미드가 솟아오를 때 컷씬 카메라 (12번째 머리가 올라간 뒤 시간 = 피라미드 시간표 그대로) ----
+  const RISE_CUT_DUR = 23.4;
+  const lookY = (frac) => { const hv = ext.position.y + H - site.groundY; return site.groundY + hv * frac; };
+  const gclamp = (v) => { v.y = Math.max(v.y, T.height(v.x, v.z) + 1.6); return v; };
+  function riseShot(t, cam) {
+    const e = clamp(elapsedNow(), 0, 24);
+    const tc = torchPos[5], tc2 = torchPos[6];
+    const sx = site.x, sz = site.z;
+    const L = (a, b, u) => a + (b - a) * u, ss = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+    const shotAt = (tt, out) => {
+      if (tt < 5.5) {   // 1) 횃불 줄의 불타는 눈 → 묻힌 꼭대기돌
+        const u = ss(tt / 5.5);
+        out.pos.set(L(tc.x - 16, tc.x - 7.5, u), tc.y + L(3.3, 2.4, u), L(tc.z + 20, tc.z + 8, u));
+        out.look.set(L(tc.x, sx, ss((tt - 1.5) / 4)), L(tc.y + 4.3, site.groundY + 16, ss((tt - 1.5) / 4)), L(tc.z, sz, ss((tt - 1.5) / 4)));
+        out.shake = 0.06 + 0.12 * u;
+      } else if (tt < 11.5) {   // 2) 낮게 깔린 와이드: 땅이 갈라지며 솟기 시작
+        const u = ss((tt - 5.5) / 6), a = L(3.55, 4.05, u);
+        out.pos.set(sx + Math.cos(a) * 185, site.groundY + L(2.2, 8, u), sz + Math.sin(a) * 185);
+        out.look.set(sx, lookY(0.42), sz); out.shake = 0.22;
+      } else if (tt < 17.5) {   // 3) 크레인 업: 솟는 벽면을 따라 올라감
+        const u = ss((tt - 11.5) / 6), a = L(4.05, 3.75, u), rr = L(150, 215, u);
+        out.pos.set(sx + Math.cos(a) * rr, site.groundY + L(8, 80, u), sz + Math.sin(a) * rr);
+        out.look.set(sx, lookY(L(0.45, 0.66, u)), sz); out.shake = L(0.2, 0.1, u);
+      } else {   // 4) 멀리서 한눈에: 다 솟고 먼지가 가라앉음
+        const u = ss((tt - 17.5) / 6.5);
+        out.pos.set(sx - L(230, 330, u), site.groundY + L(78, 112, u), sz + L(180, 240, u));
+        out.look.set(sx, lookY(0.7), sz); out.shake = L(0.1, 0.03, u);
+      }
+      gclamp(out.pos);
+    };
+    shotAt(t, cam);
+    // 샷 사이 0.4초 이어 붙임
+    for (const b of [5.5, 11.5, 17.5]) if (t > b - 0.4 && t < b) { const o = riseShot._o || (riseShot._o = { pos: new THREE.Vector3(), look: new THREE.Vector3(), shake: 0 }); shotAt(b + 0.001, o); const k = ss(1 - (b - t) / 0.4); cam.pos.lerp(o.pos, k); cam.look.lerp(o.look, k); cam.shake = L(cam.shake, o.shake, k); }
+    // 땅이 쿵쿵 울리는 순간 (머리 12개가 차는 순간 · 솟기 시작)
+    if (e > 3.8 && e < 5.2) cam.shake += 0.25 * Math.exp(-(e - 3.8) * 1.2);
+    return cam;
+  }
 
   const _o = { x: 0, y: 0, z: 0 };
   function shakeOffset(px, pz) {
@@ -409,8 +475,9 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     const dist = Math.hypot(px - site.x, pz - site.z);
     const level = curPhase.shake * clamp(1 - (dist - 90) / 650, 0, 1);
     if (level > 0.01 || aud) rumbleSound(level);
-    // 안쪽 불꽃
+    // 안쪽 불꽃 · 파라오
     if (inside && inner) {
+      if (pha) pha.update(dt, px, pz);
       flameT += dt;
       for (const f of flames) {
         const s = 1 + 0.22 * Math.sin(flameT * 11 + f.ph) + 0.1 * Math.sin(flameT * 23 + f.ph * 2);
@@ -439,6 +506,8 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
   return {
     site, layout, gate, torches, outside, eject: (x, z) => pyramidEjectPoint(site, x, z), setState, update, setInside, shakeOffset, nearestTorch, collide, filled,
     get state() { return state; }, get phase() { return curPhase; }, gateOpen,
+    riseShot, RISE_CUT_DUR, setPharaohState, playPharaoh, pharaohShot, pharaohWakeReady, nearCoffin, PHARAOH_DUR: PHARAOH_SEQ.DUR,
+    get pharaohState() { return phaState; }, get pharaohPlaying() { return phaPlaying; },
     get inner() { return inner; },
     interiorAmbient: [0.42, 0.34, 0.22],
   };
