@@ -4038,7 +4038,7 @@ body.tw-open .toast{z-index:90}
     if (r.now === 'rising' && r.was !== 'rising' && !curPyr && !curCave && curRoom < 0 && !dead && !cut.active
         && (Number(d.elapsed) || 0) < 3 && Math.hypot(me.x - pyr.site.x, me.z - pyr.site.z) < 450) {   // 피라미드가 솟는 걸 가까이서 보면 컷씬
       cut.start({
-        dur: pyr.RISE_CUT_DUR, shot: (tt, cam) => pyr.riseShot(tt, cam),
+        dur: pyr.RISE_CUT_DUR, wide: true, shot: (tt, cam) => pyr.riseShot(tt, cam),
         captions: [
           { from: 0.8, to: 4.4, text: '사막이 울기 시작한다…' },
           { from: 6.0, to: 9.5, text: '모래 속에서 무언가가 솟아오른다' },
@@ -4074,7 +4074,7 @@ body.tw-open .toast{z-index:90}
         dur: pyr.PHARAOH_DUR, shot: (tt, cam) => pyr.pharaohShot(tt, cam),
         captions: [
           { from: 0.6, to: 3.6, text: '관 속에서 무언가 깨어난다…' },
-          { from: 9.3, to: 12.0, big: true, text: '파라오', sub: '사막 유적의 언데드 파라오' },
+          { from: 9.3, to: 12.0, big: true, theme: 'pharaoh', text: '파라오', sub: '사막 유적의 언데드 파라오' },
         ],
       });
     } else pyr.setPharaohState('awake');
@@ -4574,6 +4574,12 @@ body.tw-open .toast{z-index:90}
       uwEl.style.opacity = uwK.toFixed(3);
       scene.fog.near = fog0.near + (1.5 - fog0.near) * uwK;
       scene.fog.far = fog0.far + (70 - fog0.far) * uwK;
+      if (cut.wide && !uwK) {   // 멀리서 피라미드 전체를 보여 주는 컷씬: 안개를 걷고 멀리까지 그려요
+        scene.fog.near = fog0.near + (520 - fog0.near) * cut.blend;
+        scene.fog.far = fog0.far + (1800 - fog0.far) * cut.blend;
+      }
+      const wantFar = cut.wide ? 1900 : 400;
+      if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
       ceil.visible = uwK > 0.01;
       if (ceil.visible) {
         ceilMat.opacity = 0.9 * uwK;
