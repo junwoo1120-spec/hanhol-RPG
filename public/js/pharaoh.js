@@ -1,14 +1,16 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // ============================================================
 // 파라오 (디자인 + 관 + 깨어나는 연출). 싸우는 AI 는 아직 없어요 — 관 안에서 자다가, 가까이 오면 깨어나 걸어 나와 서 있기만 해요.
 //
-//  모습 (그림 속 '사막 유적의 언데드 파라오'):
-//   · 파랑·금 줄무늬 네메스 두건 + 황금 코브라(우라이오스) + 붕대 감긴 돌 얼굴 + 붉게 타는 눈
-//   · 사파이어가 박힌 넓은 황금 목장식, 날카로운 황금 어깨 갑옷, 붕대 감긴 가슴·팔, 황금 팔찌
-//   · 황금 허리띠 + 파랑·금 앙크 앞치마, 너덜너덜한 붕대 치마, 검붉은 망토
-//   · 큰 돌 주먹, 붉은 보석이 박힌 황금 앙크 지팡이
-//  전체 키 약 6.3m (지팡이는 7.2m). 사람(1.8m)보다 3배 넘게 커요.
+//  모습 (그림 속 '사막 유적의 언데드 파라오'를 둥글둥글한 게임 캐릭터로):
+//   · 파랑·금 줄무늬 네메스 두건 + 황금 코브라(우라이오스) + 붕대 감긴 돌 얼굴 + 이글거리는 붉은 눈
+//   · 구슬이 줄줄이 달린 황금 목장식(우세크) + 사파이어 가슴 장식, 둥근 황금 어깨 갑옷
+//   · 올올이 감긴 붕대 몸·팔·다리, 황금 팔찌·발찌, 황금 허리띠 + 앙크 앞치마, 너덜너덜한 붕대 치마, 금테 두른 검붉은 망토
+//   · 큰 돌 주먹(황금 반지), 붉은 보석이 박힌 황금 앙크 지팡이
+//  부드러운 곡면(구·캡슐·선반 깎기·둥근 상자)으로 만들고, 금속은 '매트캡'(구슬에 반사된 모습을 입힘)으로 반짝이게 했어요.
+//  전체 키 약 6.3m (지팡이는 7.2m).
 //
 //  관: 방 한가운데 세워진 8.4m 황금 관. 앞쪽(+z) 뚜껑이 쾅 쓰러지고 파라오가 걸어 나와요.
 //  시간표(깨어난 순간 = 0초, 컷씬과 같은 시계):
@@ -44,16 +46,34 @@ function canvasTex(w, h, draw, rx = 1, ry = 1) {
   return t;
 }
 
-// 위가 좁거나 넓은 상자 (아래 폭·깊이 → 위 폭·깊이). 가운데가 원점이에요.
-function taperBox(wTop, wBot, h, dTop, dBot) {
-  const g = new THREE.BoxGeometry(1, 1, 1);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) + 0.5;
-    p.setX(i, p.getX(i) * lerp(wBot, wTop, t)); p.setZ(i, p.getZ(i) * lerp(dBot, dTop, t)); p.setY(i, p.getY(i) * h);
-  }
-  g.computeVertexNormals();
-  return g;
+// ---------- 둥근 모양 만들기 도우미 ----------
+// 끝이 둥글고 위아래 굵기가 다른 팔다리 (선반으로 깎은 모양). 가운데가 원점, 위가 +y
+function limbGeo(rTop, rBot, len, seg = 18) {
+  const pts = [], n = 7;
+  for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * rBot * 0.999 + 0.0001, -len / 2 - Math.cos(a) * rBot)); }
+  for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * rTop * 0.999 + 0.0001, len / 2 + Math.sin(a) * rTop)); }
+  return new THREE.LatheGeometry(pts, seg);
+}
+// 테두리가 둥근 고리(팔찌·허리띠·발찌)
+function bandGeo(r, h, t, seg = 28) {
+  const p = [[r, -h / 2], [r + t * 0.55, -h / 2 + t * 0.2], [r + t, -h / 2 + t * 0.7], [r + t, h / 2 - t * 0.7], [r + t * 0.55, h / 2 - t * 0.2], [r, h / 2]];
+  return new THREE.LatheGeometry(p.map((q) => new THREE.Vector2(q[0], q[1])), seg);
+}
+const rbox = (w, h, d, r = 0.08, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
+// 둥근 모서리 사다리꼴 판 (두건 자락 등): 위 폭 wt, 아래 폭 wb, 높이 h, 두께 d
+function slabGeo(wt, wb, h, d, bevel = 0.07) {
+  const s = new THREE.Shape(), r = 0.16;
+  s.moveTo(-wb / 2 + r, -h / 2); s.lineTo(wb / 2 - r, -h / 2); s.quadraticCurveTo(wb / 2, -h / 2, wb / 2, -h / 2 + r);
+  s.lineTo(wt / 2, h / 2 - r); s.quadraticCurveTo(wt / 2, h / 2, wt / 2 - r, h / 2); s.lineTo(-wt / 2 + r, h / 2); s.quadraticCurveTo(-wt / 2, h / 2, -wt / 2, h / 2 - r);
+  s.lineTo(-wb / 2, -h / 2 + r); s.quadraticCurveTo(-wb / 2, -h / 2, -wb / 2 + r, -h / 2);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 8 });
+  g.translate(0, 0, -d / 2); return g;
+}
+// 늘어진 천 조각 (살짝 휘어짐)
+function ribbonGeo(w, len, curl = 0.25, segs = 6) {
+  const g = new THREE.PlaneGeometry(w, len, 2, segs), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + len / 2) / len, x = p.getX(i) / (w / 2); p.setZ(i, curl * (1 - t) * (1 - t) + (x * x) * 0.03); }
+  g.computeVertexNormals(); return g;
 }
 
 export function createPharaohSet({ layout }) {
@@ -62,35 +82,72 @@ export function createPharaohSet({ layout }) {
   G.position.set(cof.x, layout.Y, cof.z);
   G.userData.keepInCave = true;
 
+  // ---------- 무늬 (캔버스) ----------
+  const wrapTex = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#d9caa4'; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) { c.fillStyle = `rgba(90,66,30,${0.1 + rnd(y, 1) * 0.16})`; c.fillRect(0, y, w, 1.4); c.fillStyle = `rgba(255,248,224,${0.1 + rnd(y, 2) * 0.12})`; c.fillRect(0, y + 2, w, 1); }
+    for (let i = 0; i < 26; i++) { c.fillStyle = `rgba(110,76,36,${0.04 + rnd(i, 3) * 0.1})`; c.beginPath(); c.ellipse(rnd(i, 4) * w, rnd(i, 5) * h, 6 + rnd(i, 6) * 18, 3 + rnd(i, 7) * 8, 0, 0, TAU); c.fill(); }
+  }, 2, 3);
+  const wrapBump = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#808080'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 4) { c.fillStyle = '#cfcfcf'; c.fillRect(0, y, w, 2); c.fillStyle = '#303030'; c.fillRect(0, y + 2, w, 1); } }, 2, 3);
+  wrapBump.colorSpace = THREE.NoColorSpace;
+  const stoneTex = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#8c7862'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${rnd(i, 1) > 0.5 ? '60,44,28' : '190,160,120'},${0.05 + rnd(i, 2) * 0.12})`; c.beginPath(); c.ellipse(rnd(i, 3) * w, rnd(i, 4) * h, 3 + rnd(i, 5) * 14, 2 + rnd(i, 6) * 8, rnd(i, 7) * 3, 0, TAU); c.fill(); }
+    c.strokeStyle = 'rgba(40,28,16,.35)'; c.lineWidth = 1; for (let i = 0; i < 7; i++) { c.beginPath(); c.moveTo(rnd(i, 8) * w, rnd(i, 9) * h); c.lineTo(rnd(i, 10) * w, rnd(i, 11) * h); c.stroke(); }
+  });
+  // 줄무늬(네메스): 한 칸 = 금/파랑 번갈아 4줄
+  const stripeTex = canvasTex(32, 64, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f0c04a' : '#1f3d9e'; c.fillRect(0, i * h / 8, w, h / 8); } c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(0, 0, w, 3); });
+  // 매트캡: 구슬에 반사된 모양 (금속 느낌을 조명 없이 내요)
+  const matcap = (stops, rim) => canvasTex(128, 128, (c, w, h) => {
+    const g = c.createRadialGradient(w * 0.36, h * 0.3, 2, w / 2, h / 2, w * 0.52);
+    stops.forEach(([p, col]) => g.addColorStop(p, col));
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const r2 = c.createRadialGradient(w * 0.78, h * 0.82, 2, w * 0.78, h * 0.82, w * 0.3); r2.addColorStop(0, rim); r2.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r2; c.fillRect(0, 0, w, h);
+  });
+  const capeTex = canvasTex(128, 256, (c, w, h) => {
+    c.fillStyle = '#6e211a'; c.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x++) { const s = Math.sin(x / w * TAU * 5) * 0.5 + 0.5; c.fillStyle = `rgba(0,0,0,${0.08 + s * 0.3})`; c.fillRect(x, 0, 1, h); }
+    const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,.35)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.25)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#e2b13c'; c.fillRect(0, h - 14, w, 6); c.fillStyle = '#1f3d9e'; c.fillRect(0, h - 8, w, 4);   // 아래 금테 + 파란 띠 (v=0 이 아래쪽)
+    c.fillStyle = '#e2b13c'; c.fillRect(0, 0, 6, h); c.fillRect(w - 6, 0, 6, h);
+  });
+  const coffinTex = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#e0ae3e'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) { c.fillStyle = '#1f3d9e'; c.fillRect(0, i * 32 + 8, w, 9); c.fillStyle = '#fbe08a'; c.fillRect(0, i * 32 + 4, w, 3); c.fillRect(0, i * 32 + 17, w, 3); }
+    c.fillStyle = 'rgba(90,56,10,.22)'; for (let i = 0; i < 90; i++) c.fillRect(rnd(i, 1) * w, rnd(i, 2) * h, 2 + rnd(i, 3) * 5, 1 + rnd(i, 4) * 3);
+  });
+
   // ---------- 재료 ----------
-  const std = (o) => new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.8, metalness: 0.05, ...o });
+  const goldCap = new THREE.MeshMatcapMaterial({ matcap: matcap([[0, '#fff0a8'], [0.07, '#ffd34f'], [0.3, '#e1a21c'], [0.62, '#a8640c'], [1, '#3a2004']], 'rgba(255,190,80,.5)') });
+  const goldDarkCap = new THREE.MeshMatcapMaterial({ matcap: matcap([[0, '#ffe08a'], [0.12, '#d89a22'], [0.45, '#935a0e'], [1, '#241402']], 'rgba(210,150,60,.4)') });
+  const lapisCap = new THREE.MeshMatcapMaterial({ matcap: matcap([[0, '#9dbcff'], [0.05, '#3763d8'], [0.24, '#1a389c'], [0.6, '#0e1f5e'], [1, '#040920']], 'rgba(70,110,220,.4)') });
+  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0, ...o });
   const M = {
-    gold: std({ color: 0xf2c24a, roughness: 0.34, metalness: 0.35, emissive: 0x6a4608 }),
-    goldDark: std({ color: 0xc8962a, roughness: 0.45, metalness: 0.3, emissive: 0x3e2804 }),
-    lapis: std({ color: 0x2547a8, roughness: 0.5, emissive: 0x0c1c58 }),
-    stone: std({ color: 0x86735c, roughness: 0.92, emissive: 0x241a10 }),
-    stoneDark: std({ color: 0x4a3c30, roughness: 0.95, emissive: 0x0c0806 }),
-    wrap: std({ color: 0xd9caa6, roughness: 0.96, emissive: 0x4a3f28 }),
-    wrapDark: std({ color: 0xa8967a, roughness: 0.96, emissive: 0x33291a }),
-    cape: std({ color: 0x66201a, roughness: 0.95, emissive: 0x1a0504, side: THREE.DoubleSide }),
-    staff: std({ color: 0x242022, roughness: 0.6, emissive: 0x070606 }),
-    gem: std({ color: 0xff2a2a, emissive: 0xc01010, roughness: 0.2 }),
-    sapphire: std({ color: 0x3a6cff, emissive: 0x1c40c8, roughness: 0.2 }),
+    gold: goldCap, goldDark: goldDarkCap, lapis: lapisCap,
+    stone: std({ map: stoneTex, color: 0xffffff, roughness: 0.9, emissive: 0x4c3825 }),
+    stoneDark: std({ map: stoneTex, color: 0xb09a80, roughness: 0.95, emissive: 0x33241a }),
+    wrap: std({ map: wrapTex, bumpMap: wrapBump, bumpScale: 1.4, color: 0xf0e2bd, roughness: 0.97, emissive: 0x3a301c, side: THREE.DoubleSide }),
+    wrapDark: std({ map: wrapTex, bumpMap: wrapBump, bumpScale: 1.4, color: 0xa89270, roughness: 0.97, emissive: 0x2a2114, side: THREE.DoubleSide }),
+    cape: std({ map: capeTex, color: 0xffffff, roughness: 0.9, emissive: 0x2a0a06, side: THREE.DoubleSide }),
+    staff: std({ color: 0x2a2528, roughness: 0.5, emissive: 0x0a0809 }),
+    gem: new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xd01212, roughness: 0.15, flatShading: true }),
+    sapphire: new THREE.MeshStandardMaterial({ color: 0x3a6cff, emissive: 0x2048d0, roughness: 0.15, flatShading: true }),
     eye: new THREE.MeshBasicMaterial({ color: 0x2a0606 }),
     inside: std({ color: 0x120a06, roughness: 1, emissive: 0x050202 }),
   };
-  const stripeTex = canvasTex(32, 64, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#e9b941' : '#1f3b9a'; c.fillRect(0, i * h / 8, w, h / 8); } c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(w - 3, 0, 3, h); });
-  const nemes = std({ map: stripeTex, color: 0xffffff, roughness: 0.55, emissive: 0x1a1408 });
-  const coffinTex = canvasTex(128, 128, (c, w, h) => {
-    c.fillStyle = '#d9a93a'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4; i++) { c.fillStyle = '#1f3b9a'; c.fillRect(0, i * 32 + 6, w, 9); c.fillStyle = '#f6d36a'; c.fillRect(0, i * 32 + 3, w, 3); c.fillRect(0, i * 32 + 15, w, 3); }
-    c.fillStyle = 'rgba(80,50,10,.25)'; for (let i = 0; i < 90; i++) c.fillRect(rnd(i, 1) * w, rnd(i, 2) * h, 2 + rnd(i, 3) * 5, 1 + rnd(i, 4) * 3);
-  });
-  const coffinMat = std({ map: coffinTex, color: 0xffffff, roughness: 0.4, metalness: 0.2, emissive: 0x3a2604 });
+  const nemes = std({ map: stripeTex, emissiveMap: stripeTex, color: 0xffffff, roughness: 0.55, emissive: 0x8c8c8c });
+  const dome = std({ map: stripeTex, emissiveMap: stripeTex, color: 0xffffff, roughness: 0.55, emissive: 0x8c8c8c });
+  const coffinMat = std({ map: coffinTex, color: 0xffffff, roughness: 0.4, emissive: 0x4a3006 });
   const seamMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0 });
 
   const mesh = (geo, mat, x = 0, y = 0, z = 0, parent = null) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (parent) parent.add(m); return m; };
   const grp = (x = 0, y = 0, z = 0, parent = null) => { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; };
+  const sph = (r, mat, sx, sy, sz, x, y, z, parent, ws = 20, hs = 14) => { const m = mesh(new THREE.SphereGeometry(r, ws, hs), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };
+  const ring = (R, t, mat, x, y, z, parent, sx = 1, sz = 1, tiltX = 0, tiltZ = 0) => { const m = mesh(new THREE.TorusGeometry(R, t, 9, 36), mat, x, y, z, parent); m.rotation.set(Math.PI / 2 + tiltX, 0, tiltZ); m.scale.set(sx, sz, 1); return m; };
+  // 팔다리에 감긴 붕대 줄 (살짝 기울여서 칭칭 감은 느낌)
+  const wraps = (parent, y0, y1, n, R0, R1, seed, mat = M.wrapDark, sz = 1) => { for (let k = 0; k < n; k++) { const u = n > 1 ? k / (n - 1) : 0, R = lerp(R0, R1, u) + 0.015; const m = ring(R, 0.038, mat, 0, lerp(y0, y1, u) + (rnd(seed, k) - 0.5) * 0.06, 0, parent, 1, sz, (rnd(seed, k + 9) - 0.5) * 0.22, (rnd(seed, k + 19) - 0.5) * 0.22); m.scale.z = 0.55; } };
+  const gemCab = (r, mat, x, y, z, parent, sx = 1, sy = 1.3, sz = 0.55) => sph(r, mat, sx, sy, sz, x, y, z, parent, 14, 10);   // 보석 (볼록한 카보숑)
+  const cut = (r, mat, x, y, z, parent, sx = 1, sy = 1.35, sz = 0.6) => { const m = mesh(new THREE.OctahedronGeometry(r), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };   // 보석 (각진 컷)
 
   // ============================================================
   // 파라오 몸
@@ -101,129 +158,170 @@ export function createPharaohSet({ layout }) {
   // --- 다리 ---
   function buildLeg(sx) {
     const hip = grp(sx * 0.66, 2.7, 0, body);
-    mesh(taperBox(0.86, 1.0, 1.35, 0.86, 1.0), M.wrap, 0, -0.62, 0, hip);
-    for (const y of [-0.3, -0.85]) mesh(new THREE.BoxGeometry(1.02, 0.1, 1.02), M.wrapDark, 0, y, 0, hip);
+    mesh(limbGeo(0.5, 0.42, 0.9), M.wrap, 0, -0.62, 0, hip);
+    wraps(hip, -0.3, -0.95, 3, 0.5, 0.45, sx * 3 + 1);
     const knee = grp(0, -1.3, 0, hip);
-    mesh(new THREE.BoxGeometry(0.62, 0.5, 0.62), M.stone, 0, 0, 0.04, knee).rotation.y = 0.3;
-    mesh(taperBox(0.8, 0.86, 1.2, 0.8, 0.86), M.wrap, 0, -0.62, 0, knee);
-    for (const y of [-0.35, -0.8]) mesh(new THREE.BoxGeometry(0.92, 0.1, 0.92), M.wrapDark, 0, y, 0, knee);
-    const ring = mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.3, 8), M.gold, 0, -1.12, 0, knee);   // 황금 발목띠
-    const foot = grp(0, -1.3, 0, knee);
-    mesh(taperBox(0.8, 1.0, 0.36, 1.5, 1.7), M.stone, 0, -0.12, 0.28, foot);
-    for (let k = -1; k <= 1; k++) mesh(new THREE.BoxGeometry(0.22, 0.2, 0.3), M.stone, k * 0.27, -0.12, 1.1, foot);
+    sph(0.44, M.stone, 1, 0.95, 1.05, 0, 0, 0.05, knee);          // 무릎(돌)
+    mesh(limbGeo(0.42, 0.34, 0.75), M.wrap, 0, -0.78, 0, knee);
+    wraps(knee, -0.5, -1.1, 3, 0.4, 0.35, sx * 3 + 2);
+    mesh(bandGeo(0.34, 0.34, 0.12), M.gold, 0, -1.28, 0, knee);   // 황금 발목띠
+    ring(0.44, 0.045, M.goldDark, 0, -1.12, 0, knee);
+    const foot = grp(0, -1.45, 0, knee);
+    mesh(rbox(0.86, 0.42, 1.55, 0.18), M.stone, 0, -0.12, 0.3, foot);
+    for (let k = -1; k <= 1; k++) { const t = mesh(limbGeo(0.12, 0.12, 0.1, 10), M.stoneDark, k * 0.27, -0.2, 1.1, foot); t.rotation.x = Math.PI / 2; }
+    mesh(rbox(0.7, 0.14, 0.9, 0.06), M.gold, 0, 0.1, 0.1, foot);   // 샌들 끈
     return { hip, knee };
   }
   const legL = buildLeg(1), legR = buildLeg(-1);
 
   // --- 골반 + 허리띠 + 앞치마 + 너덜너덜한 치마 ---
-  mesh(taperBox(1.9, 2.1, 0.7, 1.4, 1.5), M.wrapDark, 0, 2.78, 0, body);
-  const belt = mesh(taperBox(2.05, 2.1, 0.42, 1.55, 1.6), M.gold, 0, 3.12, 0, body);
-  mesh(taperBox(2.0, 2.05, 0.2, 1.5, 1.55), M.lapis, 0, 2.82, 0.0, body);
-  const buckle = mesh(new THREE.OctahedronGeometry(0.34), M.sapphire, 0, 3.12, 0.8, body); buckle.scale.set(1, 1.35, 0.6);
-  for (let k = -3; k <= 3; k++) { if (!k) continue; const d = mesh(new THREE.OctahedronGeometry(0.15), M.gold, k * 0.27, 3.12, 0.78 - Math.abs(k) * 0.02, body); d.scale.set(1, 1.3, 0.6); }
-  {   // 앙크 앞치마 (금 테두리 + 파란 바탕)
-    const sh = (s) => { const p = new THREE.Shape(); p.moveTo(-0.95 * s, 0); p.lineTo(0.95 * s, 0); p.lineTo(0.95 * s, -1.75 * s); p.lineTo(0, -2.6 * s); p.lineTo(-0.95 * s, -1.75 * s); p.closePath(); return p; };
-    const gold = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(1), { depth: 0.1, bevelEnabled: false }), M.gold); gold.position.set(0, 2.9, 0.78); body.add(gold);
-    const blue = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(0.82), { depth: 0.1, bevelEnabled: false }), M.lapis); blue.position.set(0, 2.82, 0.88); body.add(blue);
-    const ank = grp(0, 1.55, 0.99, body);
-    const loop = mesh(new THREE.TorusGeometry(0.2, 0.065, 5, 10), M.gold, 0, 0.42, 0, ank); loop.scale.set(0.9, 1.15, 1);
-    mesh(new THREE.BoxGeometry(0.1, 0.8, 0.08), M.gold, 0, -0.05, 0, ank); mesh(new THREE.BoxGeometry(0.55, 0.1, 0.08), M.gold, 0, 0.15, 0, ank);
+  sph(1.0, M.wrapDark, 1.06, 0.62, 0.82, 0, 2.8, 0, body);
+  wraps(body, 2.6, 2.95, 3, 1.0, 1.04, 31, M.wrap, 0.82);
+  const belt = mesh(bandGeo(1.02, 0.46, 0.12), M.gold, 0, 3.12, 0, body); belt.scale.set(1.05, 1, 0.83);
+  { const rr = ring(1.1, 0.05, M.goldDark, 0, 3.36, 0, body); rr.scale.set(1.05, 0.83, 1); const r2 = ring(1.1, 0.05, M.goldDark, 0, 2.88, 0, body); r2.scale.set(1.05, 0.83, 1); }
+  { const b = mesh(rbox(0.8, 0.62, 0.2, 0.12), M.gold, 0, 3.12, 0.93, body); gemCab(0.25, M.sapphire, 0, 3.12, 1.03, body, 0.95, 1.25, 0.6); }
+  for (const sx of [-1, 1]) for (let k = 1; k <= 3; k++) { gemCab(0.085, k % 2 ? M.lapis : M.gem, sx * (0.58 + k * 0.28), 3.12, 0.82 - k * 0.12, body, 1, 1, 0.8); }
+  {   // 앙크 앞치마 (금 테두리 + 파란 바탕 + 금 구슬 단)
+    const sh = (s) => { const p = new THREE.Shape(); const r = 0.16 * s; p.moveTo(-0.95 * s + r, 0); p.lineTo(0.95 * s - r, 0); p.quadraticCurveTo(0.95 * s, 0, 0.95 * s, -r); p.lineTo(0.95 * s, -1.7 * s); p.quadraticCurveTo(0.9 * s, -2.0 * s, 0.4 * s, -2.45 * s); p.quadraticCurveTo(0, -2.75 * s, -0.4 * s, -2.45 * s); p.quadraticCurveTo(-0.9 * s, -2.0 * s, -0.95 * s, -1.7 * s); p.lineTo(-0.95 * s, -r); p.quadraticCurveTo(-0.95 * s, 0, -0.95 * s + r, 0); return p; };
+    const o = { depth: 0.08, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 10 };
+    const gold = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(1), o), M.gold); gold.position.set(0, 2.92, 0.8); body.add(gold);
+    const blue = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(0.8), { ...o, depth: 0.06 }), M.lapis); blue.position.set(0, 2.78, 0.93); body.add(blue);
+    const ank = grp(0, 1.5, 1.07, body);
+    const loop = mesh(new THREE.TorusGeometry(0.2, 0.065, 10, 24), M.gold, 0, 0.42, 0, ank); loop.scale.set(0.9, 1.15, 1);
+    mesh(rbox(0.11, 0.82, 0.1, 0.05), M.gold, 0, -0.05, 0, ank); mesh(rbox(0.58, 0.11, 0.1, 0.05), M.gold, 0, 0.15, 0, ank);
+    for (let k = 0; k < 9; k++) { const x = -0.78 + k * 0.195; gemCab(0.06, k % 2 ? M.lapis : M.gold, x, 2.92 - 1.65 + 0.0, 0.95, body, 1, 1, 1); }   // 앞치마 아래쪽 구슬 줄
   }
-  for (let k = 0; k < 11; k++) {   // 너덜너덜 붕대 조각 (치마 둘레)
-    const a = (k / 11) * TAU, rr = 1.05, len = 0.9 + rnd(k, 1) * 1.1;
-    const g = grp(Math.sin(a) * rr, 2.55, Math.cos(a) * rr * 0.78, body); g.rotation.y = a; g.rotation.x = 0.12 + rnd(k, 2) * 0.12;
-    const m = mesh(taperBox(0.34, 0.2, len, 0.04, 0.04), k % 3 ? M.wrap : M.wrapDark, 0, -len / 2, 0, g); m.rotation.z = (rnd(k, 3) - 0.5) * 0.3;
+  for (let k = 0; k < 12; k++) {   // 너덜너덜 붕대 치마 (휘어진 천 조각)
+    const a = (k / 12) * TAU, rr = 1.02, len = 1.0 + rnd(k, 1) * 1.1;
+    const g = grp(Math.sin(a) * rr * 1.03, 2.55, Math.cos(a) * rr * 0.8, body); g.rotation.y = a; g.rotation.x = 0.1 + rnd(k, 2) * 0.14;
+    const m = mesh(ribbonGeo(0.46, len, 0.12 + rnd(k, 3) * 0.18), k % 3 ? M.wrap : M.wrapDark, 0, -len / 2, 0, g); m.rotation.z = (rnd(k, 3) - 0.5) * 0.3;
   }
 
-  // --- 몸통 ---
+  // --- 몸통 (술통처럼 둥근 가슴) ---
   const torso = grp(0, 3.0, 0, body);
-  mesh(taperBox(2.5, 1.9, 1.9, 1.7, 1.45), M.wrap, 0, 0.95, 0, torso);
-  for (let k = 0; k < 13; k++) {   // 붕대 감은 띠
-    const y = 0.15 + k * 0.14, wv = lerp(1.95, 2.55, (y - 0.0) / 1.9), dp = lerp(1.5, 1.74, y / 1.9);
-    const b = mesh(new THREE.BoxGeometry(wv + 0.08, 0.1, dp + 0.08), k % 2 ? M.wrapDark : M.wrap, 0, y, 0, torso); b.rotation.z = (rnd(k, 5) - 0.5) * 0.14; b.rotation.y = (rnd(k, 6) - 0.5) * 0.1;
+  {
+    const prof = [[0.001, -0.05], [0.95, 0.0], [1.15, 0.35], [1.36, 0.95], [1.4, 1.35], [1.3, 1.75], [0.95, 2.05], [0.001, 2.1]];
+    const chest = mesh(new THREE.LatheGeometry(prof.map((q) => new THREE.Vector2(q[0], q[1])), 28), M.wrap, 0, 0, 0, torso); chest.scale.z = 0.74;
+    for (let k = 0; k < 6; k++) {   // 가슴을 칭칭 감은 붕대
+      const y = 0.2 + k * 0.3, R = lerp(1.05, 1.4, Math.min(1, y / 1.1)) * (y > 1.4 ? lerp(1, 0.78, (y - 1.4) / 0.6) : 1) + 0.03;
+      const m = ring(R, 0.045, k % 2 ? M.wrapDark : M.wrap, 0, y, 0, torso, 1, 0.74, (rnd(k, 5) - 0.5) * 0.18, (rnd(k, 6) - 0.5) * 0.14); m.scale.z = 0.5;
+    }
+    for (let k = 0; k < 5; k++) {   // 가슴에서 늘어진 찢어진 붕대 끈
+      const len = 0.9 + rnd(k, 8) * 0.7, g = grp(-1.0 + k * 0.5, 1.0, 1.0 - Math.abs(k - 2) * 0.1, torso); g.rotation.x = -0.12 - rnd(k, 9) * 0.1; g.rotation.z = (rnd(k, 10) - 0.5) * 0.2;
+      mesh(ribbonGeo(0.24, len, 0.16), M.wrap, 0, -len / 2, 0, g);
+    }
   }
-  for (let k = 0; k < 6; k++) {   // 가슴에서 늘어진 붕대 끈
-    const len = 1.1 + rnd(k, 8) * 0.9, g = grp(-0.9 + k * 0.36, 1.5, 0.86, torso); g.rotation.x = -0.1 - rnd(k, 9) * 0.12; g.rotation.z = (rnd(k, 10) - 0.5) * 0.2;
-    mesh(taperBox(0.22, 0.2, len, 0.03, 0.03), M.wrap, 0, -len / 2, 0, g);
+  // 황금 목장식 (우세크): 둥근 고리 여러 겹 + 구슬 늘어뜨림 + 큰 사파이어 가슴 장식
+  {
+    const rows = [[1.3, 1.86, M.gold], [1.55, 1.74, M.lapis], [1.8, 1.6, M.gold], [2.05, 1.44, M.lapis], [2.28, 1.26, M.gold]];
+    for (const [R, y, mat] of rows) { const m = ring(R, 0.14, mat, 0, y, 0, torso, 1, 0.8, 0.0, 0); m.scale.set(1, 0.84, 1.0); m.rotation.x = Math.PI / 2 + 0.16; }
+    for (let k = 0; k < 26; k++) {   // 바깥 줄에 달린 물방울 구슬
+      const a = (k / 26) * TAU, R = 2.28; if (Math.cos(a) < -0.55) continue;
+      const b = sph(0.1, k % 2 ? M.lapis : M.gold, 0.9, 1.5, 0.9, Math.sin(a) * R, 1.05, Math.cos(a) * R * 0.84 + 0.05, torso, 10, 8);
+    }
+    const pend = mesh(slabGeo(0.9, 0.46, 1.1, 0.14, 0.07), M.gold, 0, 0.95, 1.86, torso); pend.rotation.x = -0.12;
+    gemCab(0.27, M.sapphire, 0, 1.08, 2.03, torso, 0.95, 1.25, 0.6);
+    for (const sx of [-1, 1]) { cut(0.09, M.gem, sx * 0.3, 0.74, 2.0, torso); cut(0.08, M.sapphire, sx * 0.62, 1.4, 1.9, torso); }
   }
-  // 황금 목장식 (우세크) + 앞쪽 뾰족한 장식 + 사파이어
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.95, 0.7, 14, 1, true), std({ map: stripeTex, color: 0xffffff, side: THREE.DoubleSide, emissive: 0x201808, roughness: 0.5 }));
-  collar.position.y = 1.78; collar.scale.z = 0.8; torso.add(collar); { const cm = stripeTex.clone(); cm.repeat.set(12, 1); cm.center.set(0.5, 0.5); cm.rotation = Math.PI / 2; cm.needsUpdate = true; collar.material.map = cm; }
-  const rim = mesh(new THREE.TorusGeometry(1.95, 0.09, 5, 20), M.gold, 0, 1.43, 0, torso); rim.rotation.x = Math.PI / 2; rim.scale.y = 0.8;
-  const rim2 = mesh(new THREE.TorusGeometry(1.02, 0.09, 5, 16), M.gold, 0, 2.12, 0, torso); rim2.rotation.x = Math.PI / 2; rim2.scale.y = 0.8;
-  const pend = mesh(new THREE.ConeGeometry(0.62, 1.2, 4), M.gold, 0, 1.02, 1.5, torso); pend.rotation.set(Math.PI, Math.PI / 4, 0); pend.scale.z = 0.35;
-  const gem = mesh(new THREE.OctahedronGeometry(0.3), M.sapphire, 0, 1.55, 1.55, torso); gem.scale.set(0.9, 1.3, 0.6);
-  for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) { const d = mesh(new THREE.OctahedronGeometry(0.15), M.sapphire, sx * (0.65 + k * 0.5), 1.65 - k * 0.12, 1.3 - k * 0.12, torso); d.scale.set(1, 1.3, 0.6); }
-
-  // 날카로운 황금 어깨 갑옷
+  // 둥근 황금 어깨 갑옷 (조개처럼 겹친 껍질 + 뿔)
   for (const sx of [-1, 1]) {
-    const sg = grp(sx * 1.72, 1.78, 0, torso);
-    const plate = mesh(taperBox(1.5, 2.0, 0.34, 1.2, 1.5), M.gold, 0, 0.1, 0, sg); plate.rotation.z = -sx * 0.4;
-    const spike = mesh(new THREE.ConeGeometry(0.42, 1.0, 4), M.gold, sx * 0.55, 0.62, 0, sg); spike.rotation.z = -sx * 0.55; spike.rotation.y = Math.PI / 4;
-    const edge = mesh(new THREE.BoxGeometry(1.6, 0.1, 1.3), M.goldDark, sx * 0.1, -0.12, 0, sg); edge.rotation.z = -sx * 0.4;
+    const sg = grp(sx * 1.75, 1.8, 0, torso);
+    const shell = (r, y, mat, ph) => { const m = mesh(new THREE.SphereGeometry(r, 24, 14, 0, TAU, 0, Math.PI * 0.5), mat, 0, y, 0, sg); m.scale.set(1.2, 0.62, 1.0); m.rotation.z = -sx * 0.5; return m; };
+    shell(1.05, -0.05, M.gold); shell(0.86, 0.14, M.goldDark); shell(0.62, 0.3, M.gold);
+    const spike = mesh(new THREE.ConeGeometry(0.34, 1.0, 14), M.gold, sx * 0.52, 0.75, 0, sg); spike.rotation.z = -sx * 0.55;
+    gemCab(0.14, M.gem, sx * 0.0, 0.52, 0.62, sg, 1, 1.1, 0.6);
   }
 
-  // 망토 (바람에 살랑살랑)
-  const capeGeo = new THREE.PlaneGeometry(3.0, 4.6, 8, 10);
-  const cape = mesh(capeGeo, M.cape, 0, 4.55 - 2.3 + 0.1, -0.95, body);
-  cape.position.y = 2.35; const capeBase = capeGeo.attributes.position.array.slice();
-  const clasp = mesh(new THREE.OctahedronGeometry(0.26), M.gold, 0, 4.55, -0.6, body); clasp.scale.set(1, 1.2, 0.5);
+  // 망토 (금테 + 파란 띠, 바람에 살랑살랑)
+  const CAPE_W = 3.2, CAPE_H = 4.9;
+  const capeGeo = new THREE.PlaneGeometry(CAPE_W, CAPE_H, 16, 20);
+  { const p = capeGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 1 - (p.getY(i) + CAPE_H / 2) / CAPE_H; p.setX(i, p.getX(i) * (0.72 + f * 0.4)); p.setZ(i, Math.sin(p.getX(i) * 2.4) * 0.06 + f * 0.15); } capeGeo.computeVertexNormals(); }
+  const cape = mesh(capeGeo, M.cape, 0, 2.3, -1.0, body);
+  const capeBase = capeGeo.attributes.position.array.slice();
+  { const cl = mesh(new THREE.TorusGeometry(0.26, 0.07, 8, 20), M.gold, 0, 4.62, -0.68, body); gemCab(0.14, M.gem, 0, 4.62, -0.66, body, 1, 1, 0.7); }
 
   // --- 머리 ---
   const neck = grp(0, 1.95, 0.05, torso);
-  mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.5, 7), M.stoneDark, 0, 0.1, 0, neck);
-  const head = grp(0, 0.35, 0.08, neck);
-  mesh(taperBox(1.0, 1.0, 1.25, 0.95, 1.0), M.stone, 0, 0.62, 0.02, head);                       // 얼굴
-  for (let k = 0; k < 4; k++) { const b = mesh(new THREE.BoxGeometry(1.06, 0.1, 1.04), k % 2 ? M.wrapDark : M.wrap, 0, 0.12 + k * 0.13, 0.04, head); b.rotation.z = (k % 2 ? -1 : 1) * 0.07; b.rotation.y = (k - 1.5) * 0.04; }   // 입을 가린 붕대 띠
-  mesh(new THREE.BoxGeometry(1.08, 0.12, 1.04), M.wrapDark, 0, 0.98, 0.04, head).rotation.z = -0.08;   // 이마 붕대
-  mesh(new THREE.BoxGeometry(0.2, 0.34, 0.2), M.stoneDark, 0, 0.62, 0.5, head);                       // 코
-  const eyeGeo = new THREE.BoxGeometry(0.3, 0.1, 0.08);
-  const eyes = [];
+  mesh(limbGeo(0.44, 0.5, 0.35), M.stoneDark, 0, 0.1, 0, neck);
+  const head = grp(0, 0.32, 0.1, neck); head.scale.setScalar(1.22);   // 머리를 크게 (귀엽고 둥글둥글한 비율)
+  sph(0.62, M.stone, 0.88, 1.08, 0.9, 0, 0.66, 0.02, head, 28, 20);                  // 두개골
+  sph(0.46, M.stone, 0.92, 0.78, 0.9, 0, 0.28, 0.14, head, 22, 14);                  // 턱
+  for (const sx of [-1, 1]) sph(0.17, M.stone, 1.0, 0.8, 0.8, sx * 0.36, 0.55, 0.42, head, 12, 10);   // 광대뼈
+  { const br = mesh(rbox(0.98, 0.17, 0.4, 0.08), M.stoneDark, 0, 0.9, 0.38, head); br.rotation.x = 0.18; }   // 찌푸린 눈썹뼈
+  { const ns = mesh(new THREE.ConeGeometry(0.12, 0.3, 10), M.stoneDark, 0, 0.62, 0.55, head); ns.rotation.x = Math.PI / 2 + 0.25; }
+  const eyeGeo = new THREE.SphereGeometry(0.1, 12, 10);
   for (const sx of [-1, 1]) {
-    mesh(new THREE.BoxGeometry(0.4, 0.2, 0.1), M.inside, sx * 0.26, 0.84, 0.49, head).rotation.z = sx * 0.22;   // 눈구멍
-    const e = mesh(eyeGeo, M.eye, sx * 0.26, 0.84, 0.545, head); e.rotation.z = sx * 0.22; eyes.push(e);
+    const so = sph(0.17, M.inside, 1.35, 0.75, 0.6, sx * 0.27, 0.8, 0.5, head, 12, 10); so.rotation.z = sx * 0.28;   // 눈구멍
+    const e = mesh(eyeGeo, M.eye, sx * 0.27, 0.8, 0.54, head); e.scale.set(1.5, 0.62, 0.5); e.rotation.z = sx * 0.28;
   }
-  // 네메스 (파랑·금 줄무늬 두건): 윗덮개 + 양옆 늘어진 자락 + 뒤꼬리 + 금 이마띠
-  const cap = mesh(taperBox(1.5, 1.7, 0.95, 1.4, 1.6), nemes, 0, 1.5, -0.05, head);
-  const capTop = mesh(taperBox(1.0, 1.5, 0.45, 1.0, 1.4), nemes, 0, 2.1, -0.07, head);
-  mesh(new THREE.BoxGeometry(1.72, 0.2, 1.62), M.gold, 0, 1.12, -0.05, head);
+  for (let k = 0; k < 3; k++) { const b = ring(0.5 - Math.abs(k - 1) * 0.015, 0.045, k % 2 ? M.wrapDark : M.wrap, 0, 0.06 + k * 0.17, 0.05, head, 1.0, 1.0, (k % 2 ? 1 : -1) * 0.1, (k - 1) * 0.05); b.scale.set(1.02, 0.95, 1); }   // 입을 가린 붕대 띠
+  ring(0.55, 0.045, M.wrapDark, 0, 0.98, 0.04, head, 1.0, 1.0, -0.1, 0.05);
+  // 네메스 두건: 둥근 윗덮개 + 양옆 늘어진 자락 + 뒤꼬리 + 금 이마띠
+  { const d = mesh(new THREE.SphereGeometry(0.9, 30, 22, 0, TAU, 0, Math.PI * 0.5), dome, 0, 0.98, -0.06, head); d.scale.set(1.02, 1.02, 1.0); }
+  { const fb = mesh(bandGeo(0.78, 0.2, 0.09), M.gold, 0, 1.0, -0.04, head); fb.scale.set(1.02, 1, 1.0); }
   for (const sx of [-1, 1]) {
-    const lap = mesh(taperBox(0.52, 0.82, 1.9, 0.9, 1.0), nemes, sx * 0.98, 0.32, 0.02, head); lap.rotation.z = -sx * 0.12;
-    mesh(new THREE.BoxGeometry(0.09, 1.9, 0.07), M.gold, sx * 1.28, 0.28, 0.5, head).rotation.z = -sx * 0.12;
-    mesh(new THREE.BoxGeometry(0.88, 0.12, 0.98), M.gold, sx * 1.08, -0.62, 0.02, head).rotation.z = -sx * 0.12;
+    const lap = mesh(slabGeo(0.5, 0.86, 1.95, 0.32, 0.09), nemes, sx * 0.93, 0.18, 0.04, head); lap.rotation.z = -sx * 0.1; lap.rotation.y = sx * 0.22;
+    const trim = mesh(rbox(0.1, 1.9, 0.12, 0.05), M.gold, sx * 1.12, 0.2, 0.34, head); trim.rotation.z = -sx * 0.1; trim.rotation.y = sx * 0.22;
+    gemCab(0.09, M.lapis, sx * 1.22, -0.78, 0.36, head, 1, 1, 0.6);
   }
-  mesh(taperBox(0.9, 1.5, 2.2, 0.4, 0.6), nemes, 0, 0.2, -0.82, head);
-  // 황금 코브라 (우라이오스)
-  const cobra = grp(0, 1.58, 0.82, head);
-  mesh(new THREE.SphereGeometry(0.2, 8, 6), M.gold, 0, 0.0, 0, cobra).scale.set(1, 1, 1);
-  mesh(new THREE.SphereGeometry(0.17, 8, 6), M.gold, 0, 0.3, 0.02, cobra);
-  const hood = mesh(new THREE.SphereGeometry(0.3, 8, 6), M.gold, 0, 0.62, 0, cobra); hood.scale.set(1.2, 1.35, 0.32);
-  mesh(new THREE.SphereGeometry(0.16, 8, 6), M.gold, 0, 0.98, 0.05, cobra);
-  mesh(new THREE.OctahedronGeometry(0.1), M.sapphire, 0, 0.62, 0.12, cobra).scale.set(1, 1.4, 0.6);
-  for (const sx of [-1, 1]) mesh(new THREE.OctahedronGeometry(0.07), M.gem, sx * 0.075, 1.0, 0.2, cobra);
+  { const tail = mesh(slabGeo(0.8, 1.35, 2.3, 0.3, 0.09), nemes, 0, 0.1, -0.86, head); tail.rotation.x = -0.12; }
+  // 황금 코브라 (우라이오스): 휘어진 몸통 + 부푼 목 + 머리 + 사파이어
+  {
+    const cob = grp(0, 1.52, 0.84, head);
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.12, -0.05), new THREE.Vector3(0, 0.08, 0.14), new THREE.Vector3(0, 0.38, 0.06), new THREE.Vector3(0, 0.62, 0.1)]);
+    mesh(new THREE.TubeGeometry(curve, 16, 0.13, 10, false), M.gold, 0, 0, 0, cob);
+    const hood = sph(0.3, M.gold, 1.15, 1.45, 0.34, 0, 0.84, 0.12, cob, 20, 14);
+    ring(0.28, 0.035, M.goldDark, 0, 0.84, 0.15, cob, 1.1, 1.4, 0, 0).rotation.x = 0;
+    sph(0.17, M.gold, 1, 0.9, 1.15, 0, 1.2, 0.17, cob, 14, 10);
+    for (const sx of [-1, 1]) cut(0.06, M.gem, sx * 0.08, 1.24, 0.3, cob, 1, 1, 1);
+    gemCab(0.1, M.sapphire, 0, 0.86, 0.22, cob, 0.9, 1.4, 0.6);
+  }
+  // 눈에서 번지는 붉은 빛 (켜졌을 때만 보임)
+  const glowTex = canvasTex(64, 64, (c, w, h) => { const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,90,50,.95)'); g.addColorStop(0.35, 'rgba(255,40,20,.45)'); g.addColorStop(1, 'rgba(255,20,10,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
+  glowTex.wrapS = glowTex.wrapT = THREE.ClampToEdgeWrapping;
+  const eyeGlowMat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const eyeGlowL = new THREE.Sprite(eyeGlowMat), eyeGlowR = new THREE.Sprite(eyeGlowMat);
+  eyeGlowL.position.set(0.27, 0.8, 0.66); eyeGlowR.position.set(-0.27, 0.8, 0.66); head.add(eyeGlowL, eyeGlowR);
 
   // --- 팔 ---
+  function buildFingers(wr, n, baseY, spread, len1, len2, r, mat, ringGold) {
+    const arr = [];
+    for (let k = 0; k < n; k++) {
+      const x = (k - (n - 1) / 2) * spread;
+      const g1 = grp(x, baseY, 0, wr);
+      mesh(limbGeo(r, r * 0.92, len1, 10), mat, 0, -len1 / 2, 0, g1);
+      const g2 = grp(0, -len1 - 0.02, 0, g1);
+      mesh(limbGeo(r * 0.9, r * 0.78, len2, 10), mat, 0, -len2 / 2, 0, g2);
+      sph(r * 0.95, mat, 1, 1, 1, 0, 0, 0, g1, 10, 8);
+      if (ringGold && k % 2 === 0) { const rg = ring(r * 1.1, 0.03, M.gold, 0, -len1 * 0.55, 0, g1); rg.scale.z = 1; }
+      arr.push({ g1, g2 });
+    }
+    return arr;
+  }
   function buildArm(sx, open) {
     const sh = grp(sx * 1.62, 1.55, 0.0, torso);
-    mesh(taperBox(0.72, 0.9, 1.3, 0.72, 0.9), M.wrap, 0, -0.62, 0, sh);
-    for (const y of [-0.35, -0.85]) mesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), M.wrapDark, 0, y, 0, sh);
-    for (let k = 0; k < 3; k++) { const b = mesh(new THREE.CylinderGeometry(0.5 + k * 0.01, 0.5 + k * 0.01, 0.1, 8), M.gold, 0, -1.05 - k * 0.14, 0, sh); }   // 황금 팔찌 (윗팔)
+    sph(0.52, M.wrap, 1, 1, 1, 0, 0, 0, sh, 16, 12);
+    mesh(limbGeo(0.42, 0.36, 0.95), M.wrap, 0, -0.68, 0, sh);
+    wraps(sh, -0.35, -0.85, 3, 0.42, 0.38, sx * 5 + 40);
+    mesh(bandGeo(0.34, 0.2, 0.1), M.gold, 0, -1.02, 0, sh); mesh(bandGeo(0.34, 0.14, 0.08), M.goldDark, 0, -1.2, 0, sh);   // 황금 팔찌
     const el = grp(0, -1.3, 0, sh);
-    mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), M.stone, 0, 0, 0, el);
-    mesh(taperBox(0.78, 0.66, 1.25, 0.78, 0.66), M.wrap, 0, -0.62, 0, el);
-    mesh(taperBox(1.1, 0.95, 0.62, 1.1, 0.95), M.gold, 0, -0.93, 0, el);   // 황금 손목 보호대
-    mesh(new THREE.BoxGeometry(1.2, 0.1, 1.2), M.goldDark, 0, -0.62, 0, el);
-    const wr = grp(0, -1.28, 0, el);
+    sph(0.38, M.stone, 1, 1, 1, 0, 0, 0, el, 16, 12);
+    mesh(limbGeo(0.36, 0.4, 0.85), M.wrap, 0, -0.62, 0, el);
+    wraps(el, -0.25, -0.6, 2, 0.38, 0.4, sx * 5 + 44);
+    mesh(bandGeo(0.42, 0.62, 0.13), M.gold, 0, -0.98, 0, el);       // 황금 손목 보호대
+    gemCab(0.09, M.gem, 0, -0.98, 0.58, el, 1, 1, 0.5);
+    const wr = grp(0, -1.3, 0, el);
     if (!open) {   // 주먹 (지팡이를 쥠)
-      mesh(new THREE.BoxGeometry(0.92, 0.82, 0.92), M.stone, 0, -0.38, 0.04, wr);
-      for (let k = 0; k < 4; k++) mesh(new THREE.BoxGeometry(0.2, 0.18, 0.22), M.stoneDark, -0.33 + k * 0.22, -0.52, 0.52, wr);
-      mesh(new THREE.BoxGeometry(0.3, 0.52, 0.3), M.stone, sx * 0.5, -0.3, 0.2, wr);
-    } else {   // 펼친 손 (손가락 5개, 위로)
-      mesh(new THREE.BoxGeometry(1.0, 0.9, 0.5), M.stone, 0, -0.45, 0, wr);
-      const fingers = [];
-      for (let k = 0; k < 4; k++) { const f = grp(-0.36 + k * 0.24, -0.88, 0, wr); mesh(new THREE.BoxGeometry(0.2, 0.78, 0.24), M.stone, 0, -0.38, 0, f); f.rotation.z = (k - 1.5) * 0.09; fingers.push(f); }
-      const th = grp(sx * 0.55, -0.4, 0, wr); mesh(new THREE.BoxGeometry(0.22, 0.7, 0.26), M.stone, sx * 0.1, -0.3, 0.05, th); th.rotation.z = -sx * 0.7;
-      wr.userData.fingers = fingers;
+      mesh(rbox(0.92, 0.72, 0.9, 0.26), M.stone, 0, -0.36, 0.04, wr);
+      wr.userData.fingers = buildFingers(wr, 4, -0.2, 0.22, 0.28, 0.24, 0.12, M.stoneDark, true).map((f, i) => { f.g1.position.z = 0.46; f.g1.position.x = (i - 1.5) * 0.22; f.g1.position.y = -0.14; return f; });
+      const th = mesh(limbGeo(0.12, 0.1, 0.3, 10), M.stone, sx * 0.48, -0.32, 0.3, wr); th.rotation.z = sx * 0.5; th.rotation.x = -0.5;
+    } else {       // 펼친 손 (손가락 5개, 두 마디씩 구부려져요)
+      mesh(rbox(1.0, 0.82, 0.42, 0.2), M.stone, 0, -0.4, 0, wr);
+      const fing = buildFingers(wr, 4, -0.8, 0.24, 0.42, 0.38, 0.115, M.stone, true);
+      fing.forEach((f, i) => { f.g1.rotation.z = (i - 1.5) * 0.1; });
+      wr.userData.fingers = fing;
+      const t1 = grp(sx * 0.54, -0.42, 0.04, wr); t1.rotation.z = -sx * 0.75;
+      mesh(limbGeo(0.13, 0.115, 0.4, 10), M.stone, 0, -0.22, 0, t1); const t2 = grp(0, -0.46, 0, t1); mesh(limbGeo(0.11, 0.1, 0.32, 10), M.stone, 0, -0.17, 0, t2); t2.rotation.x = -0.25;
     }
     return { sh, el, wr };
   }
@@ -231,15 +329,17 @@ export function createPharaohSet({ layout }) {
 
   // --- 앙크 지팡이 (오른손 = -x 쪽, 땅에 짚음) ---
   const staff = grp(-1.78, 0, 0.78, body);
-  mesh(new THREE.CylinderGeometry(0.1, 0.12, 6.9, 7), M.staff, 0, 3.45, 0, staff);
-  for (const y of [1.9, 2.9, 4.6, 5.55]) mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.22, 8), M.gold, 0, y, 0, staff);
+  mesh(new THREE.CylinderGeometry(0.1, 0.125, 6.95, 14), M.staff, 0, 3.47, 0, staff);
+  mesh(limbGeo(0.14, 0.14, 0.1, 12), M.goldDark, 0, 0.08, 0, staff);
+  for (const y of [1.9, 2.9, 4.6, 5.55]) mesh(bandGeo(0.1, 0.22, 0.07, 18), M.gold, 0, y, 0, staff);
   const ankhTop = grp(0, 6.95, 0, staff);
-  const aloop = mesh(new THREE.TorusGeometry(0.58, 0.14, 5, 8), M.gold, 0, 0.98, 0, ankhTop); aloop.scale.set(0.86, 1.18, 0.9);
-  mesh(new THREE.BoxGeometry(0.32, 1.4, 0.3), M.gold, 0, -0.1, 0, ankhTop);
-  mesh(new THREE.BoxGeometry(1.7, 0.3, 0.3), M.gold, 0, 0.42, 0, ankhTop);
-  mesh(new THREE.BoxGeometry(0.4, 0.3, 0.34), M.goldDark, 0, 0.42, 0, ankhTop);
-  const ankhGem = mesh(new THREE.OctahedronGeometry(0.28), M.gem, 0, 0.42, 0.18, ankhTop); ankhGem.scale.set(1, 1.4, 0.6);
-  for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(0.34, 0.34, 0.32), M.gold, sx * 0.85, 0.42, 0, ankhTop).rotation.z = 0.2;
+  mesh(bandGeo(0.1, 0.28, 0.1, 18), M.goldDark, 0, 0.1, 0, ankhTop);
+  const aloop = mesh(new THREE.TorusGeometry(0.56, 0.14, 12, 30), M.gold, 0, 1.0, 0, ankhTop); aloop.scale.set(0.84, 1.2, 0.9);
+  mesh(rbox(0.32, 1.45, 0.3, 0.13), M.gold, 0, -0.05, 0, ankhTop);
+  mesh(rbox(1.75, 0.31, 0.3, 0.13), M.gold, 0, 0.42, 0, ankhTop);
+  mesh(rbox(0.46, 0.34, 0.36, 0.14), M.goldDark, 0, 0.42, 0, ankhTop);
+  const ankhGem = cut(0.28, M.gem, 0, 0.42, 0.2, ankhTop, 1, 1.4, 0.65);
+  for (const sx of [-1, 1]) { gemCab(0.13, M.sapphire, sx * 0.8, 0.42, 0.16, ankhTop, 1, 1, 0.6); mesh(limbGeo(0.12, 0.12, 0.05, 10), M.goldDark, sx * 0.9, 0.42, 0, ankhTop).rotation.z = Math.PI / 2; }
 
   // 은은한 황금 기운 (몸 뒤)
   const auraTex = canvasTex(64, 64, (c, w, h) => { const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,210,110,.55)'); g.addColorStop(1, 'rgba(255,170,60,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
@@ -251,47 +351,60 @@ export function createPharaohSet({ layout }) {
   // 관 (세워진 황금 관) + 뚜껑
   // ============================================================
   const CW = 5.0, CH = 8.4, CD = 2.7;   // 관 바깥 너비 · 높이 · 깊이
-  const plinth = mesh(new THREE.BoxGeometry(6.6, 0.3, 4.4), M.goldDark, 0, 0.15, 0.2, G);
-  mesh(new THREE.BoxGeometry(7.4, 0.14, 5.2), M.lapis, 0, 0.07, 0.2, G);
+  mesh(rbox(6.6, 0.3, 4.4, 0.1), M.goldDark, 0, 0.15, 0.2, G);
+  mesh(rbox(7.4, 0.14, 5.2, 0.06), M.lapis, 0, 0.07, 0.2, G);
   const cb = grp(0, 0.3, 0, G);   // 관 몸통 (앞이 열린 상자)
-  mesh(new THREE.BoxGeometry(CW, CH, 0.5), coffinMat, 0, CH / 2, -CD / 2 + 0.25, cb);                     // 뒷판
-  for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(0.5, CH, CD), coffinMat, sx * (CW / 2 - 0.25), CH / 2, 0, cb);   // 옆판
-  mesh(new THREE.BoxGeometry(CW, 0.5, CD), coffinMat, 0, CH - 0.25, 0, cb);                               // 지붕
-  mesh(new THREE.BoxGeometry(CW - 1.0, 0.3, CD - 0.5), M.inside, 0, 0.15, 0, cb);                         // 바닥
-  mesh(new THREE.BoxGeometry(CW - 1.0, CH - 0.8, 0.1), M.inside, 0, CH / 2 - 0.1, -CD / 2 + 0.55, cb);   // 안쪽 어둠
-  const crest = mesh(new THREE.BoxGeometry(CW + 0.5, 0.45, CD + 0.5), M.gold, 0, CH + 0.02, 0, cb);       // 지붕 장식
-  const cobra2 = mesh(new THREE.ConeGeometry(0.55, 1.3, 5), M.gold, 0, CH + 0.8, 0.5, cb);
-  mesh(new THREE.OctahedronGeometry(0.22), M.gem, 0, CH + 0.9, 0.78, cb).scale.set(1, 1.4, 0.6);
-  for (const sx of [-1, 1]) { mesh(new THREE.BoxGeometry(0.6, CH + 0.4, 0.5), M.gold, sx * (CW / 2 + 0.02), CH / 2, CD / 2 - 0.05, cb); }   // 앞 모서리 금기둥
+  mesh(rbox(CW, CH, 0.5, 0.14), coffinMat, 0, CH / 2, -CD / 2 + 0.25, cb);                                  // 뒷판
+  for (const sx of [-1, 1]) mesh(rbox(0.5, CH, CD, 0.14), coffinMat, sx * (CW / 2 - 0.25), CH / 2, 0, cb);    // 옆판
+  mesh(rbox(CW, 0.5, CD, 0.14), coffinMat, 0, CH - 0.25, 0, cb);                                            // 지붕
+  mesh(rbox(CW - 1.0, 0.3, CD - 0.5, 0.06), M.inside, 0, 0.15, 0, cb);                                      // 바닥
+  mesh(rbox(CW - 1.0, CH - 0.8, 0.1, 0.04), M.inside, 0, CH / 2 - 0.1, -CD / 2 + 0.55, cb);                  // 안쪽 어둠
+  mesh(rbox(CW + 0.5, 0.45, CD + 0.5, 0.2), M.gold, 0, CH + 0.02, 0, cb);                                   // 지붕 장식
+  {   // 지붕 위 코브라 + 독수리 날개 장식
+    const c2 = grp(0, CH + 0.25, 0.55, cb);
+    const cv = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, -0.1), new THREE.Vector3(0, 0.4, 0.2), new THREE.Vector3(0, 0.9, 0.1), new THREE.Vector3(0, 1.3, 0.2)]);
+    mesh(new THREE.TubeGeometry(cv, 16, 0.22, 10, false), M.gold, 0, 0, 0, c2);
+    sph(0.5, M.gold, 1.1, 1.3, 0.3, 0, 1.4, 0.25, c2, 18, 12); sph(0.3, M.gold, 1, 0.9, 1.1, 0, 2.2, 0.3, c2, 14, 10);
+    cut(0.17, M.gem, 0, 1.4, 0.55, c2);
+  }
+  for (const sx of [-1, 1]) mesh(bandGeo(0.3, CH + 0.4, 0.14, 20), M.gold, sx * (CW / 2 + 0.02), CH / 2, CD / 2 - 0.05, cb);   // 앞 모서리 금기둥
 
   // 뚜껑 (아래 앞쪽 모서리에 경첩 → 앞으로 쾅 쓰러짐)
   const lidHinge = grp(0, 0.3, CD / 2 + 0.05, G);
   const lid = grp(0, CH / 2 - 0.15, 0.15, lidHinge);
-  mesh(new THREE.BoxGeometry(CW - 0.7, CH - 0.35, 0.5), coffinMat, 0, 0, 0, lid);
-  mesh(new THREE.BoxGeometry(CW - 0.4, 0.3, 0.6), M.gold, 0, CH / 2 - 0.4, 0.02, lid);
-  mesh(new THREE.BoxGeometry(CW - 0.4, 0.3, 0.6), M.gold, 0, -CH / 2 + 0.55, 0.02, lid);
-  // 황금 가면 + 두건 + 수염
-  const face = grp(0, CH / 2 - 1.75, 0.3, lid);
-  mesh(taperBox(1.7, 1.95, 2.0, 0.5, 0.6), M.gold, 0, 0, 0, face);
-  const lap = [-1, 1].map((sx) => mesh(taperBox(0.62, 0.98, 2.4, 0.5, 0.6), nemes, sx * 1.22, -0.4, -0.02, face));
-  mesh(new THREE.BoxGeometry(2.4, 0.4, 0.55), nemes, 0, 1.08, -0.02, face);
-  for (const sx of [-1, 1]) { const e = mesh(new THREE.BoxGeometry(0.5, 0.2, 0.12), M.lapis, sx * 0.42, 0.18, 0.3, face); e.rotation.z = sx * 0.2; mesh(new THREE.BoxGeometry(0.2, 0.12, 0.14), M.inside, sx * 0.42, 0.18, 0.33, face); }
-  mesh(new THREE.BoxGeometry(0.3, 0.6, 0.3), M.goldDark, 0, -0.2, 0.34, face);
-  mesh(taperBox(0.4, 0.64, 1.3, 0.25, 0.3), M.lapis, 0, -1.5, 0.12, face);   // 수염
-  // 가슴: 엇갈린 두 팔 + 지팡이·도리깨 + 황금 목장식
-  const chest = grp(0, 0.3, 0.3, lid);
-  for (const sx of [-1, 1]) {   // 가슴 앞에서 엇갈린 두 팔 + 주먹 + 지팡이·도리깨
-    const a = mesh(taperBox(0.95, 1.15, 2.7, 0.34, 0.34), M.goldDark, sx * 0.62, -0.15, 0, chest); a.rotation.z = -sx * 0.78;
-    mesh(new THREE.BoxGeometry(0.78, 0.7, 0.4), M.gold, sx * 1.18, 0.85, 0.05, chest);
-    const rod = mesh(new THREE.BoxGeometry(0.2, 3.0, 0.16), M.gold, sx * 1.05, 0.55, 0.28, chest); rod.rotation.z = sx * 0.2;
-    mesh(new THREE.BoxGeometry(0.7, 0.2, 0.18), M.lapis, sx * 1.35, 2.0, 0.28, chest).rotation.z = sx * 0.5;
+  mesh(rbox(CW - 0.7, CH - 0.35, 0.5, 0.16), coffinMat, 0, 0, 0, lid);
+  mesh(rbox(CW - 0.4, 0.34, 0.62, 0.14), M.gold, 0, CH / 2 - 0.4, 0.02, lid);
+  mesh(rbox(CW - 0.4, 0.34, 0.62, 0.14), M.gold, 0, -CH / 2 + 0.55, 0.02, lid);
+  {   // 황금 가면 (둥글게) + 파랑·금 두건 + 수염
+    const face = grp(0, CH / 2 - 1.8, 0.32, lid);
+    const mask = sph(1.0, M.gold, 0.95, 1.2, 0.5, 0, 0, 0, face, 26, 18);
+    sph(0.5, M.gold, 1, 0.78, 0.7, 0, -0.62, 0.3, face, 18, 12);
+    mesh(new THREE.SphereGeometry(1.35, 26, 12, 0, TAU, 0, Math.PI * 0.5), dome, 0, 0.55, -0.02, face).scale.set(1.0, 0.9, 0.35);
+    for (const sx of [-1, 1]) {
+      const lp = mesh(slabGeo(0.5, 0.82, 2.5, 0.26, 0.08), nemes, sx * 1.32, -0.45, -0.04, face); lp.rotation.z = -sx * 0.08;
+      const e = sph(0.24, M.lapis, 1.6, 0.6, 0.4, sx * 0.4, 0.2, 0.42, face, 14, 10); e.rotation.z = sx * 0.2;
+      sph(0.08, M.inside, 1, 1, 0.8, sx * 0.4, 0.2, 0.5, face, 10, 8);
+      const bw = mesh(rbox(0.6, 0.1, 0.1, 0.04), M.goldDark, sx * 0.4, 0.46, 0.44, face); bw.rotation.z = sx * 0.2;
+    }
+    mesh(new THREE.ConeGeometry(0.15, 0.5, 10), M.goldDark, 0, -0.05, 0.52, face).rotation.x = Math.PI / 2 + 0.2;
+    const beard = mesh(limbGeo(0.28, 0.2, 1.0, 14), M.lapis, 0, -1.5, 0.22, face); beard.scale.z = 0.5;
+    for (let k = 0; k < 4; k++) ring(0.28 - k * 0.012, 0.025, M.gold, 0, -1.15 - k * 0.28, 0.22, face, 1, 0.5);
   }
-  const bib = mesh(new THREE.CylinderGeometry(1.2, 1.9, 0.8, 4, 1, true, Math.PI / 4), M.lapis, 0, 1.5, 0.15, chest); bib.scale.z = 0.16; bib.rotation.x = 0;
-  for (let k = 0; k < 3; k++) mesh(new THREE.BoxGeometry(2.4 - k * 0.35, 0.12, 0.34), M.gold, 0, 1.2 - k * 0.5, 0.2, chest);
-  // 다리 쪽 무늬 (앙크 + 줄무늬)
-  const legs = grp(0, -CH / 2 + 2.35, 0.3, lid);
-  mesh(new THREE.BoxGeometry(2.2, 0.16, 0.3), M.lapis, 0, 1.2, 0, legs); mesh(new THREE.BoxGeometry(2.2, 0.16, 0.3), M.lapis, 0, 0.5, 0, legs);
-  { const a = grp(0, -0.55, 0.05, legs); const l = mesh(new THREE.TorusGeometry(0.32, 0.09, 5, 8), M.gold, 0, 0.5, 0, a); l.scale.set(0.9, 1.15, 1); mesh(new THREE.BoxGeometry(0.14, 1.0, 0.12), M.gold, 0, -0.1, 0, a); mesh(new THREE.BoxGeometry(0.7, 0.14, 0.12), M.gold, 0, 0.12, 0, a); }
+  {   // 가슴: 엇갈린 두 팔 + 주먹 + 지팡이·도리깨 + 겹겹이 목장식
+    const chest = grp(0, 0.4, 0.3, lid);
+    for (const sx of [-1, 1]) {
+      const a = mesh(limbGeo(0.46, 0.4, 2.3), M.goldDark, sx * 0.62, -0.15, 0, chest); a.rotation.z = -sx * 0.78; a.scale.z = 0.5;
+      sph(0.42, M.gold, 1, 1, 0.55, sx * 1.35, 0.9, 0.05, chest, 14, 10);
+      const rod = mesh(limbGeo(0.09, 0.09, 3.0), M.gold, sx * 1.12, 0.45, 0.3, chest); rod.rotation.z = sx * 0.2; rod.scale.z = 0.7;
+      sph(0.2, M.lapis, 1, 1, 0.8, sx * 1.62, 2.1, 0.3, chest, 12, 8);
+    }
+    for (let k = 0; k < 4; k++) { const m = ring(1.1 + k * 0.3, 0.09, k % 2 ? M.lapis : M.gold, 0, 1.5 - k * 0.2, 0.1, chest, 1, 0.14); m.rotation.x = Math.PI / 2 + 0.1; }
+  }
+  {   // 다리 쪽: 앙크 + 줄무늬
+    const legs = grp(0, -CH / 2 + 2.35, 0.3, lid);
+    mesh(rbox(2.2, 0.16, 0.24, 0.07), M.lapis, 0, 1.2, 0, legs); mesh(rbox(2.2, 0.16, 0.24, 0.07), M.lapis, 0, 0.5, 0, legs);
+    const a = grp(0, -0.55, 0.05, legs); const l = mesh(new THREE.TorusGeometry(0.32, 0.09, 10, 20), M.gold, 0, 0.5, 0, a); l.scale.set(0.9, 1.15, 1); mesh(rbox(0.15, 1.0, 0.13, 0.06), M.gold, 0, -0.1, 0, a); mesh(rbox(0.7, 0.15, 0.13, 0.06), M.gold, 0, 0.12, 0, a);
+  }
   // 틈새에서 새어 나오는 붉은 빛 (테두리)
   const seamGeo = new THREE.BoxGeometry(1, 1, 1);
   const seams = [];
@@ -336,7 +449,8 @@ export function createPharaohSet({ layout }) {
     legL.hip.rotation.x = P.hipL; legR.hip.rotation.x = P.hipR; legL.knee.rotation.x = P.kneeL; legR.knee.rotation.x = P.kneeR;
     torso.rotation.x = P.torsoX; torso.rotation.y = P.torsoY; head.rotation.x = P.headX; head.rotation.y = P.headY;
     armL.sh.rotation.set(P.shLx, 0, P.shLz); armL.el.rotation.x = P.elL; armR.sh.rotation.set(P.shRx, 0, P.shRz); armR.el.rotation.x = P.elR;
-    const f = armL.wr.userData.fingers; if (f) f.forEach((fg, i) => { fg.rotation.x = -(1 - P.fing) * 1.1 - Math.sin(clock * 2 + i) * 0.05 * P.fing; });
+    const f = armL.wr.userData.fingers; if (f) f.forEach((fg, i) => { const c = 1 - P.fing; fg.g1.rotation.x = -c * 1.0 - Math.sin(clock * 2 + i) * 0.05 * P.fing; fg.g2.rotation.x = -c * 1.3 - Math.sin(clock * 2 + i + 1) * 0.07 * P.fing; });
+    const fr = armR.wr.userData.fingers; if (fr) fr.forEach((fg) => { fg.g1.rotation.x = -1.35; fg.g2.rotation.x = -1.5; });
   }
 
   // ============================================================
@@ -369,13 +483,14 @@ export function createPharaohSet({ layout }) {
 
   function update(dt, meX, meZ) {
     clock += dt;
+    eyeGlowMat.opacity = clamp((M.eye.color.r - 0.2) * 1.15, 0, 1) * (0.85 + 0.15 * Math.sin(clock * 9)); eyeGlowL.scale.setScalar(0.75 + M.eye.color.r * 0.35); eyeGlowR.scale.setScalar(0.75 + M.eye.color.r * 0.35);
     // 망토 살랑
     {
       const arr = capeGeo.attributes.position.array;
       for (let i = 0; i < arr.length; i += 3) {
-        const y = capeBase[i + 1], f = 1 - (y + 2.3) / 4.6;   // 아래로 갈수록 크게 흔들림
-        arr[i + 2] = capeBase[i + 2] + Math.sin(clock * 1.7 + capeBase[i] * 1.3 + y * 0.8) * 0.16 * f * f + f * 0.25;
-        arr[i] = capeBase[i] * (1 + f * 0.12);
+        const y = capeBase[i + 1], f = 1 - (y + CAPE_H / 2) / CAPE_H;   // 아래로 갈수록 크게 흔들림
+        arr[i + 2] = capeBase[i + 2] + Math.sin(clock * 1.7 + capeBase[i] * 1.3 + y * 0.8) * 0.16 * f * f + f * 0.25 + Math.sin(capeBase[i] * 2.2 + clock * 0.9) * 0.05 * f;
+        arr[i] = capeBase[i] * (1 + f * 0.1);
       }
       capeGeo.attributes.position.needsUpdate = true; capeGeo.computeVertexNormals();
     }
@@ -386,7 +501,7 @@ export function createPharaohSet({ layout }) {
       if (dLife[i] <= 0) dPos[i * 3 + 1] = -999;
     }
     if (any) dGeo.attributes.position.needsUpdate = true;
-    ankhGem.scale.setScalar(1 + 0.08 * Math.sin(clock * 3));
+    ankhGem.scale.set(1 + 0.08 * Math.sin(clock * 3), 1.4 + 0.1 * Math.sin(clock * 3), 0.7);
 
     if (state === 'sleep') {
       // 숨죽인 관: 틈새가 아주 약하게 맥박침
@@ -480,8 +595,8 @@ export function createPharaohSet({ layout }) {
     [0, 2.8, [13, 3.4, 16.5], [9.5, 3.0, 12.5], [0, 4.6, 0], [0, 4.8, 0], 0.03],
     [2.8, 4.9, [5.4, 3.2, 7.4], [3.7, 3.9, 5.5], [0, 5.3, 0.3], [0, 5.4, 0.3], 0.1],
     [4.9, 7.0, [-5.6, 0.9, 9.0], [-4.0, 1.2, 8.1], [0.4, 3.0, 1.8], [0.2, 3.6, 3.5], 0.18],
-    [7.0, 9.4, [2.6, 1.3, 14.2], [2.0, 2.4, 12.6], null, null, 0.1],     // 파라오 따라가기 (look = 파라오 가슴)
-    [9.4, S.DUR, [2.3, 5.2, 8.4 + 6.4], [1.2, 5.3, 8.4 + 4.3], null, null, 0.03],    // 얼굴 클로즈업 (파라오는 관 앞 8.4m 지점에 서 있어요. look = 파라오 얼굴)
+    [7.0, 9.4, [2.8, 1.6, 15.2], [2.2, 3.0, 13.6], null, null, 0.1],     // 파라오 따라가기 (look = 파라오 가슴)
+    [9.4, S.DUR, [2.6, 6.2, 8.4 + 7.0], [1.3, 6.35, 8.4 + 4.8], null, null, 0.03],    // 얼굴 클로즈업 (파라오는 관 앞 8.4m 지점에 서 있어요. look = 파라오 얼굴)
   ];
   function evalShot(sh, t, cam, rw) {
     const u = sstep((t - sh[0]) / (sh[1] - sh[0]));
@@ -489,8 +604,8 @@ export function createPharaohSet({ layout }) {
     const a = sh[2], b = sh[3];
     cam.pos.set(G.position.x + lerp(a[0], b[0], u), G.position.y + lerp(a[1], b[1], u), G.position.z + lerp(a[2], b[2], u));
     if (sh[4]) cam.look.set(G.position.x + lerp(sh[4][0], sh[5][0], u), G.position.y + lerp(sh[4][1], sh[5][1], u), G.position.z + lerp(sh[4][2], sh[5][2], u));
-    else if (sh === shots[3]) cam.look.set(rw.x, rw.y + 3.3, rw.z);
-    else cam.look.set(rw.x, rw.y + 5.45, rw.z + 0.3);
+    else if (sh === shots[3]) cam.look.set(rw.x, rw.y + 4.2, rw.z);
+    else cam.look.set(rw.x, rw.y + 6.1, rw.z + 0.3);
     cam.shake = sh[6];
   }
   const _a = { pos: new THREE.Vector3(), look: new THREE.Vector3(), shake: 0 };
