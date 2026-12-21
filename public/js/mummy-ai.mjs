@@ -154,6 +154,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
   }));
   const swings = [];   // 플레이어가 휘두른 검 (맞는 순간 대기 중)
   let lastNow = 0;
+  let nextId = mummies.length;   // 소환 미라(파라오의 '미라 소환')에 붙여 줄 번호
 
   const eligible = eligibleFn || ((pl) => !!pl && pl.spawned && pl.hp > 0 && pl.y >= -100);   // 땅 위에 있는 살아 있는 플레이어
   const clearBless = (g) => { g.blessUntil = 0; g.blessReady = 0; g.castUntil = 0; };
@@ -185,7 +186,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
       if (!eligible(pl)) continue;
       const fx = Math.sin(pl.ry), fz = Math.cos(pl.ry), cosArc = Math.cos((s.arc / 2) * Math.PI / 180);
       for (const g of mummies) {
-        if (g.dead) continue;
+        if (g.dead || g.riseUntil > nowMs) continue;   // 땅에서 올라오는 중인 소환 미라는 안 맞아요
         const dx = g.x - pl.x, dz = g.z - pl.z, d = Math.hypot(dx, dz);
         if (s.sq) { if (!inSquare(g.x, g.z, s.sq, C.HIT_RADIUS)) continue; }
         else {
@@ -207,9 +208,11 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
     // 2) 미라 행동
     for (const g of mummies) {
       if (g.dead) {
+        if (g.temp) continue;   // 소환 미라는 다시 살아나지 않아요 (아래에서 누워 있다가 목록에서 빠져요)
         if (nowMs >= g.respawnAt) { g.dead = false; g.hp = C.HP; g.mode = 0; g.target = null; g.winding = false; g.x = g.hx; g.z = g.hz; clearBless(g); }
         continue;
       }
+      if (g.riseUntil > nowMs) continue;   // 땅에서 올라오는 중 (소환 미라): 다 올라올 때까지 가만히
       if (g.blindUntil > nowMs) { g.ry = (nowMs / 1000 * 7) % 6.2832; g.hitAt = 0; g.winding = false; continue; }   // 광휘에 실명: 공격 못 하고 제자리에서 빙글빙글 (마법사 광휘 스킬)
       if (g.mode === 0) {
         const p = pose(g, tSec, g.wp);
@@ -276,6 +279,12 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
       }
     }
 
+    // 죽어서 다 누운 소환 미라는 목록에서 빼요
+    for (let i = mummies.length - 1; i >= 0; i--) {
+      const g = mummies[i];
+      if (g.temp && g.dead && nowMs - g.deadAt > (C.DEATH_FALL + C.DEATH_LIE) * 1000) mummies.splice(i, 1);
+    }
+
     // 3) 미라끼리 겹치지 않게 살짝 밀어내기
     for (let i = 0; i < mummies.length && !nav; i++) {
       const a = mummies[i];
@@ -305,22 +314,46 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
     if (!k) return;
     swings.push({ pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
+  // 파라오의 '미라 소환': (x, z) 땅에서 riseSec 초 동안 올라온 뒤 targetPid(없으면 가까이 온 사람)를 쫓아요.
+  // 소환 미라(temp)는 다시 살아나지 않고, 경험치·전리품도 없어요 (server.js 의 kill 에서 g.temp 로 구분).
+  function spawnTemp(x, z, nowMs, riseSec, targetPid) {
+    const id = nextId++;
+    const g = {
+      id, seed: sd, hx: x, hz: z, off: h32(id, sd, 61) * C.SEGMENT * 9,
+      x, z, ry: h32(id, sd, 71) * TAU, hp: C.HP, mode: 0, target: null,
+      threatUntil: 0, atkReady: 0, atkN: 0, winding: false, hitAt: 0,
+      blessUntil: 0, blessReady: 0, castUntil: 0, castN: 0,
+      dead: false, respawnAt: 0, deadAt: 0, wp: { x, z, heading: 0 },
+      temp: true, riseUntil: nowMs + riseSec * 1000,
+    };
+    mummies.push(g);
+    if (targetPid) startThreat(g, targetPid, g.riseUntil);   // 다 올라오면 위협 자세 → 달려듦
+    return g;
+  }
+  function clearTemp(nowMs) {   // 소환 미라 전부 쓰러뜨림 (파라오가 죽거나 처음으로 돌아갈 때)
+    for (const g of mummies) {
+      if (!g.temp || g.dead) continue;
+      g.dead = true; g.mode = 0; g.target = null; g.winding = false; g.deadAt = nowMs; g.respawnAt = Infinity; clearBless(g);
+    }
+  }
+  const aliveTemp = () => mummies.reduce((n, g) => n + (g.temp && !g.dead ? 1 : 0), 0);
+
   // 그 플레이어를 쫓던 미라들의 어그로 해제 (플레이어가 죽거나 마을로 되살아날 때)
   function dropTarget(pid) {
     for (const g of mummies) if (g.target === pid) returnHome(g);
   }
 
-  // 플레이어 주변 미라 목록: [id, x, z, 바라보는 방향, mode(3 = 죽어서 쓰러짐), hp, 공격횟수, 가호 켜짐(0/1), 가호 시전 횟수]
+  // 플레이어 주변 미라 목록: [id, x, z, 바라보는 방향, mode(3 = 죽어서 쓰러짐), hp, 공격횟수, 가호 켜짐(0/1), 가호 시전 횟수, 땅에서 올라오는 데 남은 시간(초, 소환 미라만)]
   function snapshot(px, pz) {
     const v2 = C.VIEW_DIST * C.VIEW_DIST, out = [];
     const linger = (C.DEATH_FALL + C.DEATH_LIE) * 1000;
     for (const g of mummies) {
       if (g.dead && lastNow - g.deadAt > linger) continue;   // 누워 있는 동안만 계속 보내고, 그 뒤엔 목록에서 빠져 사라져요
       if ((g.x - px) ** 2 + (g.z - pz) ** 2 > v2) continue;
-      out.push([g.id, Math.round(g.x * 100) / 100, Math.round(g.z * 100) / 100, Math.round(g.ry * 100) / 100, g.dead ? 3 : g.mode, Math.round(g.hp), g.atkN, !g.dead && g.blessUntil > lastNow ? 1 : 0, g.castN]);
+      out.push([g.id, Math.round(g.x * 100) / 100, Math.round(g.z * 100) / 100, Math.round(g.ry * 100) / 100, g.dead ? 3 : g.mode, Math.round(g.hp), g.atkN, !g.dead && g.blessUntil > lastNow ? 1 : 0, g.castN, g.riseUntil > lastNow ? Math.round((g.riseUntil - lastNow) / 10) / 100 : 0]);
     }
     return out;
   }
 
-  return { mummies, zone: info.zone, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot };
+  return { mummies, zone: info.zone, update, playerAttack, playerSkill, playerSquare, dropTarget, snapshot, spawnTemp, clearTemp, aliveTemp };
 }
