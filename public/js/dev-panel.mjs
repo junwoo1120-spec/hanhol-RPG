@@ -91,7 +91,7 @@ export function createDevPanel({ socket }) {
     q('[data-is]').addEventListener('input', fill);
     const give = () => { const id = q('[data-il]').value; const n = Math.max(1, Math.min(999, Math.floor(Number(q('[data-in]').value)) || 1)); if (id) socket.emit('dev:give', { id, n }); };
     q('[data-ig]').addEventListener('click', give);
-    q('[data-il]').addEventListener('dblclick', give);
+    q('[data-il]').addEventListener('click', (e) => { if (e.target && e.target.tagName === 'OPTION') give(); });   // 아이템 이름을 한 번 누르면 바로 받아요 (개수는 옆 칸 숫자만큼)
     q('[data-mq]').addEventListener('click', () => socket.emit('dev:mosq'));    // 모기 물림: 5초를 기다리지 않고 바로 (정글 밖에서도 됨)
     q('[data-bl]').addEventListener('click', () => socket.emit('dev:bleed'));   // 출혈: 5% 를 기다리지 않고 바로
     q('[data-g4]').addEventListener('click', () => socket.emit('dev:give', { id: 'orc_axe' }));   // 오크 도끼: 10% 드랍을 기다리지 않고 바로 받아서 장착 시험
