@@ -3,12 +3,11 @@
 //  - 데미지 배율: 내 평타·스킬 데미지에 곱해짐 (몬스터·보스 모두)
 //  - 체력 배율: 내 최대 체력 = 100 × 배율 (바꾸면 체력도 가득 채워짐)
 //  - 스킬북·갑옷·바지·마정석·오크 도끼 받기: 인벤토리로 바로 받음 (드랍 확률을 기다리지 않고 시험용)
-//  - 아이템 받기: 이름·id 로 검색 → 목록에서 고르고 개수를 넣고 '받기' (모든 아이템)
+//  - 아이템 받기: '🎒 아이템 창 열기' → 카드(그림+이름)를 한 번 누르면 바로 받음 (dev-items.js, 개수 ×1·10·100·999 · 검색 · 종류 탭)
 //  - 피라미드: 머리 12개 받기 / 처음으로 / 바로 솟게(컷씬 시험) / 파라오 다시 재우기(등장 컷씬 시험)
 //  - 모기 물림·출혈: 5초 / 5% 를 기다리지 않고 바로 시험
 //  - 레벨 초기화: 레벨 1·경험치 0 으로 되돌림 (찍어 둔 스탯 포인트도 같이 초기화)
 // PC 에서는 ESC 로 마우스 고정을 푼 다음 칸을 클릭해서 쓰세요.
-import { ITEMS } from './items.mjs';
 
 const KEY = 'hanhol-dev-mult';
 
@@ -38,10 +37,8 @@ export function createDevPanel({ socket }) {
         '<button data-g5 style="width:100%;margin-top:4px">📒 스킬북(사막의 가호) 받기</button>' +
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-mq style="flex:1">🦟 모기 물림</button><button data-bl style="flex:1">🩸 출혈</button></div>' +
         '<div style="margin-top:6px;border-top:1px solid rgba(217,178,92,.4);padding-top:5px">' +
-          '<div style="margin-bottom:3px">🎁 아이템 받기</div>' +
-          '<input data-is type="text" placeholder="이름 또는 id 검색" style="width:100%;box-sizing:border-box">' +
-          '<select data-il size="6" style="width:100%;margin-top:3px;font-size:12px"></select>' +
-          '<div style="display:flex;gap:4px;margin-top:3px"><input data-in type="number" min="1" max="999" value="1" style="width:60px"><button data-ig style="flex:1">받기</button></div>' +
+          '<button data-iw style="width:100%;padding:8px;font-size:14px;cursor:pointer">🎒 아이템 창 열기</button>' +
+        
         '</div>' +
         '<div style="display:flex;gap:4px;margin-top:6px"><button data-ph style="flex:1">🧟 미라 머리 12개</button><button data-pr style="flex:1">🔺 피라미드 초기화</button></div>' +
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-po style="flex:1">🎬 바로 솟게</button><button data-pw style="flex:1">⚰️ 파라오 재우기</button></div>' +
@@ -79,19 +76,11 @@ export function createDevPanel({ socket }) {
     q('[data-pr]').addEventListener('click', () => { if (confirm('피라미드를 처음 상태(묻힘, 막대기 비어 있음)로 돌릴까요?')) socket.emit('dev:pyr', { act: 'reset' }); });
     q('[data-po]').addEventListener('click', () => socket.emit('dev:pyr', { act: 'open' }));     // 머리 없이 바로 솟게 → 솟아오르는 컷씬 시험 (서 있는 곳이 가까우면 컷씬이 나와요)
     q('[data-pw]').addEventListener('click', () => socket.emit('dev:pyr', { act: 'rewake' }));   // 파라오만 다시 관 속으로 → 관 앞에 다시 가면 등장 컷씬
-    // 아이템 목록 (검색 + 개수)
-    const list = Object.keys(ITEMS).map((id) => ({ id, name: String(ITEMS[id].name || id) }));
-    const fill = () => {
-      const f = q('[data-is]').value.trim().toLowerCase(), sel = q('[data-il]'), keep = sel.value;
-      sel.innerHTML = '';
-      for (const it of list) { if (f && !it.name.toLowerCase().includes(f) && !it.id.toLowerCase().includes(f)) continue; const o = document.createElement('option'); o.value = it.id; o.textContent = it.name + '  (' + it.id + ')'; sel.appendChild(o); }
-      if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep; else if (sel.options.length) sel.selectedIndex = 0;
-    };
-    fill();
-    q('[data-is]').addEventListener('input', fill);
-    const give = () => { const id = q('[data-il]').value; const n = Math.max(1, Math.min(999, Math.floor(Number(q('[data-in]').value)) || 1)); if (id) socket.emit('dev:give', { id, n }); };
-    q('[data-ig]').addEventListener('click', give);
-    q('[data-il]').addEventListener('click', (e) => { if (e.target && e.target.tagName === 'OPTION') give(); });   // 아이템 이름을 한 번 누르면 바로 받아요 (개수는 옆 칸 숫자만큼)
+    // 아이템 받기: 카드 목록 창 (dev-items.js) — 카드를 누르면 바로 받아요
+    let giver = null;
+    q('[data-iw]').addEventListener('click', async () => {
+      try { if (!giver) giver = (await import('./dev-items.js')).createItemGiver({ socket }); giver.open(); } catch (err) { console.error('아이템 창 로드 실패:', err); }
+    });
     q('[data-mq]').addEventListener('click', () => socket.emit('dev:mosq'));    // 모기 물림: 5초를 기다리지 않고 바로 (정글 밖에서도 됨)
     q('[data-bl]').addEventListener('click', () => socket.emit('dev:bleed'));   // 출혈: 5% 를 기다리지 않고 바로
     q('[data-g4]').addEventListener('click', () => socket.emit('dev:give', { id: 'orc_axe' }));   // 오크 도끼: 10% 드랍을 기다리지 않고 바로 받아서 장착 시험
