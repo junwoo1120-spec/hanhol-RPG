@@ -420,10 +420,10 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL, opts = {} }) {
     e.aura = null;
   }
 
-  // 서버가 보낸 목록: [id, x, z, 바라보는 방향, mode, hp, 공격횟수, 가호켜짐, 가호시전횟수]
+  // 서버가 보낸 목록: [id, x, z, 바라보는 방향, mode, hp, 공격횟수, 가호켜짐, 가호시전횟수, 땅에서 올라오는 데 남은 시간(초)]
   function onSnapshot(list) {
     const seen = new Set();
-    for (const [id, x, z, ry, mode, hp, atkN, buff] of list) {
+    for (const [id, x, z, ry, mode, hp, atkN, buff, , riseLeft] of list) {
       seen.add(id);
       let e = map.get(id);
       if (!e) {
@@ -433,9 +433,11 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL, opts = {} }) {
         const bar = makeBar();
         if (opts.keepInCave) bar.userData.keepInCave = true;
         scene.add(obj, bar);
-        e = { obj, bar, x, z, ry, tx: x, tz: z, tr: ry, hp, atkN, mode, sp: 0, buff: 0, aura: null, dying: false, dd: 0, side: 1, first: true };
+        e = { obj, bar, x, z, ry, tx: x, tz: z, tr: ry, hp, atkN, mode, sp: 0, buff: 0, aura: null, dying: false, dd: 0, side: 1, first: true, riseT: 0, riseMax: 0 };
         map.set(id, e);
       }
+      if (riseLeft > 0) { if (e.riseMax <= 0) e.riseMax = Math.max(riseLeft, 0.3); e.riseT = riseLeft; }   // 소환 미라: 땅에서 올라오는 중 (남은 시간은 서버가 알려줘요)
+      else e.riseT = 0;
       const rig = e.obj.userData.rig;
       e.tx = x; e.tz = z; e.tr = ry;
       if (mode === 3) { if (!e.dying) { e.dying = true; e.dd = 0; e.side = Math.random() < 0.5 ? -1 : 1; rig.atkT = -1; } }
@@ -463,8 +465,11 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL, opts = {} }) {
       e.sp += (Math.min(sp, 20) - e.sp) * ks;
 
       const y = opts.floorY ? opts.floorY(e.x, e.z) : Math.max(T.height(e.x, e.z), WATER_LEVEL - 0.8);
-      e.obj.position.set(e.x, y, e.z);
+      const rising = e.riseT > 0 && e.riseMax > 0;   // 땅 밑에서 솟아오르는 중: 처음엔 몸이 다 묻혀 있다가 점점 올라와요 (살짝 흔들리며)
+      const riseK = rising ? sm01(1 - clamp(e.riseT / e.riseMax, 0, 1)) : 1;
+      e.obj.position.set(e.x + (rising ? Math.sin(performance.now() / 35 + e.x) * 0.07 * (1 - riseK) : 0), y - (rising ? 3.6 * (1 - riseK) : 0), e.z);
       e.obj.rotation.y = e.ry;
+      if (rising) e.riseT = Math.max(0, e.riseT - dt);
       const cx = e.x - camera.position.x, cz = e.z - camera.position.z, d2 = cx * cx + cz * cz;
       e.obj.visible = d2 < CULL_DIST * CULL_DIST;
       if (!e.obj.visible) { e.bar.visible = false; if (e.aura) e.aura.group.visible = false; continue; }
@@ -494,7 +499,7 @@ export function createMummyWorld({ scene, camera, T, WATER_LEVEL, opts = {} }) {
       if (near || e.first) animateMummy(e.obj, e.first ? 0.016 : dt, e.sp, e.mode);
       e.first = false;
 
-      const show = e.hp < MUMMY.HP;   // 체력바: 맞아서 체력이 줄었을 때만 머리 위에 표시
+      const show = e.hp < MUMMY.HP && !rising;   // 체력바: 맞아서 체력이 줄었을 때만 머리 위에 표시 (올라오는 중엔 안 보여요)
       e.bar.visible = show;
       if (show) {
         const ratio = clamp(e.hp / MUMMY.HP, 0, 1);
