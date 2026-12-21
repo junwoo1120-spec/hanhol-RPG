@@ -788,6 +788,23 @@ function outfitKit() {
     mk(0.022, 0.04, 0.012, 0, 0.075, 0.128),                       // 코 구멍
   ]);
   G.maskRed = merge([mk(0.022, 0.22, 0.012, 0, 0.105, 0.126)]);    // 가운데 붉은 줄
+  // ===== 파라오 가면 (황금 얼굴판 + 파랑·금 줄무늬 두건 + 이마의 코브라) =====
+  M.gold = lam(0xe6b640); M.blue = lam(0x2347b0);
+  G.pmGold = merge([
+    mk(0.17, 0.21, 0.03, 0, 0.1, 0.108),                              // 얼굴판
+    mk(0.205, 0.05, 0.06, 0, 0.215, 0.1),                             // 이마 띠
+    mk(0.03, 0.06, 0.03, 0, 0.262, 0.125), mk(0.05, 0.025, 0.03, 0, 0.29, 0.125),   // 이마의 코브라
+    mk(0.03, 0.07, 0.03, 0, -0.03, 0.125),                            // 땋은 수염
+    mk(0.05, 0.03, 0.065, 0.118, -0.06, 0.04), mk(0.05, 0.03, 0.065, -0.118, -0.06, 0.04),   // 두건 자락 끝(금)
+  ]);
+  G.pmBlue = merge([
+    mk(0.05, 0.27, 0.075, 0.118, 0.07, 0.04), mk(0.05, 0.27, 0.075, -0.118, 0.07, 0.04),     // 양옆으로 늘어진 두건 자락
+    mk(0.2, 0.035, 0.075, 0, 0.19, 0.06),                                                      // 이마 위 줄무늬
+  ]);
+  G.pmDark = merge([
+    mk(0.04, 0.022, 0.012, 0.042, 0.12, 0.128), mk(0.04, 0.022, 0.012, -0.042, 0.12, 0.128),   // 눈
+    mk(0.018, 0.03, 0.012, 0, 0.07, 0.128),                                                     // 코
+  ]);
   return OUT;
 }
 
@@ -816,7 +833,7 @@ function outfitNodes(avatar) {
 
 export function setOutfit(avatar, o = {}) {
   if (!avatar) return;
-  const want = (o.armor ? 1 : 0) | (o.pants ? 2 : 0) | (o.mask ? 4 : 0);
+  const want = (o.armor ? 1 : 0) | (o.pants ? 2 : 0) | (o.mask ? 4 : 0) | (o.pmask ? 8 : 0);
   if (avatar.userData.outfitMask === want && avatar.userData.outfitParts) return;
   for (const g of avatar.userData.outfitParts || []) if (g.parent) g.parent.remove(g);   // 지오메트리·재질은 공유라 지우지 않음
   avatar.userData.outfitParts = [];
@@ -835,6 +852,7 @@ export function setOutfit(avatar, o = {}) {
     parts.push(grp);
   };
   if (o.mask) attach(N.head[0], 0, false, [[G.maskBone, M.bone], [G.maskDark, M.maskDark], [G.maskRed, M.maskRed]]);   // 얼굴에 쓴 해골 가면
+  if (o.pmask) attach(N.head[0], 0, false, [[G.pmGold, M.gold], [G.pmBlue, M.blue], [G.pmDark, M.maskDark]]);   // 얼굴에 쓴 파라오 가면
   if (o.pants) {
     attach(N.pelvis[0], N.pelvis[1], true, [[G.pantsHips, M.olive], [G.pantsHipsDark, M.leatherDk], [G.pantsHipsMetal, M.metal]]);
     for (const side of ['L', 'R']) {
