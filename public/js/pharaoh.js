@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // ============================================================
-// 파라오 (디자인 + 관 + 깨어나는 연출). 싸우는 AI 는 아직 없어요 — 관 안에서 자다가, 가까이 오면 깨어나 걸어 나와 서 있기만 해요.
+// 파라오 (디자인 + 관 + 깨어나는 연출 + 싸우는 모습). 관 안에서 자다가, 가까이 오면 깨어나 걸어 나오고, 그 뒤엔 서버(pharaoh-ai.mjs)가 알려주는 대로 걷고·때리고·스킬을 써요 (setCombat).
 //
 //  모습 (그림 속 '사막 유적의 언데드 파라오'를 둥글둥글한 게임 캐릭터로):
 //   · 파랑·금 줄무늬 네메스 두건 + 황금 코브라(우라이오스) + 붕대 감긴 돌 얼굴 + 이글거리는 붉은 눈
@@ -19,6 +19,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 //    5.0 ~ 8.8 눈이 타오르고 → 걸어 나옴 (8.4m) → 지팡이를 쿵 짚고 손을 펼침
 //    ~ 12.2   얼굴 클로즈업 + 이름 자막 후 끝
 // ============================================================
+
+import { createSandAura } from './sand-aura-fx.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -459,6 +461,7 @@ export function createPharaohSet({ layout }) {
   let clock = 0, state = 'sleep', seqT = -1, lidGone = false, impacted = false, lookYaw = 0;
   const baseZ = 0;   // 파라오가 관 안에 있을 때 root.z
   let lastPuff = 0;
+  const cmb = { on: false, hidden: false, snap: null, x: 0, z: 0, ry: 0, tx: 0, tz: 0, tr: 0, sp: 0, ph: 0, mode: 0, atkN: -1, atkT: -1, castN: -1, castT: -1, castKind: 0, deadT: 0, spawnN: -1, riseT: 0, bless: 0, hp: 0, atkPuff: false, castW: 0, aura: null, inited: false };
   const standZ = S.WALK_DIST;
 
   function setSleep() {
@@ -467,6 +470,7 @@ export function createPharaohSet({ layout }) {
     root.position.set(0, 0.3, baseZ); root.rotation.y = 0; M.eye.color.setHex(0x2a0606); seamMat.opacity = 0; redGlow.material.opacity = 0; red.intensity = 0; aura.material.opacity = 0;
     blendPose(POSE_COFFIN, POSE_COFFIN, 0, cur); applyPose(cur);
     G.userData.awake = false;
+    cmb.on = false; cmb.hidden = false; cmb.inited = false; cmb.snap = null; cmb.spawnN = -1; root.visible = true; root.rotation.x = 0;
   }
   function setAwakeNow() {   // 이미 깨어 있는 파라오 (나중에 들어온 사람에게 보이는 모습)
     state = 'awake'; seqT = S.DUR + 1; lidGone = true; impacted = true;
@@ -483,6 +487,8 @@ export function createPharaohSet({ layout }) {
 
   function update(dt, meX, meZ) {
     clock += dt;
+    cmb.on = state === 'awake' && !!cmb.snap && !cmb.snap[12];   // 컷씬이 끝나(awake) 서버가 싸움 스냅샷을 보내면 싸우는 모습으로
+    if (state === 'sleep') { cmb.hidden = false; root.visible = true; }
     eyeGlowMat.opacity = clamp((M.eye.color.r - 0.2) * 1.15, 0, 1) * (0.85 + 0.15 * Math.sin(clock * 9)); eyeGlowL.scale.setScalar(0.75 + M.eye.color.r * 0.35); eyeGlowR.scale.setScalar(0.75 + M.eye.color.r * 0.35);
     // 망토 살랑
     {
@@ -565,6 +571,8 @@ export function createPharaohSet({ layout }) {
       if (t >= S.DUR) { state = 'awake'; G.userData.awake = true; }
       return;
     }
+    if (cmb.on) { updateCombat(dt); return; }   // 싸우는 중: 서버가 알려준 위치·행동대로 움직여요
+    if (cmb.hidden) { root.visible = false; return; }   // 죽어서 모래가 된 뒤 다시 나타나기 전
     // awake (선 채로 숨쉬기 · 눈 깜빡이는 붉은 빛 · 가까이 온 사람 쪽을 서서히 바라봄)
     const b = Math.sin(clock * 1.5);
     blendPose(POSE_STAND, POSE_STAND, 0, cur);
@@ -578,6 +586,130 @@ export function createPharaohSet({ layout }) {
     M.eye.color.setRGB(1, 0.03 + 0.02 * Math.sin(clock * 5), 0.02);
     red.intensity = 22 + Math.sin(clock * 3) * 3; aura.material.opacity = 0.42 + 0.08 * Math.sin(clock * 2);
     applyPose(cur); holdStaff();
+  }
+
+  // ============================================================
+  // 싸우는 모습 (pharaoh-combat.js 가 서버 스냅샷을 setCombat 으로 넘겨줘요)
+  //   스냅샷: [x, z, 방향, mode(0 대기·1 이동·2 평타·3 죽음·4 스킬), hp, 평타횟수, 전투중, 시전횟수, 시전종류(1 소용돌이·2 가호·3 소환), 가호켜짐, 소용돌이, 되살아난횟수, 사라짐]
+  // ============================================================
+  const CAST_SEC = { 1: 1.4, 2: 1.1, 3: 1.8 };
+  const angD = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+  function setCombat(a) {   // a = 서버 스냅샷 (빈 배열 = 싸움 없음)
+    cmb.snap = a && a.length ? a : null;
+    if (!cmb.snap) { cmb.on = false; if (cmb.hidden === false && cmb.inited) { cmb.inited = false; root.rotation.x = 0; root.visible = true; } return; }
+    if (cmb.snap[12]) { cmb.on = false; cmb.hidden = true; return; }   // 모래가 되어 사라진 상태
+    cmb.hidden = false;
+  }
+  function enterCombat() {   // 처음(또는 다시 나타날 때) 서버 위치로 바로 옮기고 모습을 정리
+    const a = cmb.snap;
+    cmb.x = cmb.tx = a[0]; cmb.z = cmb.tz = a[1]; cmb.ry = cmb.tr = a[2]; cmb.sp = 0; cmb.ph = 0;
+    cmb.atkN = a[5]; cmb.castN = a[7]; cmb.atkT = -1; cmb.castT = -1; cmb.castW = 0; cmb.deadT = 0; cmb.mode = a[3]; cmb.hp = a[4];
+    root.rotation.order = 'YXZ'; root.rotation.x = 0; root.visible = true;
+    lookYaw = a[2]; cmb.inited = true;
+    M.eye.color.setRGB(1, 0.03, 0.02); red.intensity = 22; redGlow.material.opacity = 0.35; aura.material.opacity = 0.45;
+  }
+  function combatPos() { return cmb.on || (cmb.inited && cmb.snap) ? { x: cmb.x, z: cmb.z, dead: cmb.mode === 3, hidden: cmb.hidden } : null; }
+  const stk = (a, b, t) => lerp(a, b, sstep(t));
+  function updateCombat(dt) {
+    const a = cmb.snap;
+    if (!a) { cmb.on = false; return; }
+    if (!cmb.inited || (a[11] !== cmb.spawnN && a[3] !== 3)) {   // 처음이거나 되살아남: 모래 속에서 솟아올라요
+      const respawn = cmb.inited || cmb.spawnN >= 0;
+      enterCombat();
+      if (respawn && a[11] !== cmb.spawnN) { cmb.riseT = 1.8; for (let k = 0; k < 5; k++) puff(cmb.x - cof.x, 0.5, cmb.z - cof.z, 10, 5, 1.8); }
+      cmb.spawnN = a[11];
+    }
+    cmb.tx = a[0]; cmb.tz = a[1]; cmb.tr = a[2];
+    const k = 1 - Math.exp(-12 * dt), kr = 1 - Math.exp(-9 * dt);
+    const ox = cmb.x, oz = cmb.z;
+    if (Math.hypot(cmb.tx - cmb.x, cmb.tz - cmb.z) > 10) { cmb.x = cmb.tx; cmb.z = cmb.tz; } else { cmb.x += (cmb.tx - cmb.x) * k; cmb.z += (cmb.tz - cmb.z) * k; }
+    cmb.ry += angD(cmb.ry, cmb.tr) * kr;
+    const spd = dt > 0 ? Math.hypot(cmb.x - ox, cmb.z - oz) / dt : 0;
+    cmb.sp += (Math.min(spd, 12) - cmb.sp) * (1 - Math.exp(-8 * dt));
+    const mode = a[3]; cmb.mode = mode; cmb.hp = a[4]; cmb.bless = a[9];
+    if (a[5] !== cmb.atkN) { cmb.atkN = a[5]; cmb.atkT = 0; cmb.atkPuff = false; }
+    if (a[7] !== cmb.castN) { cmb.castN = a[7]; cmb.castT = 0; cmb.castKind = a[8]; cmb.castPuff = false; }
+    if (cmb.atkT >= 0) { cmb.atkT += dt; if (cmb.atkT > 1.9) cmb.atkT = -1; }
+    if (cmb.castT >= 0) { cmb.castT += dt; if (cmb.castT > (CAST_SEC[cmb.castKind] || 1.5) + 0.5) cmb.castT = -1; }
+
+    root.position.x = cmb.x - cof.x; root.position.z = cmb.z - cof.z;
+    root.rotation.y = cmb.ry;
+
+    // ---- 사막의 가호 오라 (가호 시전 중 · 켜져 있는 동안 몸을 도는 모래 회오리) ----
+    const wantAura = mode !== 3 && (cmb.bless === 1 || (cmb.castKind === 2 && cmb.castT >= 0 && cmb.castT < 1.6));
+    if (wantAura && !cmb.aura) { cmb.aura = createSandAura({ height: 6.6, radius: 2.7, particles: 90 }); root.add(cmb.aura.group); }
+    if (cmb.aura) { cmb.aura.setOn(wantAura); cmb.aura.update(dt); if (!wantAura && cmb.aura.level === 0) { root.remove(cmb.aura.group); cmb.aura.dispose(); cmb.aura = null; } }
+
+    const fx = Math.sin(cmb.ry), fz = Math.cos(cmb.ry), rx = root.position.x, rz = root.position.z;
+    blendPose(POSE_STAND, POSE_STAND, 0, cur);
+    let by = 0.3;
+
+    if (mode === 3) {   // 죽음: 뒤로 쓰러져 누워 있다가 모래 속으로 가라앉음
+      cmb.deadT += dt;
+      const f = clamp(cmb.deadT / 2.4, 0, 1), e = f * f * (3 - 2 * f);
+      cur.torsoX = -0.03 - 0.2 * e; cur.headX = -0.4 * e; cur.shLx = lerp(POSE_STAND.shLx, -0.2, e); cur.shLz = lerp(POSE_STAND.shLz, 1.2, e); cur.elL = lerp(POSE_STAND.elL, -0.3, e);
+      cur.shRx = lerp(POSE_STAND.shRx, 0.2, e); cur.shRz = lerp(POSE_STAND.shRz, -1.1, e); cur.hipL = 0.1 * e; cur.hipR = -0.15 * e; cur.kneeL = 0.2 * e; cur.kneeR = 0.1 * e;
+      root.rotation.x = -(Math.PI / 2 - 0.05) * e * e;
+      by = 0.3 + 0.9 * e;
+      if (cmb.deadT > 2.2 && cmb.deadT < 2.5 && Math.random() < 0.5) puff(rx, 0.5, rz, 12, 5, 1.5);   // 쿵! 먼지
+      const sink = clamp((cmb.deadT - 5.5) / 2.8, 0, 1);   // 마지막에 모래가 되어 가라앉음
+      by -= 8 * sink * sink;
+      if (sink > 0 && Math.random() < dt * 25) puff(rx + (Math.random() - 0.5) * 6, 0.4, rz + (Math.random() - 0.5) * 6, 2, 2, 1.2);
+      M.eye.color.setRGB(Math.max(0.15, 1 - e * 0.85), 0.02, 0.01); red.intensity = lerp(22, 2, e); aura.material.opacity = 0.45 * (1 - e);
+      applyPose(cur); root.position.y = by; holdStaff();
+      return;
+    }
+    root.rotation.x = 0;
+    if (cmb.riseT > 0) { cmb.riseT -= dt; const u = 1 - clamp(cmb.riseT / 1.8, 0, 1); by -= 8 * (1 - sstep(u)); if (Math.random() < dt * 20) puff(rx + (Math.random() - 0.5) * 4, 0.4, rz + (Math.random() - 0.5) * 4, 2, 2, 1.2); }
+
+    // ---- 걷기 ----
+    cmb.ph += dt * cmb.sp * 1.15;
+    const walk = clamp(cmb.sp / 3, 0, 1);
+    if (walk > 0.02) {
+      const sw = Math.sin(cmb.ph), amp = 0.55 * walk;
+      cur.hipL = -sw * amp; cur.hipR = sw * amp; cur.kneeL = Math.max(0, Math.sin(cmb.ph + 1.2)) * 0.8 * walk; cur.kneeR = Math.max(0, -Math.sin(cmb.ph + 1.2)) * 0.8 * walk;
+      cur.torsoY = sw * 0.12 * walk; cur.shLx += sw * 0.12 * walk; cur.headX -= 0.03 * walk;
+      by += Math.abs(sw) * 0.1 * walk;
+      if (Math.sin(cmb.ph) * Math.sin(cmb.ph - 0.25) < 0 && clock - lastPuff > 0.35) { lastPuff = clock; puff(rx - fx * 0.5, 0.4, rz - fz * 0.5, 6, 2.2, 0.8); }   // 발걸음 먼지
+    }
+    // ---- 숨쉬기 ----
+    const b = Math.sin(clock * 1.5);
+    cur.torsoX += b * 0.012; cur.headX += Math.sin(clock * 0.9) * 0.015; cur.fing = 1;
+
+    // ---- 평타: 팔과 지팡이를 높이 들었다가 쾅 내리침 (서버 ATTACK_WINDUP 0.9초) ----
+    if (cmb.atkT >= 0) {
+      const t = cmb.atkT;
+      if (t < 0.9) { const u = sstep(t / 0.9); cur.shRx = lerp(POSE_STAND.shRx, -2.75, u); cur.elR = lerp(POSE_STAND.elR, -0.9, u); cur.shLx = lerp(POSE_STAND.shLx, -2.3, u); cur.shLz = lerp(POSE_STAND.shLz, 0.2, u); cur.torsoX = lerp(-0.03, -0.38, u); cur.headX = lerp(-0.06, -0.2, u); }
+      else {
+        const u = sstep((t - 0.9) / 0.18), v = sstep((t - 1.15) / 0.6);
+        cur.shRx = lerp(lerp(POSE_STAND.shRx, -2.75, 1), 0.15, u) * (1 - v) + POSE_STAND.shRx * v; cur.elR = lerp(-0.9, -0.2, u) * (1 - v) + POSE_STAND.elR * v;
+        cur.shLx = lerp(-2.3, -0.2, u) * (1 - v) + POSE_STAND.shLx * v; cur.shLz = lerp(0.2, POSE_STAND.shLz, v);
+        cur.torsoX = lerp(-0.38, 0.45, u) * (1 - v) + -0.03 * v; cur.headX = lerp(-0.2, 0.2, u) * (1 - v) - 0.06 * v;
+        by -= 0.25 * u * (1 - v);
+        if (!cmb.atkPuff && u > 0.5) { cmb.atkPuff = true; puff(rx + fx * 3.6, 0.4, rz + fz * 3.6, 18, 3.5, 1.4); puff(rx + fx * 2.6, 0.4, rz + fz * 2.6, 10, 2.5, 1.2); }
+      }
+    }
+    // ---- 스킬 시전 모션 ----
+    if (cmb.castT >= 0) {
+      const t = cmb.castT, dur = CAST_SEC[cmb.castKind] || 1.5, u = sstep(Math.min(1, t / 0.45)), out = t > dur ? sstep((t - dur) / 0.4) : 0, w = u * (1 - out);
+      const pose = mk({ ...cur });
+      if (cmb.castKind === 1) {   // 모래 소용돌이: 두 팔을 활짝 벌리고 몸을 휘휘 돌림
+        pose.shLx = -1.3; pose.shLz = 1.5; pose.shRx = -1.3; pose.shRz = -1.5; pose.elL = -0.2; pose.elR = -0.2; pose.torsoY = Math.sin(t * 9) * 0.55; pose.headX = -0.2;
+        if (!cmb.castPuff && t > 0.5) { cmb.castPuff = true; for (let q = 0; q < 6; q++) puff(rx + Math.cos(q) * 3, 0.4, rz + Math.sin(q) * 3, 8, 4, 1.8); }
+      } else if (cmb.castKind === 2) {   // 사막의 가호: 두 팔을 하늘로
+        pose.shLx = -2.7; pose.shLz = 0.5; pose.shRx = -2.7; pose.shRz = -0.5; pose.elL = -0.3; pose.elR = -0.3; pose.torsoX = -0.25; pose.headX = -0.45; pose.fing = 1;
+      } else {   // 미라 소환: 지팡이 든 팔을 들었다가 마지막에 땅을 쿵 찍음
+        const up = sstep(t / (dur - 0.35)), hit = t > dur - 0.3;
+        pose.shRx = hit ? 0.2 : lerp(POSE_STAND.shRx, -2.7, up); pose.elR = hit ? -0.2 : -0.9; pose.shLx = hit ? -0.3 : -2.0; pose.shLz = 0.4; pose.torsoX = hit ? 0.4 : -0.3; pose.headX = hit ? 0.2 : -0.2;
+        if (hit && !cmb.castPuff) { cmb.castPuff = true; for (let q = 0; q < 4; q++) puff(rx + fx * 3, 0.4, rz + fz * 3, 14, 6, 1.6); }
+      }
+      blendPose(cur, pose, cmb.castKind === 3 ? (t > dur - 0.3 ? 1 : u) : w, cur);
+      if (cmb.castKind === 3 && t > dur - 0.3 && t < dur + 0.1) by -= 0.2;
+    }
+    // 눈·오라 불빛
+    M.eye.color.setRGB(1, 0.03 + 0.02 * Math.sin(clock * 5), 0.02);
+    red.intensity = 22 + Math.sin(clock * 3) * 3 + (cmb.castT >= 0 ? 8 : 0); aura.material.opacity = 0.42 + 0.08 * Math.sin(clock * 2);
+    applyPose(cur); root.position.y = by; holdStaff();
   }
 
   // ============================================================
@@ -631,7 +763,8 @@ export function createPharaohSet({ layout }) {
   const coffinPos = { x: cof.x, z: cof.z };
 
   return {
-    group: G, root, update, play, setSleep, setAwakeNow, cutShot, rootWorld, coffinPos,
+    group: G, root, update, play, setSleep, setAwakeNow, cutShot, rootWorld, coffinPos, setCombat, combatPos,
+    get inCombat() { return cmb.on; }, get combatHp() { return cmb.hp; },
     get state() { return state; }, get seqT() { return seqT; },
     get awake() { return state !== 'sleep'; },
     standPos: () => ({ x: cof.x, z: cof.z + standZ }),
