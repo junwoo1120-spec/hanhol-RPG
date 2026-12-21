@@ -344,7 +344,7 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     inner.add(pha.group);
     if (phaState === 'awake') pha.setAwakeNow(), addPharaohSolid();
   }
-  let phaSolid = false;
+  let phaSolid = false, lastCombat = null, appliedCombat = null;
   function addPharaohSolid() {   // 서 있는 파라오는 통과 못 해요
     if (phaSolid) return;
     phaSolid = true;
@@ -477,7 +477,14 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     if (level > 0.01 || aud) rumbleSound(level);
     // 안쪽 불꽃 · 파라오
     if (inside && inner) {
-      if (pha) pha.update(dt, px, pz);
+      if (pha) {
+        if (lastCombat !== appliedCombat) { appliedCombat = lastCombat; pha.setCombat(lastCombat); }   // 서버가 보낸 파라오 싸움 상태
+        pha.update(dt, px, pz);
+        if (phaSolid) {   // 싸우는 동안엔 몸 자리(통과 못 하는 원)가 파라오를 따라다녀요. 죽었거나 사라졌으면 통과할 수 있어요
+          const pil = layout.pillars.find((q) => q.kind === 'pharaoh'), cp = pha.combatPos();
+          if (pil && cp) { pil.x = cp.x; pil.z = cp.z; pil.r = cp.dead || cp.hidden ? 0.01 : 2.1; }
+        }
+      }
       flameT += dt;
       for (const f of flames) {
         const s = 1 + 0.22 * Math.sin(flameT * 11 + f.ph) + 0.1 * Math.sin(flameT * 23 + f.ph * 2);
@@ -507,7 +514,8 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     site, layout, gate, torches, outside, eject: (x, z) => pyramidEjectPoint(site, x, z), setState, update, setInside, shakeOffset, nearestTorch, collide, filled,
     get state() { return state; }, get phase() { return curPhase; }, gateOpen,
     riseShot, RISE_CUT_DUR, setPharaohState, playPharaoh, pharaohShot, pharaohWakeReady, nearCoffin, PHARAOH_DUR: PHARAOH_SEQ.DUR,
-    get pharaohState() { return phaState; }, get pharaohPlaying() { return phaPlaying; },
+    setPharaohCombat(a) { lastCombat = a; },   // 서버 파라오 스냅샷 (빈 배열 = 싸움 없음)
+    get pharaohState() { return phaState; }, get pharaohPlaying() { return phaPlaying; }, get pharaoh() { return pha; },
     get inner() { return inner; },
     interiorAmbient: [0.42, 0.34, 0.22],
   };
