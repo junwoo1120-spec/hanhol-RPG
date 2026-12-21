@@ -191,6 +191,12 @@ export const ITEMS = {
   bandage: { name: '붕대', kind: 'material', icon: '🩹', img: '/ui/items/bandage.png', label: '재료', desc: '미라의 몸을 칭칭 감고 있던 낡은 붕대입니다.<br>모래먼지가 잔뜩 묻어 있어요.' },
   mummy_head: { name: '미라 머리', kind: 'material', icon: '🧟', img: '/ui/items/mummy_head.png', label: '재료', desc: '붕대로 칭칭 감긴 미라의 머리입니다.<br>사막 한가운데 꽂힌 불 없는 횃불 막대기에 올릴 수 있을 것 같아요...' },
   book_desert_bless: { name: '스킬북: 사막의 가호', kind: 'skillbook', skill: 'desert_bless', icon: '📒', label: '스킬북', desc: '미라의 기술 \'사막의 가호\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(마법사는 배울 수 없어요 · 이미 배운 스킬이면 배울 수 없어요)</span>' },
+  // ----- 피라미드 파라오 드랍 (LOOT.pharaoh) -----
+  pharaoh_mask: { name: '파라오 가면', kind: 'gear', slot: 'head', hpPct: 0.4, stack: false, icon: '🎭', label: '가면', note: '쓰면 얼굴에 황금 파라오 가면이 보여요.<br>최대 체력이 40% 늘어나요.', desc: '파랑·금 줄무늬 두건이 달린 황금 파라오 가면입니다.<br>붉은 보석 눈이 어둠 속에서도 빛나요.<br><br><b>· 착용 시 최대 체력 +40%</b>' },   // 능력치(체력 +40%)는 정해 주신 값이 없어서 임의로 잡았어요 — hpPct 만 고치면 돼요
+  sand: { name: '모래', kind: 'material', icon: '⏳', label: '재료', desc: '피라미드 깊은 곳에서 얻은 고운 금빛 모래입니다.<br>손에 쥐면 스르르 흘러내려요.' },
+  // 아래 두 스킬북은 드랍만 만들어 둔 상태예요: 모래 폭풍·모래 소용돌이 스킬 자체(플레이어가 쓰는 효과)는 아직 없어서 '배우기'는 안 돼요 (스킬을 만들면 kind 를 'skillbook' 으로 바꾸고 skill: 'id' 를 넣어요)
+  book_sandstorm: { name: '스킬북: 모래 폭풍', kind: 'material', icon: '📕', label: '스킬북', desc: '파라오의 기술 \'모래 폭풍\'가 적힌 스킬북입니다.<br>아직 읽을 수 없는 낡은 문자로 쓰여 있어요.<br><span style=\"color:#7a5a30\">(아직 배울 수 없어요)</span>' },
+  book_sand_vortex: { name: '스킬북: 모래 소용돌이', kind: 'material', icon: '📗', label: '스킬북', desc: '파라오의 기술 \'모래 소용돌이\'가 적힌 스킬북입니다.<br>페이지를 넘기면 모래가 흘러나와요.<br><span style=\"color:#7a5a30\">(아직 배울 수 없어요)</span>' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
@@ -338,6 +344,14 @@ export const LOOT = {
     { id: 'skull_staff', chance: 0.03, min: 1, max: 1 },     // 3%  족장의 해골 지팡이
     { id: 'book_radiance', chance: 0.02, min: 1, max: 1 },   // 2%  스킬북: 광휘
     { id: 'tribe_mask', chance: 0.05, min: 1, max: 1 },      // 5%  족장의 해골 가면 (확률을 안 정해주셔서 5% 로 해뒀어요 — 여기서 바꾸세요)
+  ],
+  pharaoh: [   // 피라미드 파라오: 보스 체력을 7% 이상 깎은 사람마다 각자 굴려요
+    { id: 'mana_low', chance: 1, min: 200, max: 200 },          // 100% 하급 마정석 200개
+    { id: 'sand', chance: 1, min: 10, max: 20 },               // 100% 모래 10~20개
+    { id: 'pharaoh_mask', chance: 0.03, min: 1, max: 1 },      // 3%  파라오 가면
+    { id: 'book_sandstorm', chance: 0.01, min: 1, max: 1 },    // 1%  스킬북: 모래 폭풍
+    { id: 'book_sand_vortex', chance: 0.01, min: 1, max: 1 },  // 1%  스킬북: 모래 소용돌이
+    { id: 'book_desert_bless', chance: 0.05, min: 1, max: 1 }, // 5%  스킬북: 사막의 가호
   ],
 };
 // 한 번 처치로 받는 아이템 목록 [{ id, n }]
