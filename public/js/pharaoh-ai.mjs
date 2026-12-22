@@ -225,7 +225,7 @@ export function createPharaohSim({ room, coffin, collide, eligible: eligibleFn, 
       const dealt = blessed(nowMs) ? h.dmg * C.BLESS_TAKEN_MUL : h.dmg;       // 사막의 가호 중이면 받는 피해 -50%
       const eff = Math.min(dealt, Math.max(0, ph.hp));                        // 남은 체력보다 세게 때려도 실제로 깎은 만큼만 기여로 쳐요
       ph.hp -= dealt;
-      if (cb.hit) cb.hit(s.pid, ph, dealt, h.crit);
+      if (cb.hit) cb.hit(s.pid, ph, dealt, h.crit, s.tag);
       ph.hitters.set(s.pid, (ph.hitters.get(s.pid) || 0) + eff);
       ph.engaged = true;
       if (ph.hp <= 0) {
@@ -325,15 +325,15 @@ export function createPharaohSim({ room, coffin, collide, eligible: eligibleFn, 
 
   // ---- 플레이어 공격 (실제 타격은 DELAY 뒤에 위 update 가 판정) ----
   function playerAttack(pl, nowMs) {
-    swings.push({ pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, r: sq.r, half: sq.half, halfL: sq.halfL } });
   }
   function playerSkill(pl, id, nowMs) {
     const k = SKILLS[id];
     if (!k) return;
-    swings.push({ pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   function dropTarget(pid) { if (ph.target === pid) ph.target = null; }
 
