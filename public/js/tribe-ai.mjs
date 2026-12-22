@@ -136,7 +136,7 @@ export function createTribeSim({ T, seed }) {
       involved.add(s.pid);
       const h = rollHit(pl, s.dmg);
       m.hp -= h.dmg;
-      if (cb.hit) cb.hit(s.pid, m, h.dmg, h.crit);
+      if (cb.hit) cb.hit(s.pid, m, h.dmg, h.crit, s.tag);
       if (phase === 'idle') startFight(now);
       if (m.hp <= 0) { m.hp = 0; m.mode = 3; m.deadAt = now; m.hitAt = 0; if (cb.kill) cb.kill(s.pid, 'minion', [s.pid], null); }
     }
@@ -145,7 +145,7 @@ export function createTribeSim({ T, seed }) {
       const h = rollHit(pl, s.dmg);
       const eff = Math.min(h.dmg, Math.max(0, boss.hp));
       boss.hp -= h.dmg;
-      if (cb.hit) cb.hit(s.pid, boss, h.dmg, h.crit);
+      if (cb.hit) cb.hit(s.pid, boss, h.dmg, h.crit, s.tag);
       boss.hitters.set(s.pid, (boss.hitters.get(s.pid) || 0) + eff);
       if (boss.hp <= 0) { boss.hp = 0; killBoss(s.pid, now, cb); }
     }
@@ -336,15 +336,15 @@ export function createTribeSim({ T, seed }) {
   }
 
   function playerAttack(pl, now) {
-    swings.push({ pid: pl.id, at: now + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: now + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
   function playerSkill(pl, id, now) {
     const k = SKILLS[id];
     if (!k) return;
-    swings.push({ pid: pl.id, at: now + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: now + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   function playerSquare(pl, now, sq) {
-    swings.push({ pid: pl.id, at: now + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
+    swings.push({ tag: pl.skTag, pid: pl.id, at: now + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, r: sq.r, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
   function dropTarget(pid) { for (const m of minions) if (m.target === pid) { m.target = null; m.hitAt = 0; } }
 
