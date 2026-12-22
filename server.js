@@ -1279,6 +1279,22 @@ io.on('connection', (socket) => {
     if (Number.isFinite(d.add)) p.exp = cleanNum(p.exp + d.add, EXP_MAX);
     settleExp(p); refreshStats(p); sendExp(p); saveProfile(p);   // 가득 차면 레벨업 (레벨이 내려가 포인트가 모자라면 스탯은 초기화)
   });
+  socket.on('dev:awaken', (d) => {   // 개발자: 지금 직업의 스킬 각성 / 해제
+    const p = players.get(socket.id), IM = ITEMS_MOD;
+    if (!p || p.dead || p.nick !== DEV_NICK || !IM || !IM.AWAKEN) return;
+    const base = IM.JOB_FIRST_SKILL[p.job], up = IM.AWAKEN[base];
+    if (!up) { sendToast(p, '검사나 마법사만 각성할 수 있어요'); return; }
+    const on = !(d && d.off), from = on ? base : up, to = on ? up : base;
+    if (p.learned.includes(to)) return;
+    const i = p.learned.indexOf(from);
+    if (i >= 0) p.learned[i] = to; else p.learned.push(to);
+    p.slots = p.slots || { E: null, R: null, T: null };
+    let put = false;
+    for (const k of IM.SKILL_SLOT_KEYS) if (p.slots[k] === from) { p.slots[k] = to; put = true; }
+    if (!put) { const k = IM.SKILL_SLOT_KEYS.find((x) => !p.slots[x]); if (k) p.slots[k] = to; }
+    saveProfile(p); sendSkills(p);
+    if (on) io.to(p.id).emit('awaken', { name: IM.SKILL_INFO[base].name });
+  });
   socket.on('dev:book', () => {
     const p = players.get(socket.id);
     if (!p || p.nick !== DEV_NICK) return;
@@ -1635,11 +1651,12 @@ io.on('connection', (socket) => {
     const J = JOBS_MOD.JOBS[d.job], npc = JOBS_MOD.JOB_NPCS[d.job];
     if (!J || !npc) return;
     const reply = (ok, msg) => io.to(p.id).emit('job:result', { ok, msg, job: p.job || null });
-    if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
+    const dev = d.dev === true && p.nick === DEV_NICK;   // 개발자: 거리·레벨·퀘스트 없이 자유 전직
+    if (!dev && Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
     if (p.job === d.job) return reply(false, '이미 ' + J.name + '입니다.');
-    if (p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
+    if (!dev && p.level < JOBS_MOD.JOB_LEVEL_REQ) return reply(false, '레벨 ' + JOBS_MOD.JOB_LEVEL_REQ + ' 이상부터 전직할 수 있어요. (지금 Lv.' + p.level + ')');
     const jqs = p.jq && p.jq[d.job];
-    if (!jqFree(p) && (!jqs || jqs.st !== 'done')) return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
+    if (!dev && !jqFree(p) && (!jqs || jqs.st !== 'done')) return reply(false, J.name + ' 전직 퀘스트를 먼저 완료해야 해요. (' + J.npc + '에게서 받을 수 있어요)');
     if (p.jq) delete p.jq[d.job];   // 전직하면 완료 기록은 사라져요 (다른 직업으로 바꿨다가 다시 오려면 퀘스트를 또 깨야 해요)
     sendJq(p);
     p.job = d.job;
