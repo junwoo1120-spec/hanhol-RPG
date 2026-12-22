@@ -31,7 +31,7 @@ export const RADIANCE = {
 // ---------- 직업 기본 스킬 (전직 NPC 가 전직을 축하하며 줘요) ----------
 // 피해 숫자는 '기본 피해'예요. 쓰는 사람의 공격력 배율(스탯·무기)이 곱해져요. 쿨타임·마나·범위는 전부 여기 숫자만 바꾸면 돼요 (서버와 화면이 같이 읽어요)
 export const SMASH = {        // 검사 '강타': 검을 위에서 아래로 내리쳐 앞쪽 부채꼴을 때려요
-  DAMAGE: 11, COOLDOWN: 8, REACH: 4.4, ARC_DEG: 120,
+  DAMAGE: 11, COOLDOWN: 5, REACH: 4.4, ARC_DEG: 120,
   DELAY: 0.36,                // 모션이 시작되고 실제로 맞는 순간(검이 아래로 내리쳐지는 순간)까지(초) — weapon.js 의 강타 모션 타이밍과 맞춤
 };
 export const FIREBALL = {     // 마법사 '파이어볼': 앞에 작은 빨간 마법진이 생기고 불덩이가 날아가요 (마나를 쓰는 스킬)
@@ -60,10 +60,13 @@ export const JOB_FIRST_SKILL = { warrior: 'smash', mage: 'fireball', rogue: 'rus
 
 // 스킬은 직업 전용: 검 스킬(휩쓸기·내려찍기)은 검사만, 마법 스킬(광휘)은 마법사만. (초보자·궁수·도적은 제한 없음)
 // 직업 기본 스킬(강타·파이어볼·돌진·다중 발사)은 그 직업만 써요.
-export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer' };
-const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot'];
+export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer', final_slash: 'warrior', meteor: 'mage' };
+const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot', 'final_slash', 'meteor'];
+export const AWAKEN = { smash: 'final_slash', fireball: 'meteor' };
+export const FINAL_SLASH = { RADIUS: SLAM.SIZE / 2 * 8, MUL: 30, DELAY: 1.35, COOLDOWN: 18 };
+export const METEOR = { RADIUS: SLAM.SIZE / 2 * 8 * 1.5, MUL: 40, DELAY: 4.4, COOLDOWN: 18 };
 export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬', rogue: '도적 스킬', archer: '궁수 스킬' };
-export const NO_MAGE_SKILLS = ['desert_bless'];   // 마법사만 못 쓰는 스킬 (다른 직업은 전부 사용 가능)
+export const NO_MAGE_SKILLS = [];   // 마법사만 못 쓰는 스킬 (다른 직업은 전부 사용 가능)
 export function skillAllowed(job, id) {
   if (NO_MAGE_SKILLS.includes(id)) return job !== 'mage';
   const owner = SKILL_JOB[id];
@@ -75,6 +78,8 @@ export function skillAllowed(job, id) {
 
 // 스킬 목록. 어떤 스킬이든 E·R·T 중 원하는 칸에 장착할 수 있어요. cd = 쿨타임(초), mana = 쓰는 마나(마나를 쓰는 스킬만 지팡이 공격력 보너스를 받아요)
 export const SKILL_INFO = {
+  final_slash: { name: '파이널 슬래쉬', cd: 18, desc: '하늘 높이 뛰어올라 덤블링 후 내려찍어, 주변의 적에게 <b>평타 30배</b> 피해.<br>쿨타임 18초' },
+  meteor: { name: '메테오 드라이브', cd: 18, desc: '거대한 마법진에서 메테오를 떨어뜨려, 주변의 적에게 <b>평타 40배</b> 피해.<br>쿨타임 18초' },
   sweep: {
     name: '휩쓸기', cd: 10,
     desc: '검을 크게 휘둘러 앞쪽 넓은 부채꼴 안의 모든 몬스터에게 평타의 2.5배 피해를 줍니다.<br>(쿨타임 10초)<br>' +
@@ -115,7 +120,7 @@ export const SKILL_INFO = {
     name: '사막의 가호', cd: DESERT_BLESS.COOLDOWN,
     desc: '몸에 모래 회오리를 두르고 노란 기운을 일으킵니다. <b>' + DESERT_BLESS.DURATION + '초</b> 동안 받는 피해가 <b>' + Math.round((1 - DESERT_BLESS.TAKEN_MUL) * 100) + '%</b> 줄고, 주는 피해가 <b>' + Math.round((DESERT_BLESS.DEALT_MUL - 1) * 100) + '%</b> 늘어납니다.<br>' +
       '무기를 들지 않아도 쓸 수 있어요 · 쿨타임 ' + DESERT_BLESS.COOLDOWN + '초<br>' +
-      '<span style="color:#7a5a30">마법사를 뺀 모든 직업이 쓸 수 있는 스킬 · 미라의 기술을 책으로 익힌 스킬</span>',
+      '<span style="color:#7a5a30">모든 직업이 쓸 수 있는 스킬 · 미라의 기술을 책으로 익힌 스킬</span>',
   },
   radiance: {
     name: '광휘', cd: RADIANCE.COOLDOWN,
