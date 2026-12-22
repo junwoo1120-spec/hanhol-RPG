@@ -218,7 +218,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -288,7 +288,7 @@ const expReward = (plv, type) => {
   if (d <= -6) return 0;
   return Math.floor(mobBaseExp(type) * (d >= 0 ? 1 + 0.05 * Math.min(d, 5) : 1 + 0.15 * d));
 };
-const giveExp = (pid, type) => { const p = players.get(pid); if (p) { addExp(p, expReward(p.level, type)); jqKill(p, type); } };   // 안내 문구 없이 경험치 바만 올라가요
+const giveExp = (pid, type) => { const p = players.get(pid); if (p) { addExp(p, expReward(p.level, type)); jqKill(p, type); const t = tallyOf(p); t.kill[type] = (t.kill[type] || 0) + 1; sendTally(p); } };   // 안내 문구 없이 경험치 바만 올라가요
 const sendToast = (p, msg) => io.to(p.id).emit('toast', { msg });
 function addItem(p, id, n = 1) {   // 성공하면 true, 칸이 없으면 false (장비는 한 개당 한 칸, 재료·책은 겹쳐 쌓임)
   const def = ITEMS_MOD && ITEMS_MOD.ITEMS[id];
@@ -826,7 +826,20 @@ function mosquitoTick(dt, now) {
 
 // 평타 판정: 장착·쿨다운 검사를 통과한 공격만 여기로 와요. 실제 피해는 sim 이 위치·방향·사거리를 서버 기준으로 검사해서 확정
 // 몬스터를 때렸을 때(맞는 순간): 치명타가 터진 때만 때린 사람 화면에 알려줘요 (몬스터 머리 위에 "치명타!" 글씨). kind = 몬스터 종류(글씨 높이용)
-const hitCb = (kind) => (pid, m, dmg, crit) => {
+const tallyOf = (p) => { const t = p.tally || (p.tally = {}); t.kill = t.kill || {}; t.use = t.use || {}; return t; };
+const sendTally = (p) => io.to(p.id).emit('tally', tallyOf(p));
+function checkAwaken(p) {
+  const IM = ITEMS_MOD, t = tallyOf(p);
+  const ready = { smash: t.use.smash >= 300 && t.smashBig && t.smashKill >= 50, fireball: t.use.fireball >= 300 && t.blindHit >= 30 && t.fbKill >= 50 };
+  for (const [from, to] of Object.entries((IM && IM.AWAKEN) || {})) {
+    if (!ready[from] || !p.learned.includes(from)) continue;
+    p.learned[p.learned.indexOf(from)] = to;
+    for (const k of Object.keys(p.slots || {})) if (p.slots[k] === from) p.slots[k] = to;
+    saveProfile(p); sendSkills(p);
+    io.to(p.id).emit('awaken', { name: IM.SKILL_INFO[from].name });
+  }
+}
+const hitCb = (kind) => (pid, m, dmg, crit, tag) => {
   const pl = players.get(pid);
   if (pl) {   // 전직 퀘스트: 한 방 처치 (처음 맞기 전 체력 이상으로 때려서 죽임) / 활로 맞힌 횟수
     const before = m.hp + dmg;
@@ -838,6 +851,12 @@ const hitCb = (kind) => (pid, m, dmg, crit) => {
   const W = ITEMS_MOD && ITEMS_MOD.WEAK, tn = Date.now();
   if (W && m && m.hp > 0 && m.weakUntil > tn) m.hp -= dmg * (1 / W.MUL - 1);
   if (W && pl && m && m.hp > 0 && pl.job === 'mage' && pl.gear && pl.gear.weapon === 'skull_staff' && tn <= (pl.magicUntil || 0) && Math.random() < W.CHANCE) m.weakUntil = tn + W.SEC * 1000;
+  if (pl && (tag === 'smash' || tag === 'fireball')) {   // 각성 조건 기록
+    const t = tallyOf(pl), killed = m.hp <= 0;
+    if (tag === 'smash') { if (dmg >= 1500) t.smashBig = true; if (killed) t.smashKill = (t.smashKill || 0) + 1; }
+    else { if (m.blindUntil > tn) t.blindHit = (t.blindHit || 0) + 1; if (killed) t.fbKill = (t.fbKill || 0) + 1; }
+    checkAwaken(pl); sendTally(pl);
+  }
   if (!crit) return;
   io.to(pid).emit('crit', { k: kind, x: Math.round(m.x * 100) / 100, z: Math.round(m.z * 100) / 100, d: Math.round(dmg * 10) / 10 });
 };
@@ -1063,6 +1082,7 @@ io.on('connection', (socket) => {
     else if (sv && typeof sv.slotR === 'string') me.slots.R = sv.slotR;
     me.job = sv && typeof sv.job === 'string' ? sv.job : null;   // 전직한 직업 (없으면 초보자)
     me.gear = sv && sv.gear ? { armor: sv.gear.armor || null, pants: sv.gear.pants || null, weapon: sv.gear.weapon || null, head: sv.gear.head || null } : { armor: null, pants: null, weapon: null, head: null };
+    me.tally = sv && sv.tally ? JSON.parse(JSON.stringify(sv.tally)) : {};
     me.skillStash = sv && sv.skillStash && typeof sv.skillStash === 'object' ? JSON.parse(JSON.stringify(sv.skillStash)) : {};   // 전직하며 맡겨 둔 스킬
     me.jobStash = sv && sv.jobStash && typeof sv.jobStash === 'object' ? JSON.parse(JSON.stringify(sv.jobStash)) : {};   // 전직하며 맡겨 둔 대장간 무기 (그 직업으로 돌아오면 돌려줘요)
     switchJobSkills(me, me.job);   // 이미 마법사인데 검 스킬을 가지고 있으면(예전 데이터) 지금 맡겨 둬요 — 검사로 다시 전직하면 돌려줘요
@@ -1133,7 +1153,7 @@ io.on('connection', (socket) => {
   // 화면이 준비되면 인벤토리·스킬 정보를 한 번 더 요청 (접속 직후에 보낸 것을 놓쳤을 때 대비)
   socket.on('sync', () => {
     const p = players.get(socket.id);
-    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); }
+    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); sendTally(p); }
   });
   // 장비 장착: 인벤토리의 갑옷/신발을 해당 칸에 입음 (이미 입은 게 있으면 서로 바뀜)
   socket.on('wear', (d) => {
@@ -1419,8 +1439,16 @@ io.on('connection', (socket) => {
   // 스킬 사용. 배운 스킬을 E·R·T 칸 어디에든 장착해서 써요. 쿨타임은 서버가 다시 검사하고, 피해는 서버가 범위 안의 몬스터 전부에게 확정
   //  - 휩쓸기·강타·내려찍기: 활이 아닌 무기를 들고 있어야 해요 / 다중 발사: 활을 들고 있어야 해요 / 파이어볼: 마나를 써요 / 돌진: 자세를 잡는 동안 서 있고 그 뒤 앞으로 순간 이동
   //  - 지팡이 공격력 보너스는 마나를 쓰는 스킬(파이어볼)에만 붙어요 (withSkillMult)
-  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless'];
+  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless', 'final_slash', 'meteor'];
   socket.on('skill', (d) => {
+    const p = players.get(socket.id);
+    if (!p || !d || !SKILL_IDS.includes(d.id)) return;
+    const before = (p.skillCd || {})[d.id];
+    p.skTag = d.id;
+    try { runSkill(d); } finally { p.skTag = null; }
+    if ((p.skillCd || {})[d.id] !== before) { const t = tallyOf(p); t.use[d.id] = (t.use[d.id] || 0) + 1; checkAwaken(p); sendTally(p); }
+  });
+  function runSkill(d) {
     const p = players.get(socket.id), IM = ITEMS_MOD;
     if (!p || p.dead || !SKILLS || !IM || !d || !SKILL_IDS.includes(d.id)) return;
     if (!p.eq && d.id !== 'desert_bless') return;   // 무기를 들고 있어야 쓰는 스킬 (사막의 가호만 맨손이어도 돼요)
@@ -1451,6 +1479,15 @@ io.on('connection', (socket) => {
     if (now < (p.skillCd[d.id] || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
     const cdMs = ((IM.SKILL_INFO[d.id] && IM.SKILL_INFO[d.id].cd) || 0) * 1000;
     const rnd1 = (v) => Math.round(v * 10) / 10;
+    if (d.id === 'final_slash' || d.id === 'meteor') {
+      const met = d.id === 'meteor', C = met ? IM.METEOR : IM.FINAL_SLASH;
+      p.skillCd[d.id] = now + C.COOLDOWN * 1000;
+      if (met) p.magicUntil = now + C.DELAY * 1000 + 400;
+      const sq = { cx: p.x, cz: p.z, ry: 0, r: C.RADIUS, half: C.RADIUS, dmg: ARROW_BASE * C.MUL, delay: C.DELAY };
+      withSkillMult(p, met, () => { for (const sm of sims) sm.playerSquare(p, now, sq); });
+      socket.broadcast.emit('skillfx', { id: socket.id, skill: d.id, x: p.x, y: p.y, z: p.z, ry: p.ry });
+      return;
+    }
     if (d.id === 'sweep' || d.id === 'smash') {   // 부채꼴: 휩쓸기 = 수평으로 크게 / 강타 = 위에서 아래로
       p.skillCd[d.id] = now + cdMs;
       socket.broadcast.emit('skillfx', { id: socket.id, skill: d.id });
@@ -1517,7 +1554,7 @@ io.on('connection', (socket) => {
       socket.emit('msd', { d: ds });
       socket.broadcast.emit('skillfx', { id: socket.id, skill: 'multishot', x: p.x, y: p.y, z: p.z, ry: p.ry, d: ds });
     }
-  });
+  }
 
   // 전직 퀘스트 받기: 레벨 JOB_LEVEL_REQ 이상. 지팡이·활이 필요한 퀘스트는 그 무기를 줘요
   socket.on('jq:accept', (d) => {
@@ -1583,7 +1620,7 @@ io.on('connection', (socket) => {
     if (Math.hypot(p.x - npc.x, p.z - npc.z) > JOBS_MOD.JOB_TALK_RANGE + 6) return reply(false, J.npc + '에게 가까이 가서 말을 걸어 주세요.');
     const sk = ITEMS_MOD.JOB_FIRST_SKILL[d.job];
     if (!sk || !ITEMS_MOD.SKILL_INFO[sk]) return;
-    if (p.learned.includes(sk)) return reply(false, '이미 「' + ITEMS_MOD.SKILL_INFO[sk].name + '」을(를) 배웠어요. 스킬 창에서 장착할 수 있어요.');
+    if (p.learned.includes(sk) || p.learned.includes((ITEMS_MOD.AWAKEN || {})[sk])) return reply(false, '이미 「' + ITEMS_MOD.SKILL_INFO[sk].name + '」을(를) 배웠어요. 스킬 창에서 장착할 수 있어요.');
     p.learned.push(sk);
     p.slots = p.slots || { E: null, R: null, T: null };
     let putKey = null;
@@ -1613,10 +1650,10 @@ io.on('connection', (socket) => {
     let smsg = '';
     const firstSk = ITEMS_MOD && ITEMS_MOD.JOB_FIRST_SKILL && ITEMS_MOD.JOB_FIRST_SKILL[d.job];
     if (firstSk && ITEMS_MOD.SKILL_INFO[firstSk]) {
-      if (!p.learned.includes(firstSk)) p.learned.push(firstSk);
+      if (!p.learned.includes(firstSk) && !p.learned.includes((ITEMS_MOD.AWAKEN || {})[firstSk])) p.learned.push(firstSk);
       p.slots = p.slots || { E: null, R: null, T: null };
       let putKey = null;
-      if (!Object.values(p.slots).includes(firstSk)) { putKey = ITEMS_MOD.SKILL_SLOT_KEYS.find((k) => !p.slots[k]) || null; if (putKey) p.slots[putKey] = firstSk; }
+      if (p.learned.includes(firstSk) && !Object.values(p.slots).includes(firstSk)) { putKey = ITEMS_MOD.SKILL_SLOT_KEYS.find((k) => !p.slots[k]) || null; if (putKey) p.slots[putKey] = firstSk; }
       smsg = '\n\n★ 스킬 「' + ITEMS_MOD.SKILL_INFO[firstSk].name + '」을(를) 배웠습니다!' + (putKey ? ' (' + putKey + ' 칸에 장착해 뒀어요)' : ' 스킬 창에서 원하는 칸에 장착하세요.');
     }
     sendSkills(p);
