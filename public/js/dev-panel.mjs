@@ -42,6 +42,8 @@ export function createDevPanel({ socket }) {
         '</div>' +
         '<div style="display:flex;gap:4px;margin-top:6px"><button data-ph style="flex:1">🧟 미라 머리 12개</button><button data-pr style="flex:1">🔺 피라미드 초기화</button></div>' +
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-po style="flex:1">🎬 바로 솟게</button><button data-pw style="flex:1">⚰️ 파라오 재우기</button></div>' +
+        '<div style="display:flex;gap:4px;margin-top:6px">' + [['warrior', '검사'], ['mage', '마법사'], ['rogue', '도적'], ['archer', '궁수']].map(([id, n]) => '<button data-job="' + id + '" style="flex:1">' + n + '</button>').join('') + '</div>' +
+        '<div style="display:flex;gap:4px;margin-top:4px"><button data-aw style="flex:1">⚡ 각성</button><button data-au style="flex:1">각성 해제</button></div>' +
         '<div data-info style="margin-top:5px;font-weight:400;color:#cdbf95;line-height:1.35"></div>' +
       '</div>';
     document.body.appendChild(el);
@@ -59,6 +61,9 @@ export function createDevPanel({ socket }) {
     };
     q('[data-ok]').addEventListener('click', () => apply(q('[data-d]').value, q('[data-h]').value));
     q('[data-rs]').addEventListener('click', () => apply(1, 1));
+    for (const b of el.querySelectorAll('[data-job]')) b.addEventListener('click', () => socket.emit('job:change', { job: b.dataset.job, dev: true }));
+    q('[data-aw]').addEventListener('click', () => socket.emit('dev:awaken', {}));
+    q('[data-au]').addEventListener('click', () => socket.emit('dev:awaken', { off: true }));
     q('[data-bk]').addEventListener('click', () => socket.emit('dev:book'));
     // 경험치·레벨 조절 (시험용): 칸에 넣고 '설정', 또는 +100 / +1000
     q('[data-xs]').addEventListener('click', () => {
