@@ -1153,3 +1153,6 @@ function applyPose(rig, p, w) {
     rig.spine.rotation.z += p[11] * w;
   }
 }
+
+// 파이널 슬래쉬: 강타 자세를 길게 (공중에서 들고 있다가 내려찍기)
+SKILL_MOTION.final = { ...SKILL_MOTION.smash, T: { windup: 1.15, swing: 0.2, follow: 0.5, recover: 0.4 }, cd: 1.5 };
