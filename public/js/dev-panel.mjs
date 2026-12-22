@@ -22,7 +22,7 @@ export function createDevPanel({ socket }) {
     el.style.cssText = 'position:fixed;left:8px;top:calc(var(--minimap-h, 0px) + 14px);z-index:30;font:600 12px sans-serif;color:#f6e3a1;background:rgba(20,14,38,.88);border:1px solid rgba(217,178,92,.85);border-radius:10px;padding:6px 8px;min-width:150px;box-shadow:0 2px 8px rgba(0,0,0,.6);user-select:none';
     el.innerHTML =
       '<div data-head style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:10px"><span>🛠 개발자 도구</span><span data-tg>▾</span></div>' +
-      '<div data-body style="margin-top:6px">' +
+      '<div data-body style="margin-top:6px;max-height:calc(100vh - var(--minimap-h, 0px) - 90px);max-height:calc(100dvh - var(--minimap-h, 0px) - 90px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding-right:4px">' +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0">데미지 ×<input data-d type="number" step="any" min="0.1" max="1000" style="width:70px"></label>' +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:3px 0">체력 ×<input data-h type="number" step="any" min="0.1" max="1000" style="width:70px"></label>' +
         '<div style="display:flex;gap:6px;margin-top:5px"><button data-ok style="flex:1">적용</button><button data-rs style="flex:1">1배</button></div>' +
@@ -49,7 +49,7 @@ export function createDevPanel({ socket }) {
     document.body.appendChild(el);
     // 입력 중에 키가 게임(이동·스킬)으로 새지 않게
     for (const ev of ['keydown', 'keyup', 'keypress']) el.addEventListener(ev, (e) => e.stopPropagation());
-    for (const ev of ['mousedown', 'pointerdown', 'touchstart', 'click', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
+    for (const ev of ['mousedown', 'pointerdown', 'touchstart', 'touchmove', 'click', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
     const q = (s) => el.querySelector(s);
     q('[data-head]').addEventListener('click', () => { const b = q('[data-body]'); const open = b.style.display !== 'none'; b.style.display = open ? 'none' : ''; q('[data-tg]').textContent = open ? '▸' : '▾'; });
     const apply = (d, h) => {
