@@ -81,7 +81,7 @@ export function createBossSim({ T }) {
       const h = rollHit(pl, s.dmg);                             // 치명타 판정
       const eff = Math.min(h.dmg, Math.max(0, boss.hp));       // 남은 체력보다 세게 때려도 실제로 깎은 만큼만 기여로 쳐요
       boss.hp -= h.dmg;
-      if (cb.hit) cb.hit(s.pid, boss, h.dmg, h.crit);
+      if (cb.hit) cb.hit(s.pid, boss, h.dmg, h.crit, s.tag);
       boss.hitters.set(s.pid, (boss.hitters.get(s.pid) || 0) + eff);   // 사람별 누적 피해 기록 (체력 7% 이상 깎은 사람만 보상)
       boss.engaged = true;                                    // 맞으면 전투 시작
       if (boss.hp <= 0) {
@@ -162,18 +162,18 @@ export function createBossSim({ T }) {
   }
 
   function playerAttack(pl, nowMs) {
-    swings.push({ pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
 
   // 플레이어가 범위 스킬(내려찍기)을 썼을 때: 정사각형 범위 안의 몬스터 전부에게 DELAY 뒤에 피해
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, r: sq.r, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
 
   function playerSkill(pl, id, nowMs) {
     const k = SKILLS[id];
     if (!k) return;
-    swings.push({ pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   function dropTarget(pid) { if (boss.target === pid) returnHome(); }
 
