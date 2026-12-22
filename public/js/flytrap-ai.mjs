@@ -180,7 +180,7 @@ export function createFlytrapSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
         }
         const h = rollHit(pl, s.dmg);
         g.hp -= h.dmg;
-        if (cb.hit) cb.hit(s.pid, g, h.dmg, h.crit);
+        if (cb.hit) cb.hit(s.pid, g, h.dmg, h.crit, s.tag);
         if (g.hp <= 0) {
           if (g.mode === 2) endGrab(g, nowMs, cb);   // 붙잡고 있던 사람을 놓아줘요
           g.dead = true; g.mode = 0; g.winding = false; g.deadAt = nowMs;
@@ -268,15 +268,15 @@ export function createFlytrapSim({ T, seed, WATER_LEVEL, PLAY_RADIUS }) {
   }
 
   function playerAttack(pl, nowMs) {
-    swings.push({ pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, r: sq.r, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
   function playerSkill(pl, id, nowMs) {
     const k = SKILLS[id];
     if (!k) return;
-    swings.push({ pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   // 어떤 플레이어가 쓰러지거나 나갔을 때: 그 사람을 붙잡고 있었거나 물려던 중이면 포기
   function dropTarget(pid) {
