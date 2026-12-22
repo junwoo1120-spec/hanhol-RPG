@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -2074,7 +2074,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -2389,6 +2389,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       scrRow('/ui/icon_gear.png', '공격 속도', '+' + pc(PLAYER.st.aspd)) + scrRow('/ui/icon_gear.png', '아이템 획득', '+' + pc(PLAYER.st.drop)) +
       scrRow('/ui/slot_boots.png', '이동 속도', pc(1 + PLAYER.st.move, 0)) +
       '</div>' +
+      statCard() +
       '<div class="scr-card"><div class="scr-h"><img class="ic" src="/ui/skill_btn.png" alt="">보유 스킬</div>' + scrSlots(5) + '<div class="scr-note">아직 배운 스킬이 없어요</div></div>' +
       '<div class="scr-card"><div class="scr-h"><img class="ic sp" src="/ui/icon_trait.png" alt="">특성</div>' + scrSlots(5) + '<div class="scr-note">아직 얻은 특성이 없어요</div></div>';
     const right =
@@ -2411,6 +2412,16 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       '<div class="scr-r bot"><i class="cl"></i><i class="bd"></i><i class="cr"></i></div></div>';
     const nk = scrEl.querySelector('.scr-nick');
     if (nk) nk.textContent = nick;
+  }
+
+  function statCard() {
+    const M = { rabbit: '토끼', goblin: '고블린', slime: '슬라임', golem: '골렘', boss: '오크 대전사', gorilla: '고릴라', rafflesia: '라플레시아', flytrap: '파리지옥', tribem: '부족원', tribe: '부족장', jackal: '자칼', scorpion: '전갈', mummy: '미라', pharaoh: '파라오' };
+    const row = (n, v) => scrRow('/ui/orn_diamond.png', n, v), t = tally, k = t.kill || {}, u = t.use || {}, n = (v, max) => Math.min(v || 0, max) + ' / ' + max;
+    const card = (title, rows) => '<div class="scr-card"><div class="scr-h">' + title + '</div>' + (rows || '<div class="scr-note">아직 기록이 없어요</div>') + '</div>';
+    return card('몬스터 처치', Object.keys(k).map((id) => row(M[id] || id, k[id] + '마리')).join('')) +
+      card('스킬 사용', Object.keys(u).map((id) => row(SKILL_INFO[id] ? SKILL_INFO[id].name : id, u[id] + '번')).join('')) +
+      (myJob === 'warrior' ? card('강타 각성', row('강타 사용', n(u.smash, 300)) + row('한 번에 1500 피해', t.smashBig ? '달성' : '미달성') + row('강타 처치', n(t.smashKill, 50))) : '') +
+      (myJob === 'mage' ? card('파이어볼 각성', row('파이어볼 사용', n(u.fireball, 300)) + row('실명한 적 맞히기', n(t.blindHit, 30)) + row('파이어볼 처치', n(t.fbKill, 50))) : '');
   }
 
   scrEl.addEventListener('click', (e) => {
@@ -3485,6 +3496,8 @@ body.tw-open .toast{z-index:90}
     }
     if (refreshSkillBar) refreshSkillBar();
   }
+  let awakenMod = null, awakenFx = null, tally = { kill: {}, use: {} };
+  import('./awaken-fx.js').then((m) => { awakenMod = m; awakenFx = m.createAwakenFx(scene, groundAt); }).catch((err) => console.error('각성 이펙트 로드 실패:', err));
   let slamFxMine = null, slamFxRemote = null;   // 내려찍기 연출 (노란 네모 + 땅 조각). 남의 것은 따로
   import('./slam-fx.js')
     .then((m) => {
@@ -3602,7 +3615,17 @@ body.tw-open .toast{z-index:90}
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
     const px = myAvatar.position.x, py = myAvatar.position.y, pz = myAvatar.position.z;
     const cool = () => { skillReadyAt[def.id] = performance.now() + def.cd * 1000; };
-    if (def.id === 'sweep') {
+    if (def.id === 'final_slash') {
+      if (!startWeaponSkill(myRig, 'final')) return;
+      cool(); rushWind = 1.8;   // 연출 동안 제자리
+      socket.emit('skill', { id: def.id });
+      if (awakenFx) awakenFx.finalSlash(myAvatar, px, py, pz, me.ry, FINAL_SLASH.RADIUS);
+    } else if (def.id === 'meteor') {
+      if (!startWeaponSkill(myRig, 'cast')) return;
+      cool();
+      socket.emit('skill', { id: def.id });
+      if (awakenFx) awakenFx.meteor(px, py, pz, METEOR.RADIUS);
+    } else if (def.id === 'sweep') {
       if (!startWeaponSweep(myRig)) return;          // 장착/해제 모션 중이면 못 씀 (쿨타임도 안 씀)
       cool();
       socket.emit('skill', { id: 'sweep' });
@@ -3665,7 +3688,13 @@ body.tw-open .toast{z-index:90}
     if (!remote) return;
     const rig = remote.g.userData.rig, rp = remote.g.position;
     const ry = Number.isFinite(d.ry) ? d.ry : remote.g.rotation.y;
-    if (d.skill === 'slam') {   // 다른 플레이어의 내려찍기
+    if (d.skill === 'final_slash') {
+      startWeaponSkill(rig, 'final', true);
+      if (awakenFx) awakenFx.finalSlash(remote.g, d.x, d.y, d.z, ry, FINAL_SLASH.RADIUS);
+    } else if (d.skill === 'meteor') {
+      startWeaponSkill(rig, 'cast', true);
+      if (awakenFx) awakenFx.meteor(d.x, d.y, d.z, METEOR.RADIUS);
+    } else if (d.skill === 'slam') {   // 다른 플레이어의 내려찍기
       startWeaponSlam(rig, true);
       if (slamFxRemote && Number.isFinite(d.x) && Number.isFinite(d.z) && Number.isFinite(d.ry)) { try { slamFxRemote.start(d.x, d.z, d.ry); } catch (err) { console.error('내려찍기 이펙트 오류:', err); } }
     } else if (d.skill === 'radiance') {   // 다른 플레이어의 광휘
@@ -4248,6 +4277,8 @@ body.tw-open .toast{z-index:90}
     craftState = d && d.id && craftRec(d.id) ? { id: d.id, endAt: Date.now() + (Number(d.left) || 0) } : null;
     if (craftOn) renderCraft();
   });
+  socket.on('tally', (d) => { tally = d || tally; });
+  socket.on('awaken', (d) => { if (awakenMod && d) awakenMod.awakenMessage(d.name); });
   socket.on('skills', (d) => {   // 배운 스킬 + R 칸 장착 상태 (서버가 정함)
     learnedSk = d && Array.isArray(d.learned) ? d.learned.filter((id) => SKILL_INFO[id]) : [];
     slotSkills = { E: null, R: null, T: null };
@@ -4678,6 +4709,7 @@ body.tw-open .toast{z-index:90}
     }
     if (portalGates) { try { portalGates.update(dt); } catch (err) { console.error('포탈 모습 오류:', err); portalGates = null; } }
     if (mobFx) { try { mobFx.update(dt); } catch (err) { console.error('몬스터 상태이상 이펙트 오류:', err); mobFx = null; } }
+    if (awakenFx) awakenFx.update(dt);
     if (slamFxMine) { try { slamFxMine.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxMine = null; } }
     if (slamFxRemote) { try { slamFxRemote.update(dt); } catch (err) { console.error('내려찍기 이펙트 오류:', err); slamFxRemote = null; } }
     if (jobSkillFx) { try { jobSkillFx.update(dt); } catch (err) { console.error('직업 스킬 이펙트 오류:', err); jobSkillFx = null; } }
@@ -4741,6 +4773,7 @@ body.tw-open .toast{z-index:90}
 
     const shk = pyr && !cut.active ? pyr.shakeOffset(me.x, me.z) : null;   // 피라미드가 울릴 때 화면 흔들림
     if (shk) camera.position.add(shk);
+    if (awakenFx) awakenFx.before(camera, myAvatar);
     if (curRoom >= 0) {
       renderPortal();                              // 창문에 보일 바깥 풍경을 먼저 그림
       // 방 안 화면에는 방/조명/캐릭터만 그리면 되므로 땅·자연·마을은 잠깐 숨겨서 그리기 부담을 줄임
@@ -4779,6 +4812,7 @@ body.tw-open .toast{z-index:90}
       sun.intensity = s0;
       for (const o of hidden) o.visible = true;
     } else renderer.render(scene, camera);
+    if (awakenFx) awakenFx.after(camera);
     if (shk) camera.position.sub(shk);
   }
 
