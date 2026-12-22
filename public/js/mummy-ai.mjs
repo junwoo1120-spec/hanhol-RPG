@@ -196,7 +196,7 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
         const h = rollHit(pl, s.dmg);   // 치명타 판정 (몬스터마다 따로)
         const dealt = blessed(g, nowMs) ? h.dmg * C.BLESS_TAKEN_MUL : h.dmg;   // 사막의 가호 중이면 받는 피해 -50%
         g.hp -= dealt;
-        if (cb.hit) cb.hit(s.pid, g, dealt, h.crit);
+        if (cb.hit) cb.hit(s.pid, g, dealt, h.crit, s.tag);
         if (g.hp <= 0) {
           g.dead = true; g.mode = 0; g.target = null; g.winding = false; g.deadAt = nowMs; clearBless(g);
           g.respawnAt = C.RESPAWN_SEC > 0 ? nowMs + C.RESPAWN_SEC * 1000 : Infinity;
@@ -304,15 +304,15 @@ export function createMummySim({ T, seed, WATER_LEVEL, PLAY_RADIUS, VILLAGE, cfg
 
   // 플레이어가 평타를 시작했을 때 (실제 타격은 DELAY 뒤에 판정)
   function playerAttack(pl, nowMs) {
-    swings.push({ pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + PLAYER_ATK.DELAY * 1000, dmg: PLAYER_ATK.DAMAGE * dmgMul(pl), reach: PLAYER_ATK.REACH, arc: PLAYER_ATK.ARC_DEG });
   }
   function playerSquare(pl, nowMs, sq) {
-    swings.push({ pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + sq.delay * 1000, dmg: sq.dmg * dmgMul(pl), sq: { cx: sq.cx, cz: sq.cz, ry: sq.ry, r: sq.r, half: sq.half, halfL: sq.halfL } });   // halfL = 앞뒤 길이 (화살·마나 구체처럼 길쭉한 직사각형일 때만)
   }
   function playerSkill(pl, id, nowMs) {
     const k = SKILLS[id];
     if (!k) return;
-    swings.push({ pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
+    swings.push({ tag: pl.skTag, pid: pl.id, at: nowMs + k.DELAY * 1000, dmg: k.DAMAGE * dmgMul(pl), reach: k.REACH, arc: k.ARC_DEG });
   }
   // 파라오의 '미라 소환': (x, z) 땅에서 riseSec 초 동안 올라온 뒤 targetPid(없으면 가까이 온 사람)를 쫓아요.
   // 소환 미라(temp)는 다시 살아나지 않고, 경험치·전리품도 없어요 (server.js 의 kill 에서 g.temp 로 구분).
