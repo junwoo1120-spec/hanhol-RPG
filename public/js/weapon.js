@@ -1156,3 +1156,6 @@ function applyPose(rig, p, w) {
 
 // 파이널 슬래쉬: 강타 자세를 길게 (공중에서 들고 있다가 내려찍기)
 SKILL_MOTION.final = { ...SKILL_MOTION.smash, T: { windup: 1.15, swing: 0.2, follow: 0.5, recover: 0.4 }, cd: 1.5 };
+
+// 팬텀 일섬 마무리 포즈 (1초 유지)
+SKILL_MOTION.pose = { ...SKILL_MOTION.rush, T: { windup: 0.05, swing: 0.1, follow: 1.0, recover: 0.2 }, cd: 0.5 };
