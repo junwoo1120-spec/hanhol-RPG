@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -2074,7 +2074,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', phantom: '🗡️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -2421,7 +2421,9 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     return card('몬스터 처치', Object.keys(k).map((id) => row(M[id] || id, k[id] + '마리')).join('')) +
       card('스킬 사용', Object.keys(u).map((id) => row(SKILL_INFO[id] ? SKILL_INFO[id].name : id, u[id] + '번')).join('')) +
       (myJob === 'warrior' ? card('강타 각성', row('강타 사용', n(u.smash, 300)) + row('한 번에 1500 피해', t.smashBig ? '달성' : '미달성') + row('강타 처치', n(t.smashKill, 50))) : '') +
-      (myJob === 'mage' ? card('파이어볼 각성', row('파이어볼 사용', n(u.fireball, 300)) + row('실명한 적 맞히기', n(t.blindHit, 30)) + row('파이어볼 처치', n(t.fbKill, 50))) : '');
+      (myJob === 'mage' ? card('파이어볼 각성', row('파이어볼 사용', n(u.fireball, 300)) + row('실명한 적 맞히기', n(t.blindHit, 30)) + row('파이어볼 처치', n(t.fbKill, 50))) : '') +
+      (myJob === 'rogue' ? card('돌진 각성', row('돌진 사용', n(u.rush, 300)) + row('돌진 처치', n(t.rushKill, 50)) + row('한 방 처치', n(t.rushOne, 45))) : '') +
+      (myJob === 'archer' ? card('다중 발사 각성 (스킬 준비 중)', row('다중 발사 사용', n(u.multishot, 300)) + row('다중 발사 처치', n(t.multishotKill, 50)) + row('한 방 처치', n(t.multishotOne, 45))) : '');
   }
 
   scrEl.addEventListener('click', (e) => {
@@ -3575,6 +3577,7 @@ body.tw-open .toast{z-index:90}
   });
 
   // ---------- 직업 기본 스킬 상태 ----------
+  let ph = null;   // 팬텀 일섬 진행 상태
   let rushWind = 0;                        // 돌진 자세를 잡는 남은 시간(초). 이 동안은 움직일 수 없어요
   let fbCast = null, msCast = null;        // 서버가 사거리를 알려주면 이어서 그리는 파이어볼·다중 발사 (시전 시각·위치를 기억)
   const myMana = () => (Number.isFinite(PLAYER.mp) ? PLAYER.mp : 0);
@@ -3598,7 +3601,7 @@ body.tw-open .toast{z-index:90}
   function useSkill(key) {
     const def = SKILL_SLOTS.find((s) => s.key === key);
     if (!def) return;
-    if (uiOpen || dead || held || rushWind > 0) return;
+    if (uiOpen || dead || held || rushWind > 0 || ph) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
     if (!skillAllowed(myJob, def.id)) { toast(def.id === 'desert_bless' ? '마법사는 사막의 가호를 쓸 수 없어요' : (SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요')); return; }
@@ -3615,7 +3618,10 @@ body.tw-open .toast{z-index:90}
     if (left > 0) return;   // 쿨타임 중에는 아무 일도 안 함 (칸에 남은 시간이 표시됨)
     const px = myAvatar.position.x, py = myAvatar.position.y, pz = myAvatar.position.z;
     const cool = () => { skillReadyAt[def.id] = performance.now() + def.cd * 1000; };
-    if (def.id === 'final_slash') {
+    if (def.id === 'phantom') {
+      cool(); ph = { t: PHANTOM.DASH_MAX, state: 'dash', ghost: 0 };
+      socket.emit('skill', { id: def.id });
+    } else if (def.id === 'final_slash') {
       if (!startWeaponSkill(myRig, 'final')) return;
       cool(); rushWind = 1.8;   // 연출 동안 제자리
       socket.emit('skill', { id: def.id });
@@ -3683,6 +3689,22 @@ body.tw-open .toast{z-index:90}
   });
 
   // 다른 플레이어가 쓴 스킬 (모션 + 이펙트)
+  socket.on('phantom', (d) => {
+    const remote = d && remotes.get(d.id), mine = d && d.id === socket.id;
+    const obj = mine ? myAvatar : remote && remote.g;
+    if (!obj) return;
+    if (awakenFx) awakenFx.phantom(obj, d.x, groundAt(d.x, d.z), d.z);
+    if (!mine) { setTimeout(() => startWeaponSkill(remote.g.userData.rig, 'pose', true), 1400); return; }
+    const dx = d.x - me.x, dz = d.z - me.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+    ph = null; rushWind = 2.4;
+    setTimeout(() => {
+      if (dead || held) return;
+      // 몬스터 뒤로 (벽 충돌 검사를 하는 대쉬로 이동) → 등 돌리고 1초 포즈
+      dashDX = ux; dashDZ = uz; dashDistCur = len + 3; dashTimeCur = 0.05; dashT = dashTimeCur;
+      me.ry = Math.atan2(ux, uz);
+      startWeaponSkill(myRig, 'pose');
+    }, 1400);
+  });
   socket.on('skillfx', (d) => {
     const remote = d && remotes.get(d.id);
     if (!remote) return;
@@ -4322,6 +4344,7 @@ body.tw-open .toast{z-index:90}
     if (rushWind > 0) rushWind = Math.max(0, rushWind - dt);   // 돌진 자세를 잡는 동안은 제자리
     if (cut.active) { for (const k of Object.keys(keys)) keys[k] = false; if (dead) cut.skip(); }   // 컷씬 중엔 조작 막음
     if (uiOpen || dead || held || rushWind > 0 || cut.active) { inF = 0; inR = 0; }
+    if (ph) { ph.t -= dt; if (ph.t <= 0 || dead || held) ph = null; else inF = 1; }   // 질주: 보는 방향으로 자동 전진 (시점·A/D 로 방향 조절)
     const mag = Math.min(1, Math.hypot(inF, inR));
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
@@ -4387,6 +4410,10 @@ body.tw-open .toast{z-index:90}
       const statMove = 1 + (PLAYER.st.move || 0);   // AGI 스탯 이동 속도 (만렙 전부 찍으면 2배)
       let speed =
         7 * SPEED_SCALE * (running ? RUN_MULT : 1) * (fast ? fastMult : 1) * mag * statMove;
+      if (ph) {
+        speed = 7 * SPEED_SCALE * RUN_MULT * PHANTOM.SPEED_MUL * statMove;
+        ph.ghost -= dt; if (ph.ghost <= 0 && awakenFx) { ph.ghost = 0.04; awakenFx.ghost(myAvatar); }
+      }
       if (swimming) speed = 7 * SPEED_SCALE * (running ? 1.35 : 0.58) * (fast ? fastMult : 1) * mag * statMove;   // 평영(기본)은 걷기보다 느리고, 달리기를 켜면 자유형으로 훨씬 빠르게
       else if (waterDepth > 0.3) speed *= 1 - 0.35 * Math.min(1, waterDepth / 2);                        // 물에 잠길수록 느려짐
 
