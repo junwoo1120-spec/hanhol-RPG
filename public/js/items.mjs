@@ -60,9 +60,10 @@ export const JOB_FIRST_SKILL = { warrior: 'smash', mage: 'fireball', rogue: 'rus
 
 // 스킬은 직업 전용: 검 스킬(휩쓸기·내려찍기)은 검사만, 마법 스킬(광휘)은 마법사만. (초보자·궁수·도적은 제한 없음)
 // 직업 기본 스킬(강타·파이어볼·돌진·다중 발사)은 그 직업만 써요.
-export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer', final_slash: 'warrior', meteor: 'mage' };
-const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot', 'final_slash', 'meteor'];
-export const AWAKEN = { smash: 'final_slash', fireball: 'meteor' };
+export const SKILL_JOB = { sweep: 'warrior', slam: 'warrior', radiance: 'mage', smash: 'warrior', fireball: 'mage', rush: 'rogue', multishot: 'archer', final_slash: 'warrior', meteor: 'mage', phantom: 'rogue' };
+const STRICT_SKILLS = ['smash', 'fireball', 'rush', 'multishot', 'final_slash', 'meteor', 'phantom'];
+export const AWAKEN = { smash: 'final_slash', fireball: 'meteor', rush: 'phantom' };
+export const PHANTOM = { COOLDOWN: 18, DASH_MAX: 4, SPEED_MUL: 6, SLASH_MUL: 4, BURST_MUL: 8 };
 export const FINAL_SLASH = { RADIUS: SLAM.SIZE / 2 * 8, MUL: 30, DELAY: 1.35, COOLDOWN: 18 };
 export const METEOR = { RADIUS: SLAM.SIZE / 2 * 8 * 1.5, MUL: 40, DELAY: 4.4, COOLDOWN: 18 };
 export const SKILL_KIND_NAME = { warrior: '검 스킬', mage: '마법 스킬', rogue: '도적 스킬', archer: '궁수 스킬' };
@@ -78,6 +79,7 @@ export function skillAllowed(job, id) {
 
 // 스킬 목록. 어떤 스킬이든 E·R·T 중 원하는 칸에 장착할 수 있어요. cd = 쿨타임(초), mana = 쓰는 마나(마나를 쓰는 스킬만 지팡이 공격력 보너스를 받아요)
 export const SKILL_INFO = {
+  phantom: { name: '팬텀 일섬', cd: 18, desc: '보는 방향으로 질주하다 몬스터에게 닿으면 <b>평타 4배</b> 8연속 베기 후 잔상이 터져 <b>평타 8배</b> 피해. 연격 중 무적.<br>쿨타임 18초' },
   final_slash: { name: '파이널 슬래쉬', cd: 18, desc: '하늘 높이 뛰어올라 덤블링 후 내려찍어, 주변의 적에게 <b>평타 30배</b> 피해.<br>쿨타임 18초' },
   meteor: { name: '메테오 드라이브', cd: 18, desc: '거대한 마법진에서 메테오를 떨어뜨려, 주변의 적에게 <b>평타 40배</b> 피해.<br>쿨타임 18초' },
   sweep: {
