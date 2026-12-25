@@ -164,38 +164,98 @@ export function createAwakenFx(scene, ground) {
       return false;
     });
   }
-  function phantom(obj, x, y, z) {
-    let t = 0, n = 0, boomed = false;
-    hidden.push({ obj, t: 1.4 });
+  // 팬텀 일섬: 0~1.4초 연속 베기(카메라는 몬스터) → 1.4~3.0초 등 뒤에 적을 둔 포즈 구도 → 터짐
+  let cine = null, bladeTex = null;
+  function blade() {   // 가운데는 하얗고 끝은 사라지는 칼날 빛
+    if (bladeTex) return bladeTex;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 32;
+    const g = c.getContext('2d');
+    for (const [h, color] of [[30, 'rgba(120,20,220,0.35)'], [14, 'rgba(190,90,255,0.8)'], [4, '#ffffff']]) { g.fillStyle = color; g.beginPath(); g.ellipse(128, 16, 126, h / 2, 0, 0, 7); g.fill(); }
+    return (bladeTex = new THREE.CanvasTexture(c));
+  }
+  function streak(x, y, z, len, wide, roll, yaw, life) {
+    const mat = glow(0xffffff); mat.map = blade();
+    const m = mesh(new THREE.PlaneGeometry(len, wide), mat, x, y, z);
+    m.rotation.set(0, yaw, roll, 'YXZ');
+    temp(m, life, (o, k) => { o.scale.set(0.3 + Math.min(1, k * 5), 1 - k * 0.8, 1); o.material.opacity = 1 - k * k; });
+  }
+  function sparks(x, y, z, n) {
+    for (let i = 0; i < n; i++) {
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(8 + Math.random() * 16);
+      const m = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.7), glow(i % 3 ? 0xc46bff : 0xffffff), x, y, z);
+      m.lookAt(x + v.x, y + v.y, z + v.z);
+      temp(m, 0.3 + Math.random() * 0.3, (o, k, dt) => { o.position.addScaledVector(v, dt * (1 - k)); o.material.opacity = 1 - k; });
+    }
+  }
+  function flash(color, ms) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9998;background:' + color + ';transition:opacity ' + ms + 'ms';
+    document.body.appendChild(d);
+    requestAnimationFrame(() => requestAnimationFrame(() => { d.style.opacity = '0'; }));
+    setTimeout(() => d.remove(), ms + 100);
+  }
+  function letterbox(ms) {
+    for (const side of ['top', 'bottom']) {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;right:0;height:11vh;background:#000;pointer-events:none;z-index:9999;' + side + ':0';
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), ms);
+    }
+  }
+  function phantom(obj, x, y, z, ux, uz, mine) {
+    let t = 0, n = 0, posed = false, boomed = false;
+    hidden.push({ obj, t: 1.45 });
+    if (mine) { cine = { obj, t: 0, x, y, z, ux, uz }; letterbox(3000); }
+    ring(x, y, z, 5, 0x9b30ff, 1.4);
     acts.push((dt) => {
       t += dt;
-      while (n < 8 && t >= n * 0.13) {
+      while (n < 8 && t >= n * 0.16) {
         const a = n * 2.4, keep = { p: obj.position.clone(), r: obj.rotation.y, v: obj.visible };
-        obj.position.set(x + Math.sin(a) * 2.2, y, z + Math.cos(a) * 2.2); obj.rotation.y = a + Math.PI; obj.visible = true;
-        ghost(obj, 1.35 - t + 0.05, true);
+        obj.position.set(x + Math.sin(a) * 2.4, y, z + Math.cos(a) * 2.4); obj.rotation.y = a + Math.PI; obj.visible = true;
+        ghost(obj, 2.2 - t, true);
         obj.position.copy(keep.p); obj.rotation.y = keep.r; obj.visible = keep.v;
-        const cut = mesh(new THREE.TorusGeometry(2.2, 0.09, 4, 40, Math.PI * 1.2), glow(n % 2 ? 0xe9b8ff : 0x9b30ff), x, y + 1.4, z);
-        cut.rotation.set(Math.random() * 3, Math.random() * 6.3, Math.random() * 3);
-        temp(cut, 0.25, (m, k) => { m.scale.setScalar(0.6 + k * 0.8); m.material.opacity = 1 - k; });
+        streak(x, y + 1.3, z, 7, 0.7, Math.random() * 3.14, a, 0.28);
+        sparks(x, y + 1.3, z, 12);
         n++;
       }
-      if (t >= 1.35 && !boomed) {
-        boomed = true; shake = 0.6; shakeT = 0.5;
-        ring(x, y, z, 7, 0xb14cff, 0.6);
-        debris(x, y + 1, z, 40, 9, 0.18, 0x8a2be2);
-        temp(mesh(new THREE.SphereGeometry(1, 20, 12), glow(0xb14cff, 0.9), x, y + 1.2, z), 0.45, (m, k) => { m.scale.setScalar(1 + 4 * k); m.material.opacity = 0.9 * (1 - k); });
+      if (t >= 1.45 && !posed) { posed = true; streak(x, y + 1.4, z, 16, 0.5, 0.06, Math.atan2(ux, uz), 0.8); }
+      if (t >= 2.15 && !boomed) {
+        boomed = true; shake = 0.9; shakeT = 0.6;
+        if (mine) flash('rgba(180,110,255,0.75)', 450);
+        for (const roll of [0.75, -0.75]) streak(x, y + 1.6, z, 13, 1.5, roll, Math.atan2(ux, uz), 0.7);
+        for (const [r, l] of [[9, 0.8], [5, 0.55]]) ring(x, y, z, r, 0xb14cff, l);
+        sparks(x, y + 1.5, z, 70);
+        debris(x, y + 1, z, 30, 9, 0.16, 0x8a2be2);
+        temp(mesh(new THREE.CylinderGeometry(0.9, 1.4, 16, 24, 1, true), glow(0x9b30ff, 0.7), x, y + 8, z), 0.7, (m, k) => { m.scale.set(1 + k * 1.5, 1, 1 + k * 1.5); m.material.opacity = 0.7 * (1 - k); });
       }
       return !boomed;
     });
   }
+  function cinema(camera, c) {
+    const { x, y, z, ux, uz, t } = c;
+    if (t < 1.45) {   // 베는 동안: 맞는 몬스터를 돌아가며 보기
+      const a = Math.atan2(-ux, -uz) + t * 1.3, d = 7 - t * 1.2;
+      camera.position.set(x + Math.sin(a) * d, y + 2.8, z + Math.cos(a) * d);
+      camera.lookAt(x, y + 1.1, z);
+    } else {          // 마무리: 앞쪽 낮은 곳에서 → 나는 앞, 당한 몬스터는 뒤
+      const p = c.obj.position, push = (t - 1.45) * 0.35;
+      const py = Math.max(p.y, ground(p.x, p.z));
+      c.obj.rotation.y = Math.atan2(ux, uz);
+      const cx = p.x + ux * (3.6 - push) - uz * 1.7, cz = p.z + uz * (3.6 - push) + ux * 1.7;
+      camera.position.set(cx, Math.max(py + 0.7, ground(cx, cz) + 0.4), cz);
+      camera.lookAt((p.x + x) / 2, py + 1.5, (p.z + z) / 2);
+    }
+  }
 
   function update(dt) {
+    if (cine && (cine.t += dt) > 3) cine = null;
     for (let i = hidden.length - 1; i >= 0; i--) if ((hidden[i].t -= dt) <= 0) hidden.splice(i, 1);
     shakeT = Math.max(0, shakeT - dt);
     for (let i = acts.length - 1; i >= 0; i--) if (!acts[i](dt)) acts.splice(i, 1);
   }
   function before(camera, myObj) {
     add.set(0, 0, 0);
+    if (cine) { cine.back = [camera.position.clone(), camera.quaternion.clone(), cine.obj.rotation.y]; }
     for (const h of hidden) { h.was = h.obj.visible; h.obj.visible = false; }
     for (const a of acts) {
       if (!a.obj) continue;
@@ -207,10 +267,12 @@ export function createAwakenFx(scene, ground) {
       if (o === myObj) add.y = a.h * 0.85;
     }
     if (shakeT > 0) { const p = shake * shakeT / 0.9; add.x += (Math.random() - 0.5) * p; add.y += (Math.random() - 0.5) * p; add.z += (Math.random() - 0.5) * p; }
+    if (cine) cinema(camera, cine);
     camera.position.add(add);
   }
   function after(camera) {
     camera.position.sub(add);
+    if (cine && cine.back) { camera.position.copy(cine.back[0]); camera.quaternion.copy(cine.back[1]); cine.obj.rotation.y = cine.back[2]; }
     for (const h of hidden) h.obj.visible = h.was;
     while (undo.length) { const [o, p, rx, order] = undo.pop(); o.position.copy(p); o.rotation.x = rx; o.rotation.order = order; }
   }
