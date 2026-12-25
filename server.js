@@ -529,6 +529,10 @@ const inPyrInterior = (p) => !!pyrInt && p.spawned && Math.abs(p.y - pyrInt.Y) <
     } catch (e) {
       console.error('파라오 시스템 로드 실패 (파라오 없이 계속 진행):', e);
     }
+    try {
+      const sv = JSON.parse(require('fs').readFileSync(pyrSaveFile(), 'utf8'));
+      if (sv.permanent && Array.isArray(sv.slots)) { pyr.slots = sv.slots; pyr.state = 'risen'; pyr.temp = false; }
+    } catch (e) { /* 저장된 피라미드 없음 */ }
     pyrBroadcast();
     console.log('피라미드 (' + pyrSite.x + ', ' + pyrSite.z + '), 무덤 미라 ' + tombSim.mummies.length + '마리 배치 완료');
   } catch (e) {
@@ -536,12 +540,18 @@ const inPyrInterior = (p) => !!pyrInt && p.spawned && Math.abs(p.y - pyrInt.Y) <
   }
 })();
 // 피라미드를 처음 상태로 (머리 12개 비움 · 파라오는 관 속에서 다시 잠 · 소환 미라 정리). 안에 있던 사람은 화면이 알아서 밖으로 내보내요
+function pyrSaveFile() { return path.join(require('./accounts').DATA_DIR, 'pyramid.json'); }
+function pyrSave() {
+  try { const fs = require('fs'); fs.mkdirSync(path.dirname(pyrSaveFile()), { recursive: true }); fs.writeFileSync(pyrSaveFile(), JSON.stringify({ permanent: pyr.state !== 'idle' && !pyr.temp, slots: pyr.slots })); }
+  catch (e) { console.error('피라미드 저장 실패:', e); }
+}
 function pyrResetState() {
   pyr.slots = Array(pyr.slots.length).fill(''); pyr.state = 'idle'; pyr.riseAt = 0;
   pyr.temp = false; pyr.tempId = null; pyr.tempSeen = false;
   pha.state = 'sleep'; pha.at = 0;
   if (phaSim) phaSim.reset();
   if (tombSim) tombSim.clearTemp(Date.now());
+  pyrSave();
   pyrBroadcast();
 }
 setInterval(() => {   // 다 솟을 시간이 지나면 '다 솟음' + 박준우가 만든 임시 피라미드는 박준우가 나가면 바로 사라짐
@@ -611,7 +621,7 @@ function regenPlayers(dt) {
 const PLAYER_DEATH_MS = 3000;   // 쓰러진 뒤 시작 마을로 돌아가기까지(ms). 쓰러지는 모션 0.7초 + 누워 있는 시간 (몬스터와 비슷하게)
 function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 번쩍이지 않음 (모기·출혈처럼 자잘한 피해)
   const p = players.get(pid);
-  if (!p || p.dead || p.hp <= 0) return;
+  if (!p || p.dead || p.hp <= 0 || p.invulUntil > Date.now()) return;
   if (p.blessUntil > Date.now() && ITEMS_MOD && ITEMS_MOD.DESERT_BLESS) dmg *= ITEMS_MOD.DESERT_BLESS.TAKEN_MUL;   // 사막의 가호 중: 받는 피해 -30%
   p.hp = Math.max(0, p.hp - dmg);
   io.to(pid).emit('hp', { hp: p.hp, max: p.hpMax, q: quiet ? 1 : 0 });
@@ -830,7 +840,7 @@ const tallyOf = (p) => { const t = p.tally || (p.tally = {}); t.kill = t.kill ||
 const sendTally = (p) => io.to(p.id).emit('tally', tallyOf(p));
 function checkAwaken(p) {
   const IM = ITEMS_MOD, t = tallyOf(p);
-  const ready = { smash: t.use.smash >= 300 && t.smashBig && t.smashKill >= 50, fireball: t.use.fireball >= 300 && t.blindHit >= 30 && t.fbKill >= 50 };
+  const ready = { rush: t.use.rush >= 300 && t.rushKill >= 50 && t.rushOne >= 45, smash: t.use.smash >= 300 && t.smashBig && t.smashKill >= 50, fireball: t.use.fireball >= 300 && t.blindHit >= 30 && t.fbKill >= 50 };
   for (const [from, to] of Object.entries((IM && IM.AWAKEN) || {})) {
     if (!ready[from] || !p.learned.includes(from)) continue;
     p.learned[p.learned.indexOf(from)] = to;
@@ -838,6 +848,32 @@ function checkAwaken(p) {
     saveProfile(p); sendSkills(p);
     io.to(p.id).emit('awaken', { name: IM.SKILL_INFO[from].name });
   }
+}
+// 팬텀 일섬: 질주 중에는 지나간 길을 계속 판정하고, 처음 맞은 몬스터에게 연속 베기
+function phantomSwing(p, cx, cz, ry, half, halfL, mul, delay) {
+  const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+  p.skTag = 'phantom';
+  for (const sm of sims) sm.playerSquare(p, Date.now(), { cx, cz, ry, half, halfL, dmg: ARROW_BASE * mul, delay });
+  p.skTag = null;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const p of players.values()) {
+    const h = p.ph;
+    if (!h || h.state !== 'dash') continue;
+    if (p.dead || now > h.until) { p.ph = null; p.phUntil = now + 500; continue; }
+    const len = Math.hypot(p.x - h.x, p.z - h.z);
+    phantomSwing(p, (p.x + h.x) / 2, (p.z + h.z) / 2, Math.atan2(p.x - h.x, p.z - h.z), 1.6, len / 2 + 1.4, ITEMS_MOD.PHANTOM.SLASH_MUL, 0.01);
+    h.x = p.x; h.z = p.z;
+  }
+}, 60);
+function phantomContact(p, m) {
+  const PH = ITEMS_MOD.PHANTOM, x = m.x, z = m.z;
+  p.ph.state = 'slash';
+  p.invulUntil = Date.now() + 2600; p.phUntil = p.invulUntil;
+  for (let i = 1; i < 8; i++) phantomSwing(p, x, z, 0, 1.6, 1.6, PH.SLASH_MUL, i * 0.13);
+  phantomSwing(p, x, z, 0, 2.5, 2.5, PH.BURST_MUL, 1.35);
+  io.emit('phantom', { id: p.id, x, z });
 }
 const hitCb = (kind) => (pid, m, dmg, crit, tag) => {
   const pl = players.get(pid);
@@ -851,6 +887,17 @@ const hitCb = (kind) => (pid, m, dmg, crit, tag) => {
   const W = ITEMS_MOD && ITEMS_MOD.WEAK, tn = Date.now();
   if (W && m && m.hp > 0 && m.weakUntil > tn) m.hp -= dmg * (1 / W.MUL - 1);
   if (W && pl && m && m.hp > 0 && pl.job === 'mage' && pl.gear && pl.gear.weapon === 'skull_staff' && tn <= (pl.magicUntil || 0) && Math.random() < W.CHANCE) m.weakUntil = tn + W.SEC * 1000;
+  if (pl) {
+    const killed = m.hp <= 0, oneShot = killed && !m._hurt;
+    m._hurt = !killed;
+    if (tag === 'phantom' && pl.ph && pl.ph.state === 'dash') phantomContact(pl, m);
+    if (tag === 'rush' || tag === 'multishot') {
+      const t = tallyOf(pl);
+      if (killed) t[tag + 'Kill'] = (t[tag + 'Kill'] || 0) + 1;
+      if (oneShot) t[tag + 'One'] = (t[tag + 'One'] || 0) + 1;
+      if (killed) { checkAwaken(pl); sendTally(pl); }
+    }
+  }
   if (pl && (tag === 'smash' || tag === 'fireball')) {   // 각성 조건 기록
     const t = tallyOf(pl), killed = m.hp <= 0;
     if (tag === 'smash') { if (dmg >= 1500) t.smashBig = true; if (killed) t.smashKill = (t.smashKill || 0) + 1; }
@@ -1283,7 +1330,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id), IM = ITEMS_MOD;
     if (!p || p.dead || p.nick !== DEV_NICK || !IM || !IM.AWAKEN) return;
     const base = IM.JOB_FIRST_SKILL[p.job], up = IM.AWAKEN[base];
-    if (!up) { sendToast(p, '검사나 마법사만 각성할 수 있어요'); return; }
+    if (!up) { sendToast(p, '검사·마법사·도적만 각성할 수 있어요 (궁수는 준비 중)'); return; }
     const on = !(d && d.off), from = on ? base : up, to = on ? up : base;
     if (p.learned.includes(to)) return;
     const i = p.learned.indexOf(from);
@@ -1331,7 +1378,7 @@ io.on('connection', (socket) => {
       const dt = Math.max((now - p.t) / 1000, 0.016);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       // 서버 검증: 너무 빠르면 되돌림 (속도 배율 켜면 한도도 함께 증가)
-      if (d > MAX_SPEED * (1 + (p.moveSpd || 0)) * (p.fast ? FAST_MULT : 1) * dt + 1 + (now < (p.dashUntil || 0) ? 6 : 0) + (now < (p.rushUntil || 0) ? 12 : 0)) {   // 대쉬·돌진 직후 잠깐은 한도를 넉넉히
+      if (now >= (p.phUntil || 0) && d > MAX_SPEED * (1 + (p.moveSpd || 0)) * (p.fast ? FAST_MULT : 1) * dt + 1 + (now < (p.dashUntil || 0) ? 6 : 0) + (now < (p.rushUntil || 0) ? 12 : 0)) {   // 대쉬·돌진 직후 잠깐은 한도를 넉넉히
         socket.emit('correct', { x: p.x, y: p.y, z: p.z });
         return;
       }
@@ -1380,6 +1427,7 @@ io.on('connection', (socket) => {
     if (n >= pyr.slots.length) {
       pyr.state = 'rising'; pyr.riseAt = Date.now();
       pyr.temp = p.nick === DEV_NICK; pyr.tempId = pyr.temp ? p.id : null; pyr.tempSeen = false;   // 마지막 머리를 올린 사람이 박준우면 임시, 아니면 영구
+      pyrSave();
       if (pyr.temp) sendToast(p, '박준우 님이 만든 피라미드예요: 안에 들어갔다가 밖으로 나오면 사라져요');
     }
     pyrBroadcast();
@@ -1455,7 +1503,7 @@ io.on('connection', (socket) => {
   // 스킬 사용. 배운 스킬을 E·R·T 칸 어디에든 장착해서 써요. 쿨타임은 서버가 다시 검사하고, 피해는 서버가 범위 안의 몬스터 전부에게 확정
   //  - 휩쓸기·강타·내려찍기: 활이 아닌 무기를 들고 있어야 해요 / 다중 발사: 활을 들고 있어야 해요 / 파이어볼: 마나를 써요 / 돌진: 자세를 잡는 동안 서 있고 그 뒤 앞으로 순간 이동
   //  - 지팡이 공격력 보너스는 마나를 쓰는 스킬(파이어볼)에만 붙어요 (withSkillMult)
-  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless', 'final_slash', 'meteor'];
+  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless', 'final_slash', 'meteor', 'phantom'];
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
     if (!p || !d || !SKILL_IDS.includes(d.id)) return;
@@ -1495,6 +1543,14 @@ io.on('connection', (socket) => {
     if (now < (p.skillCd[d.id] || 0) - 300) return;   // 쿨타임 중 (네트워크 지연 0.3초는 봐줌)
     const cdMs = ((IM.SKILL_INFO[d.id] && IM.SKILL_INFO[d.id].cd) || 0) * 1000;
     const rnd1 = (v) => Math.round(v * 10) / 10;
+    if (d.id === 'phantom') {
+      const PH = IM.PHANTOM;
+      p.skillCd.phantom = now + PH.COOLDOWN * 1000;
+      p.ph = { state: 'dash', until: now + PH.DASH_MAX * 1000, x: p.x, z: p.z };
+      p.phUntil = now + (PH.DASH_MAX + 3) * 1000;
+      p.invulUntil = 0;
+      return;
+    }
     if (d.id === 'final_slash' || d.id === 'meteor') {
       const met = d.id === 'meteor', C = met ? IM.METEOR : IM.FINAL_SLASH;
       p.skillCd[d.id] = now + C.COOLDOWN * 1000;
