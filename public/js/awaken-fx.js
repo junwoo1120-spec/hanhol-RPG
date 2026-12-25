@@ -1,6 +1,31 @@
 // 각성 스킬 연출: 파이널 슬래쉬 · 메테오 드라이브 · 각성 글씨
 import * as THREE from 'three';
 
+let rockTex = null;
+function rockTextures() {   // 검게 탄 암석 + 갈라진 틈의 용암 (한 번만 그려요)
+  if (rockTex) return rockTex;
+  const W = 1024, H = 512, make = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
+  const [a, ga] = make(), [b, gb] = make(), R = Math.random;
+  ga.fillStyle = '#2b1a14'; ga.fillRect(0, 0, W, H);
+  gb.fillStyle = '#000'; gb.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) {
+    const s = 1 + R() * R() * 22, v = 15 + R() * 60;
+    ga.fillStyle = 'rgba(' + (v + 14 | 0) + ',' + (v | 0) + ',' + (v * 0.85 | 0) + ',0.5)';
+    ga.beginPath(); ga.arc(R() * W, R() * H, s, 0, 7); ga.fill();
+  }
+  for (let i = 0; i < 70; i++) {
+    let x = R() * W, y = R() * H, ang = R() * 7;
+    const pts = [[x, y]];
+    for (let j = 0; j < 14; j++) { ang += (R() - 0.5) * 1.4; x += Math.cos(ang) * 14; y += Math.sin(ang) * 14; pts.push([x, y]); }
+    for (const [g, w, color] of [[ga, 9, '#0d0503'], [ga, 3, '#ff6a12'], [gb, 14, 'rgba(150,20,0,0.35)'], [gb, 6, '#c93a05'], [gb, 2, '#ffd36b']]) {
+      g.lineWidth = w * (0.5 + (i % 4) * 0.3); g.strokeStyle = color; g.lineCap = 'round';
+      for (const off of [-W, 0, W]) { g.beginPath(); pts.forEach(([px, py], k) => (k ? g.lineTo(px + off, py) : g.moveTo(px + off, py))); g.stroke(); }
+    }
+  }
+  const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  return (rockTex = { map: tex(a), glow: tex(b) });
+}
+
 export function createAwakenFx(scene, ground) {
   const acts = [], undo = [], add = new THREE.Vector3();
   let shake = 0, shakeT = 0;
@@ -58,7 +83,7 @@ export function createAwakenFx(scene, ground) {
     ring(x, y, z, 7, 0xffd27a, 0.5);
     const act = (dt) => {
       t += dt;
-      const H = 36;
+      const H = 24;
       act.h = t < 0.8 ? H * (1 - (1 - t / 0.8) ** 3) : t < 1.15 ? H : t < 1.35 ? H * (1 - ((t - 1.15) / 0.2) ** 2) : 0;
       const f = Math.min(1, Math.max(0, (t - 0.65) / 0.45));
       act.flip = f < 1 ? f * f * (3 - 2 * f) * Math.PI * 2 : 0;
@@ -94,11 +119,12 @@ export function createAwakenFx(scene, ground) {
       scene.remove(circle); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); }
       return false;
     });
-    const g = new THREE.IcosahedronGeometry(6, 2), pos = g.attributes.position, v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); v.multiplyScalar(0.85 + Math.abs(Math.sin(v.x * 1.7 + v.y * 2.3 + v.z * 1.1)) * 0.3); pos.setXYZ(i, v.x, v.y, v.z); }
+    const tex = rockTextures();
+    const g = new THREE.SphereGeometry(6, 72, 54), pos = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); v.multiplyScalar(0.92 + 0.1 * Math.sin(v.x * 1.1 + v.y * 0.7) * Math.sin(v.y * 1.3 + v.z) + 0.06 * Math.sin(v.z * 2.9 + v.x * 2.1) + 0.03 * Math.sin(v.x * 6 + v.y * 5 + v.z * 7)); pos.setXYZ(i, v.x, v.y, v.z); }
     g.computeVertexNormals();
     let mt = -1.4, emit = 0;
-    const rock = mesh(g, new THREE.MeshStandardMaterial({ color: 0x3a1c12, emissive: 0xc2330a, emissiveIntensity: 0.55, flatShading: true }), x, y + 60, z);
+    const rock = mesh(g, new THREE.MeshStandardMaterial({ map: tex.map, emissive: 0xffffff, emissiveMap: tex.glow, emissiveIntensity: 1.5, bumpMap: tex.map, bumpScale: 0.6, roughness: 0.95 }), x, y + 60, z);
     const aura = mesh(new THREE.IcosahedronGeometry(8, 2), glow(0xff5a14, 0.35), x, y + 60, z);
     rock.visible = aura.visible = false;
     acts.push((dt) => {
@@ -119,12 +145,58 @@ export function createAwakenFx(scene, ground) {
     });
   }
 
+  // 보라색 잔상: 지금 자세를 복사해 남겨요
+  const hidden = [];
+  function ghost(obj, life = 0.45, burst = false) {
+    const mat = glow(0xa03cff, 0.45), c = obj.clone(true), drop = [];
+    c.traverse((o) => { if (o.isSprite || o.isLine || o.isPoints) drop.push(o); else if (o.isMesh) o.material = mat; });
+    for (const o of drop) o.removeFromParent();
+    scene.add(c);
+    const base = c.scale.clone();
+    let t = 0;
+    acts.push((dt) => {
+      t += dt;
+      const k = Math.min(1, t / life), boom = burst ? Math.max(0, (t - life + 0.25) / 0.25) : 0;
+      c.scale.copy(base).multiplyScalar(1 + boom * 0.9);
+      mat.opacity = burst ? 0.55 * (1 - boom * 0.9) : 0.45 * (1 - k);
+      if (t < life) return true;
+      scene.remove(c); mat.dispose();
+      return false;
+    });
+  }
+  function phantom(obj, x, y, z) {
+    let t = 0, n = 0, boomed = false;
+    hidden.push({ obj, t: 1.4 });
+    acts.push((dt) => {
+      t += dt;
+      while (n < 8 && t >= n * 0.13) {
+        const a = n * 2.4, keep = { p: obj.position.clone(), r: obj.rotation.y, v: obj.visible };
+        obj.position.set(x + Math.sin(a) * 2.2, y, z + Math.cos(a) * 2.2); obj.rotation.y = a + Math.PI; obj.visible = true;
+        ghost(obj, 1.35 - t + 0.05, true);
+        obj.position.copy(keep.p); obj.rotation.y = keep.r; obj.visible = keep.v;
+        const cut = mesh(new THREE.TorusGeometry(2.2, 0.09, 4, 40, Math.PI * 1.2), glow(n % 2 ? 0xe9b8ff : 0x9b30ff), x, y + 1.4, z);
+        cut.rotation.set(Math.random() * 3, Math.random() * 6.3, Math.random() * 3);
+        temp(cut, 0.25, (m, k) => { m.scale.setScalar(0.6 + k * 0.8); m.material.opacity = 1 - k; });
+        n++;
+      }
+      if (t >= 1.35 && !boomed) {
+        boomed = true; shake = 0.6; shakeT = 0.5;
+        ring(x, y, z, 7, 0xb14cff, 0.6);
+        debris(x, y + 1, z, 40, 9, 0.18, 0x8a2be2);
+        temp(mesh(new THREE.SphereGeometry(1, 20, 12), glow(0xb14cff, 0.9), x, y + 1.2, z), 0.45, (m, k) => { m.scale.setScalar(1 + 4 * k); m.material.opacity = 0.9 * (1 - k); });
+      }
+      return !boomed;
+    });
+  }
+
   function update(dt) {
+    for (let i = hidden.length - 1; i >= 0; i--) if ((hidden[i].t -= dt) <= 0) hidden.splice(i, 1);
     shakeT = Math.max(0, shakeT - dt);
     for (let i = acts.length - 1; i >= 0; i--) if (!acts[i](dt)) acts.splice(i, 1);
   }
   function before(camera, myObj) {
     add.set(0, 0, 0);
+    for (const h of hidden) { h.was = h.obj.visible; h.obj.visible = false; }
     for (const a of acts) {
       if (!a.obj) continue;
       const o = a.obj, s = Math.sin(a.flip) * 1.2;
@@ -139,9 +211,10 @@ export function createAwakenFx(scene, ground) {
   }
   function after(camera) {
     camera.position.sub(add);
+    for (const h of hidden) h.obj.visible = h.was;
     while (undo.length) { const [o, p, rx, order] = undo.pop(); o.position.copy(p); o.rotation.x = rx; o.rotation.order = order; }
   }
-  return { finalSlash, meteor, update, before, after };
+  return { finalSlash, meteor, ghost, phantom, update, before, after };
 }
 
 // 픽셀 글씨 알림 (작은 캔버스에 그린 뒤 크게 확대)
