@@ -3693,10 +3693,13 @@ body.tw-open .toast{z-index:90}
     const remote = d && remotes.get(d.id), mine = d && d.id === socket.id;
     const obj = mine ? myAvatar : remote && remote.g;
     if (!obj) return;
-    if (awakenFx) awakenFx.phantom(obj, d.x, groundAt(d.x, d.z), d.z);
+    if (awakenFx) {
+      const ax = d.x - obj.position.x, az = d.z - obj.position.z, al = Math.hypot(ax, az) || 1;
+      awakenFx.phantom(obj, d.x, groundAt(d.x, d.z), d.z, ax / al, az / al, mine);
+    }
     if (!mine) { setTimeout(() => startWeaponSkill(remote.g.userData.rig, 'pose', true), 1400); return; }
     const dx = d.x - me.x, dz = d.z - me.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-    ph = null; rushWind = 2.4;
+    ph = null; rushWind = 3.1;
     setTimeout(() => {
       if (dead || held) return;
       // 몬스터 뒤로 (벽 충돌 검사를 하는 대쉬로 이동) → 등 돌리고 1초 포즈
@@ -4391,7 +4394,7 @@ body.tw-open .toast{z-index:90}
           const cc2 = pyr.layout.collide(nx, nz, CRd);   // 피라미드 안: 미로 벽·기둥
           nx = cc2.x; nz = cc2.z;
         } else if (!fast) {
-          const cc = nature.collide(nx, nz, CRd);
+          const cc = rushWind > 0 ? { x: nx, z: nz } : nature.collide(nx, nz, CRd);
           const bc = collideBuildings(cc.x, cc.z, CRd, me.y);
           nx = bc.x; nz = bc.z;
           if (pyr) { const pc = pyr.collide(nx, nz, CRd); nx = pc.x; nz = pc.z; }   // 솟은 피라미드는 통과 못 해요
@@ -4420,8 +4423,11 @@ body.tw-open .toast{z-index:90}
       const dirX = mx / len;
       const dirZ = mz / len;
 
-      let px = me.x + dirX * speed * dt;
-      let pz = me.z + dirZ * speed * dt;
+      const steps = ph ? Math.max(1, Math.ceil(speed * dt / 0.35)) : 1;
+      let px = me.x, pz = me.z;
+      for (let s = 0; s < steps; s++) {
+      px += dirX * speed * dt / steps;
+      pz += dirZ * speed * dt / steps;
 
       // 원형 활동 범위 제한
       const pr = Math.hypot(px, pz);
@@ -4442,10 +4448,11 @@ body.tw-open .toast{z-index:90}
         const cc2 = pyr.layout.collide(px, pz, CR);   // 피라미드 안: 미로 벽·기둥
         px = cc2.x; pz = cc2.z;
       } else if (!fast) {
-        const cc = nature.collide(px, pz, CR);
+        const cc = ph ? { x: px, z: pz } : nature.collide(px, pz, CR);   // 팬텀 일섬 질주 중엔 바위·나무에 안 걸려요
         const bc = collideBuildings(cc.x, cc.z, CR, me.y);
         px = bc.x; pz = bc.z;
         if (pyr) { const pc = pyr.collide(px, pz, CR); px = pc.x; pz = pc.z; }   // 솟은 피라미드는 통과 못 해요
+      }
       }
 
       moved = Math.hypot(px - me.x, pz - me.z);
