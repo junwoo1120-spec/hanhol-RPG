@@ -870,9 +870,9 @@ setInterval(() => {
 function phantomContact(p, m) {
   const PH = ITEMS_MOD.PHANTOM, x = m.x, z = m.z;
   p.ph.state = 'slash';
-  p.invulUntil = Date.now() + 2600; p.phUntil = p.invulUntil;
+  p.invulUntil = Date.now() + 3300; p.phUntil = p.invulUntil;
   for (let i = 1; i < 8; i++) phantomSwing(p, x, z, 0, 1.6, 1.6, PH.SLASH_MUL, i * 0.13);
-  phantomSwing(p, x, z, 0, 2.5, 2.5, PH.BURST_MUL, 1.35);
+  phantomSwing(p, x, z, 0, 2.5, 2.5, PH.BURST_MUL, 2.15);
   io.emit('phantom', { id: p.id, x, z });
 }
 const hitCb = (kind) => (pid, m, dmg, crit, tag) => {
