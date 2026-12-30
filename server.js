@@ -203,7 +203,7 @@ let ITEMS_MOD = null;
 // 경험치·골드: 숫자가 아니면 0, 음수는 0, 상한 초과는 상한으로 잘라서(정수) 저장·복구해요
 const EXP_MAX = 1e12, GOLD_MAX = 1e12;
 const cleanNum = (v, max) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
-const MAX_LEVEL = 200;   // 만렙 (예전 100 → 200)
+const MAX_LEVEL = 300;   // 만렙 (예전 100 → 200 → 300)
 const STAT_REF_LEVEL = 100;   // 스탯 1포인트당 효과(DEX 이동 속도·LUK 드랍 확률)를 정할 때 기준으로 삼는 레벨. 만렙을 올려도 이미 찍은 스탯의 효과가 안 바뀌게 100 으로 고정해요
 const expNeed = (lv) => { lv = Math.max(1, lv); return (10 + 5 * lv) * (10 + lv); };   // 레벨 N 에서 다음 레벨까지 필요한 경험치 (화면 main.js 의 expNeed 와 같은 공식이어야 해요)
 // 경험치가 다 차면 레벨이 올라가요 (남은 경험치는 다음 레벨로 이월, 한 번에 여러 레벨도 가능)
