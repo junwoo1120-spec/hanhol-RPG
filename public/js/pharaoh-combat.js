@@ -11,7 +11,7 @@ const SKILL_NAME = { 1: PHARAOH.VORTEX.NAME, 2: '사막의 가호', 3: PHARAOH.S
 
 export function createPharaohCombat({ socket, getPyr, getNick }) {
   let snap = [], dmgRows = [];
-  let vortGroup = null, floorY = -600;
+  let floorY = -600, stormCast = null, stormLead = 0;
 
   // ───────── 체력바 (화면 위, 빨간색) ─────────
   const el = (css, html = '') => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;pointer-events:none;' + css; d.innerHTML = html; document.body.appendChild(d); return d; };
@@ -80,11 +80,86 @@ export function createPharaohCombat({ socket, getPyr, getNick }) {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(PHARAOH.VORTEX.RADIUS, 36), new THREE.MeshBasicMaterial({ color: 0x8a5a20, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; g.add(disc);
-    g.userData = { layers, pts, seed, pos, pg, t: Math.random() * 10, k: 0, x: 0, z: 0, init: false };
+    const spirals = [];   // 빛나는 모래 띠 3줄
+    for (let s = 0; s < 3; s++) {
+      const line = [];
+      for (let i = 0; i <= 90; i++) { const h = i / 90, a = s * 2.094 + h * 12, r = V_R0 + (V_R1 - V_R0) * h + 0.15; line.push(new THREE.Vector3(Math.cos(a) * r, h * V_H, Math.sin(a) * r)); }
+      const sp = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 120, 0.07, 4, false), new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      sp.frustumCulled = false; sp.renderOrder = 6; g.add(sp); spirals.push(sp);
+    }
+    const rocks = [];   // 휘말려 도는 돌
+    for (let i = 0; i < 9; i++) {
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 + Math.random() * 0.22, 0), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x8a6a3c : 0x6a4c28, transparent: true, fog: false }));
+      r.userData = { a: Math.random() * 6.283, h: Math.random(), s: 0.6 + Math.random() }; r.frustumCulled = false; g.add(r); rocks.push(r);
+    }
+    const dusts = [];   // 밑동과 꼭대기의 뭉게 흙먼지
+    for (let i = 0; i < 10; i++) {
+      const top = i >= 6, d = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: top ? 0xc89a58 : 0xe0bc7c, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      d.userData = { a: (i / (top ? 4 : 6)) * 6.283, top, size: top ? 4.6 : 3.2 }; d.renderOrder = 6; g.add(d); dusts.push(d);
+    }
+    g.userData = { layers, pts, seed, pos, pg, spirals, rocks, dusts, t: Math.random() * 10, k: 0, x: 0, z: 0, init: false };
     g.visible = false;
     return g;
   }
   const vorts = [makeVortex(), makeVortex(), makeVortex()];
+
+  // ───────── 모래 폭풍: 소용돌이 스킬 동안 파라오의 방 전체에 몰아쳐요 (모양만, 피해는 소용돌이만) ─────────
+  const storm = (() => {
+    const group = new THREE.Group();
+    const N = 700, pos = new Float32Array(N * 6), col = new Float32Array(N * 6), seeds = [];
+    for (let i = 0; i < N; i++) {
+      seeds.push({ a: Math.random() * 6.283, r: 0.08 + Math.random() * 0.98, h: Math.random() ** 1.5, s: 0.7 + Math.random() * 0.8, len: 0.8 + Math.random() * 2.4 });
+      const c = new THREE.Color().setHSL(0.09 + Math.random() * 0.04, 0.7, 0.5 + Math.random() * 0.3);
+      col.set([c.r, c.g, c.b, c.r * 0.25, c.g * 0.25, c.b * 0.25], i * 6);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    lines.frustumCulled = false; group.add(lines);
+    const clouds = [];
+    for (let i = 0; i < 24; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: i % 3 ? 0xcf9f5c : 0xa87838, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      s.userData = { a: (i / 24) * 6.283 + Math.random(), r: 0.35 + Math.random() * 0.65, h: 1 + Math.random() * 7, size: 6 + Math.random() * 6 };
+      s.renderOrder = 4; group.add(s); clouds.push(s);
+    }
+    const wave = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+    wave.rotation.x = -Math.PI / 2; wave.frustumCulled = false; group.add(wave);
+    group.visible = false;
+    return { group, seeds, pos, geo, lines, clouds, wave, k: 0, t: 0, waveT: 9, on: false };
+  })();
+  const haze = el('inset:0;z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(214,166,92,.08) 30%,rgba(190,136,62,.55) 72%,rgba(120,80,30,.82) 100%);');
+  function updateStorm(dt, pyr, active) {
+    const room = pyr && pyr.layout && pyr.layout.room, root = pyr && pyr.inner;
+    if (room && root) {
+      if (storm.group.parent !== root) root.add(storm.group);
+      storm.group.position.set(room.x, floorY, room.z);
+    }
+    if (active && !storm.on && snap.length) { storm.waveT = 0; storm.waveX = snap[0]; storm.waveZ = snap[1]; }
+    storm.on = active;
+    storm.k += ((active ? 1 : 0) - storm.k) * Math.min(1, dt * (active ? 1.8 : 1.2));
+    const k = storm.k;
+    haze.style.opacity = k < 0.01 || !snap.length ? '0' : (k * (0.8 + 0.2 * Math.sin(storm.t * 3.1))).toFixed(2);
+    storm.group.visible = !!(room && root) && k > 0.01;
+    if (!storm.group.visible) return;
+    storm.t += dt; storm.waveT += dt;
+    const R = room.half;
+    for (let i = 0; i < storm.seeds.length; i++) {
+      const s = storm.seeds[i], r = s.r * R;
+      s.a += dt * s.s * (16 / (r + 5));
+      const y = 0.2 + s.h * 12 + Math.sin(storm.t * 3 + i) * 0.35, tail = s.a - s.len / Math.max(r, 2);
+      storm.pos.set([Math.cos(s.a) * r, y, Math.sin(s.a) * r, Math.cos(tail) * r, y - 0.2, Math.sin(tail) * r], i * 6);
+    }
+    storm.geo.attributes.position.needsUpdate = true;
+    storm.lines.material.opacity = 0.85 * k;
+    for (const c of storm.clouds) {
+      const d = c.userData; d.a += dt * (0.9 - d.r * 0.4);
+      c.position.set(Math.cos(d.a) * d.r * R, d.h + Math.sin(storm.t + d.a * 3) * 0.6, Math.sin(d.a) * d.r * R);
+      c.scale.set(d.size, d.size * 0.6, 1); c.material.opacity = 0.26 * k;
+    }
+    const w = storm.waveT / 0.9;
+    storm.wave.visible = w < 1;
+    if (w < 1) { storm.wave.position.set(storm.waveX - room.x, 0.25, storm.waveZ - room.z); storm.wave.scale.setScalar(0.5 + R * 1.2 * Math.sqrt(w)); storm.wave.material.opacity = 0.9 * (1 - w); }
+  }
 
   // ───────── 미라 소환 자리: 바닥이 갈라지며 금빛이 새어 나오다가 모래가 솟구쳐요 ─────────
   const crackTex = (() => {
@@ -164,7 +239,25 @@ export function createPharaohCombat({ socket, getPyr, getNick }) {
       }
       u.pg.attributes.position.needsUpdate = true;
       u.pts.material.opacity = u.k;
+      u.spirals.forEach((sp, j) => { sp.rotation.y -= dt * 7; sp.material.opacity = (0.45 + 0.3 * Math.sin(u.t * 9 + j * 2)) * u.k; });
+      for (const r of u.rocks) {
+        const d = r.userData; d.h = (d.h + dt * 0.22 * d.s) % 1; d.a += dt * (3.5 + d.s * 2);
+        const rr = V_R0 + (V_R1 - V_R0) * d.h + 0.7;
+        r.position.set(Math.cos(d.a) * rr, 0.3 + d.h * V_H, Math.sin(d.a) * rr); r.rotation.x += dt * 6; r.rotation.z += dt * 4; r.material.opacity = u.k;
+      }
+      for (const s of u.dusts) {
+        const d = s.userData; d.a += dt * (d.top ? 1.6 : 2.6);
+        const rr = d.top ? 2.2 : 1.8;
+        s.position.set(Math.cos(d.a) * rr, d.top ? V_H - 0.3 : 0.8, Math.sin(d.a) * rr);
+        s.scale.set(d.size * (1 + 0.15 * Math.sin(u.t * 4 + d.a)), d.size * 0.7, 1); s.material.opacity = (d.top ? 0.5 : 0.65) * u.k;
+      }
     }
+
+    // 모래 폭풍: 소용돌이를 시전하는 순간부터 소용돌이가 사라질 때까지
+    if (snap.length && snap[7] !== stormCast) { if (stormCast !== null && snap[8] === 1) stormLead = 1.6; stormCast = snap[7]; }
+    if (!snap.length) { stormCast = null; stormLead = 0; }
+    if (stormLead > 0) stormLead -= dt;
+    updateStorm(dt, pyr, snap.length > 0 && snap[3] !== 3 && !snap[12] && (list.length > 0 || stormLead > 0));
 
     // 갈라진 땅
     for (let i = cracks.length - 1; i >= 0; i--) {
