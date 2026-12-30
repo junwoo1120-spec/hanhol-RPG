@@ -46,7 +46,7 @@ export const MULTISHOT = {    // 궁수 '다중 발사': 화살 3발을 한꺼�
   DAMAGE: 8, COOLDOWN: 6, COUNT: 3, SPREAD_DEG: 9,   // 가운데 화살은 정면, 양옆 화살은 이 각도만큼 벌어져요
   LAUNCH: 0.2,                // 모션이 시작되고 화살이 손을 떠날 때까지(초)
 };
-export const DESERT_BLESS = {   // 모든 직업(마법사 제외)이 쓰는 버프 스킬 '사막의 가호' (미라의 스킬을 책으로 익힌 것). 서버와 화면이 같이 읽어요
+export const DESERT_BLESS = {   // 모든 직업이 쓰는 버프 스킬 '사막의 가호' (미라의 스킬을 책으로 익힌 것). 서버와 화면이 같이 읽어요
   DURATION: 5,       // 지속 시간(초)
   COOLDOWN: 25,      // 쿨타임(초)
   TAKEN_MUL: 0.7,    // 버프 중 받는 피해 배율 (-30%)
@@ -197,7 +197,7 @@ export const ITEMS = {
   // ----- 사막 미라 드랍 (LOOT.mummy) -----
   bandage: { name: '붕대', kind: 'material', icon: '🩹', img: '/ui/items/bandage.png', label: '재료', desc: '미라의 몸을 칭칭 감고 있던 낡은 붕대입니다.<br>모래먼지가 잔뜩 묻어 있어요.' },
   mummy_head: { name: '미라 머리', kind: 'material', icon: '🧟', img: '/ui/items/mummy_head.png', label: '재료', desc: '붕대로 칭칭 감긴 미라의 머리입니다.<br>사막 한가운데 꽂힌 불 없는 횃불 막대기에 올릴 수 있을 것 같아요...' },
-  book_desert_bless: { name: '스킬북: 사막의 가호', kind: 'skillbook', skill: 'desert_bless', icon: '📒', label: '스킬북', desc: '미라의 기술 \'사막의 가호\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(마법사는 배울 수 없어요 · 이미 배운 스킬이면 배울 수 없어요)</span>' },
+  book_desert_bless: { name: '스킬북: 사막의 가호', kind: 'skillbook', skill: 'desert_bless', icon: '📒', label: '스킬북', desc: '미라의 기술 \'사막의 가호\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.<br><span style="color:#7a5a30">(마법사를 포함한 모든 직업이 배울 수 있어요 · 이미 배운 스킬이면 배울 수 없어요)</span>' },
   // ----- 피라미드 파라오 드랍 (LOOT.pharaoh) -----
   pharaoh_mask: { name: '파라오 가면', kind: 'gear', slot: 'head', hpPct: 0.4, stack: false, icon: '🎭', label: '가면', note: '쓰면 얼굴에 황금 파라오 가면이 보여요.<br>최대 체력이 40% 늘어나요.', desc: '파랑·금 줄무늬 두건이 달린 황금 파라오 가면입니다.<br>붉은 보석 눈이 어둠 속에서도 빛나요.<br><br><b>· 착용 시 최대 체력 +40%</b>' },   // 능력치(체력 +40%)는 정해 주신 값이 없어서 임의로 잡았어요 — hpPct 만 고치면 돼요
   sand: { name: '모래', kind: 'material', icon: '⏳', label: '재료', desc: '피라미드 깊은 곳에서 얻은 고운 금빛 모래입니다.<br>손에 쥐면 스르르 흘러내려요.' },
