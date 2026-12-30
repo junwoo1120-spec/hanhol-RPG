@@ -529,10 +529,8 @@ const inPyrInterior = (p) => !!pyrInt && p.spawned && Math.abs(p.y - pyrInt.Y) <
     } catch (e) {
       console.error('파라오 시스템 로드 실패 (파라오 없이 계속 진행):', e);
     }
-    try {
-      const sv = JSON.parse(require('fs').readFileSync(pyrSaveFile(), 'utf8'));
-      if (sv.permanent && Array.isArray(sv.slots)) { pyr.slots = sv.slots; pyr.state = 'risen'; pyr.temp = false; }
-    } catch (e) { /* 저장된 피라미드 없음 */ }
+    // 피라미드는 영구: 서버를 다시 켜거나 재배포해도 항상 솟아 있어요
+    pyr.slots = Array(pyr.slots.length).fill('d'); pyr.state = 'risen'; pyr.riseAt = 0; pyr.temp = false;
     pyrBroadcast();
     console.log('피라미드 (' + pyrSite.x + ', ' + pyrSite.z + '), 무덤 미라 ' + tombSim.mummies.length + '마리 배치 완료');
   } catch (e) {
@@ -686,7 +684,7 @@ function switchJobWeapons(p, newJob) {
   if (returned.length) msg += ' 맡겨 둔 대장간 무기(' + names(returned) + ')를 돌려받았어요!';
   return msg;
 }
-const skillDenyMsg = (job, id) => (id === 'desert_bless' ? '마법사는 사막의 가호를 쓸 수 없어요' : job === 'mage' ? '마법사는 검 스킬(휩쓸기·내려찍기)을 쓸 수 없어요' : job === 'warrior' ? '검사는 마법 스킬을 쓸 수 없어요' : '이 직업은 쓸 수 없는 스킬이에요');
+const skillDenyMsg = (job, id) => (job === 'mage' ? '마법사는 검 스킬(휩쓸기·내려찍기)을 쓸 수 없어요' : job === 'warrior' ? '검사는 마법 스킬을 쓸 수 없어요' : '이 직업은 쓸 수 없는 스킬이에요');
 // 전직(또는 접속)할 때: 새 직업이 못 쓰는 스킬은 잃고(맡겨 둠), 그 스킬의 직업으로 다시 전직하면 돌려받아요
 function switchJobSkills(p, newJob) {
   const IM = ITEMS_MOD;
@@ -1426,9 +1424,8 @@ io.on('connection', (socket) => {
     const n = pyr.slots.filter(Boolean).length;
     if (n >= pyr.slots.length) {
       pyr.state = 'rising'; pyr.riseAt = Date.now();
-      pyr.temp = p.nick === DEV_NICK; pyr.tempId = pyr.temp ? p.id : null; pyr.tempSeen = false;   // 마지막 머리를 올린 사람이 박준우면 임시, 아니면 영구
+      pyr.temp = false; pyr.tempId = null; pyr.tempSeen = false;   // 누가 만들어도 영구
       pyrSave();
-      if (pyr.temp) sendToast(p, '박준우 님이 만든 피라미드예요: 안에 들어갔다가 밖으로 나오면 사라져요');
     }
     pyrBroadcast();
     io.emit('toast', { msg: p.nick + ' 님이 미라 머리를 올렸습니다 (' + n + '/' + pyr.slots.length + ')' });
@@ -1450,7 +1447,7 @@ io.on('connection', (socket) => {
     if (!p || p.nick !== DEV_NICK || !pyrSite || !d) return;
     if (d.act === 'heads') { if (addItem(p, PYR_L.PYRAMID.HEAD_ITEM, 12)) { sendInv(p); io.to(p.id).emit('loot', { items: [{ id: PYR_L.PYRAMID.HEAD_ITEM, n: 12 }] }); } }
     else if (d.act === 'reset') pyrResetState();
-    else if (d.act === 'open') { pyr.slots = Array(pyr.slots.length).fill('d'); pyr.state = 'rising'; pyr.riseAt = Date.now(); pyr.temp = true; pyr.tempId = p.id; pyr.tempSeen = false; pyrBroadcast(); }   // 개발자가 연 피라미드는 임시(박준우가 나가면 사라짐)   // 머리 없이 바로 솟게 (컷씬 시험)
+    else if (d.act === 'open') { pyr.slots = Array(pyr.slots.length).fill('d'); pyr.state = 'rising'; pyr.riseAt = Date.now(); pyr.temp = false; pyr.tempId = null; pyr.tempSeen = false; pyrBroadcast(); }   // 머리 없이 바로 솟게 (컷씬 시험)
     else if (d.act === 'rewake') { pha.state = 'sleep'; pha.at = 0; if (phaSim) phaSim.reset(); if (tombSim) tombSim.clearTemp(Date.now()); pyrBroadcast(); }   // 파라오만 다시 관 속으로 (등장 컷씬 시험)
   });
 
@@ -2144,7 +2141,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0) | (p.job === 'rogue' ? 16384 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
