@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=15';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=16';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -1171,6 +1171,11 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let arrowFx = null;   // 활로 쏜 화살 (피해는 서버, 여기는 모양만)
   let arrowRange = null;   // 서버가 알려 준 화살 날아갈 거리 (가장 가까운 목표까지)
   let orbFx = null;   // 마법사 마나 구체 (피해는 서버, 여기는 모양만)
+  // 이펙트는 전부 이 통로로 장면에 넣어요 → 동굴·피라미드 안에서 그릴 때도 숨겨지지 않아요
+  const fxScene = {
+    add: (...objs) => { for (const o of objs) { o.userData.keepInCave = true; scene.add(o); } },
+    remove: (...objs) => scene.remove(...objs),
+  };
   try { orbFx = createManaOrbFx(scene); } catch (err) { console.error('마나 구체 연출 로드 오류 (구체 모양만 끕니다):', err); }
   try { arrowFx = createArrowFx(scene); } catch (err) { console.error('화살 연출 로드 오류 (화살 모양만 끕니다):', err); }
   setWeaponHandlers(myRig, {
@@ -3428,6 +3433,7 @@ body.tw-open .toast{z-index:90}
 
       if (remote.gm !== p.gm) { remote.gm = p.gm; setOutfit(remote.g, { armor: !!(p.gm & 1), pants: !!(p.gm & 2), mask: !!(p.gm & 4096) }); setWeaponKind(remote.g.userData.rig, (() => { const wid = WEAPON_IDS[((p.gm & 4095) >> 2) - 1]; return (wid && ITEMS[wid] && ITEMS[wid].weapon) || 'wooden_sword'; })()); }   // 다른 플레이어가 입은 옷
       remote.eq = !!p.eq;
+      remote.g.userData.ninja = !!(p.gm & 16384) && !p.dead;
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
       remote.nick = p.nick || '플레이어';
@@ -3498,23 +3504,36 @@ body.tw-open .toast{z-index:90}
     }
     if (refreshSkillBar) refreshSkillBar();
   }
+  // 지금 있는 곳의 바닥 높이 (피라미드·동굴 안에서는 그 안쪽 바닥)
+  const floorY = (x, z) => (curPyr && pyr) ? pyr.layout.Y : (curCave && cave) ? cave.layout.floorAt(x, z) : T.height(x, z);
+  const fxT = Object.assign(Object.create(T), { height: floorY });
+  const fxInside = {
+    headroom: (x, z) => {   // 천장까지 남은 높이 (밖이면 무한)
+      const l = (curPyr && pyr) ? pyr.layout : (curCave && cave) ? cave.layout : null;
+      return l && l.ceilAt ? l.ceilAt(x, z) - l.floorAt(x, z) : Infinity;
+    },
+    clamp: (x, y, z) => {
+      const l = (curPyr && pyr) ? pyr.layout : (curCave && cave) ? cave.layout : null;
+      return l ? l.clampCamera(x, y, z) : null;
+    },
+  };
   let awakenMod = null, awakenFx = null, tally = { kill: {}, use: {} };
-  import('./awaken-fx.js').then((m) => { awakenMod = m; awakenFx = m.createAwakenFx(scene, groundAt); }).catch((err) => console.error('각성 이펙트 로드 실패:', err));
+  import('./awaken-fx.js').then((m) => { awakenMod = m; awakenFx = m.createAwakenFx(fxScene, floorY, fxInside); }).catch((err) => console.error('각성 이펙트 로드 실패:', err));
   let slamFxMine = null, slamFxRemote = null;   // 내려찍기 연출 (노란 네모 + 땅 조각). 남의 것은 따로
   import('./slam-fx.js')
     .then((m) => {
       const o = { size: SLAM.SIZE, telegraph: SLAM.DELAY, colors: { fill: 0xffc21a, inner: 0xffe36a, edge: 0xffd23a }, ground: groundAt };
-      slamFxMine = m.createSlamFx(scene, T, o);
-      slamFxRemote = m.createSlamFx(scene, T, o);
+      slamFxMine = m.createSlamFx(fxScene, fxT, o);
+      slamFxRemote = m.createSlamFx(fxScene, fxT, o);
     })
     .catch((err) => console.error('내려찍기 이펙트 로드 실패:', err));
   let mobFx = null;   // 몬스터 나약함(검은 기운)·실명(노란 빛) 표시 + 마법사 광휘 스킬 연출
   import('./mob-status-fx.js')
-    .then((m) => { mobFx = m.createMobStatusFx(scene, T, socket, { charge: RADIANCE.CHARGE, range: RADIANCE.RANGE }); })
+    .then((m) => { mobFx = m.createMobStatusFx(fxScene, fxT, socket, { charge: RADIANCE.CHARGE, range: RADIANCE.RANGE }); })
     .catch((err) => console.error('몬스터 상태이상 이펙트 로드 실패:', err));
   let skillFx = null;   // (이름 주의: 게임 루프 안에 fx 라는 다른 변수가 있어서 skillFx 로 씀)
   import('./skill-fx.js')
-    .then((m) => { skillFx = m.createSkillFx(scene); })
+    .then((m) => { skillFx = m.createSkillFx(fxScene); })
     .catch((err) => console.error('스킬 이펙트 로드 실패:', err));
 
   // ---------- 직업 ----------
@@ -3526,11 +3545,11 @@ body.tw-open .toast{z-index:90}
   // 직업 기본 스킬 이펙트 (강타·파이어볼·돌진)
   let jobSkillFx = null;
   import('./job-skill-fx.js')
-    .then((m) => { jobSkillFx = m.createJobSkillFx(scene); })
+    .then((m) => { jobSkillFx = m.createJobSkillFx(fxScene); })
     .catch((err) => console.error('직업 스킬 이펙트 로드 실패:', err));
   let jobFx = null;
   import('./job-fx.js')
-    .then((m) => { jobFx = m.createJobFx(scene, T); })
+    .then((m) => { jobFx = m.createJobFx(fxScene, fxT); })
     .catch((err) => console.error('직업 스킬 이펙트 로드 실패:', err));
   socket.on('jobfx', (d) => {   // 다른 플레이어의 직업 스킬 (이펙트)
     const remote = d && remotes.get(d.id);
@@ -3604,7 +3623,7 @@ body.tw-open .toast{z-index:90}
     if (uiOpen || dead || held || rushWind > 0 || ph) return;
     if (key === 'Q') { startDash(); return; }   // 대쉬는 검이 없어도 됨
     if (!def.id) { toast('비어 있는 스킬 칸이에요'); return; }
-    if (!skillAllowed(myJob, def.id)) { toast(def.id === 'desert_bless' ? '마법사는 사막의 가호를 쓸 수 없어요' : (SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요')); return; }
+    if (!skillAllowed(myJob, def.id)) { toast(SK_DENY[myJob] || '지금 직업으로는 쓸 수 없는 스킬이에요'); return; }
     if (def.id === 'desert_bless') {   // 사막의 가호: 무기를 안 들어도, 활을 들어도 쓸 수 있는 버프 (효과·모래 회오리는 서버가 알려줘요)
       if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
       skillReadyAt[def.id] = performance.now() + def.cd * 1000;
@@ -3695,18 +3714,18 @@ body.tw-open .toast{z-index:90}
     if (!obj) return;
     if (awakenFx) {
       const ax = d.x - obj.position.x, az = d.z - obj.position.z, al = Math.hypot(ax, az) || 1;
-      awakenFx.phantom(obj, d.x, groundAt(d.x, d.z), d.z, ax / al, az / al, mine);
+      awakenFx.phantom(obj, d.x, floorY(d.x, d.z), d.z, ax / al, az / al, mine);
     }
-    if (!mine) { setTimeout(() => startWeaponSkill(remote.g.userData.rig, 'pose', true), 1400); return; }
+    if (!mine) return;
     const dx = d.x - me.x, dz = d.z - me.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
-    ph = null; rushWind = 3.1;
+    ph = null; rushWind = 3.0;
     setTimeout(() => {
       if (dead || held) return;
       // 몬스터 뒤로 (벽 충돌 검사를 하는 대쉬로 이동) → 등 돌리고 1초 포즈
       dashDX = ux; dashDZ = uz; dashDistCur = len + 3; dashTimeCur = 0.05; dashT = dashTimeCur;
+      dashPitch = 0; dashRoll = 0;
       me.ry = Math.atan2(ux, uz);
-      startWeaponSkill(myRig, 'pose');
-    }, 1400);
+    }, 1100);
   });
   socket.on('skillfx', (d) => {
     const remote = d && remotes.get(d.id);
@@ -4415,7 +4434,7 @@ body.tw-open .toast{z-index:90}
         7 * SPEED_SCALE * (running ? RUN_MULT : 1) * (fast ? fastMult : 1) * mag * statMove;
       if (ph) {
         speed = 7 * SPEED_SCALE * RUN_MULT * PHANTOM.SPEED_MUL * statMove;
-        ph.ghost -= dt; if (ph.ghost <= 0 && awakenFx) { ph.ghost = 0.04; awakenFx.ghost(myAvatar); }
+        ph.ghost -= dt; if (ph.ghost <= 0 && awakenFx) { ph.ghost = 0.06; awakenFx.ghost(myAvatar); }
       }
       if (swimming) speed = 7 * SPEED_SCALE * (running ? 1.35 : 0.58) * (fast ? fastMult : 1) * mag * statMove;   // 평영(기본)은 걷기보다 느리고, 달리기를 켜면 자유형으로 훨씬 빠르게
       else if (waterDepth > 0.3) speed *= 1 - 0.35 * Math.min(1, waterDepth / 2);                        // 물에 잠길수록 느려짐
@@ -4556,6 +4575,7 @@ body.tw-open .toast{z-index:90}
       myAvatar.rotation.z = Math.sin(held.t * 22) * 0.18;
       myAvatar.position.y = held.avY;
     }
+    myAvatar.userData.ninja = myJob === 'rogue' && !dead && !held;
     animateHumanoid(myAvatar, dt, dead ? 0 : dashFrame ? 13 : moved / Math.max(dt, 1e-4), swimming ? true : grounded, swimming ? 0 : vy,
       swimming ? { sp: moved / Math.max(dt, 1e-4), vy: swimVy, fast: RUN_TOGGLE ? runOn : !!(keys.ControlLeft || keys.ControlRight) } : null);
     if (mosqFx) {   // 정글 모기떼 (땅 위 정글 안에서만 보임)
