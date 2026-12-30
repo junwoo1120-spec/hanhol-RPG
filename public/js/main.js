@@ -1425,6 +1425,10 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   const cut = createCutscene();   // 컷씬 (피라미드가 솟아오를 때 · 파라오가 관에서 나올 때)
   let phaAsked = false;      // 파라오를 깨워도 되냐고 서버에 이미 물어봤는지
   let pyr = null;            // 사막 피라미드 (서버가 알려주면 만들어짐). pyr.layout = 안쪽 미로 지도
+  let phaCombat = null;      // 파라오 싸움 화면 (걷기·공격 모션, 체력바, 모래 소용돌이·모래 폭풍)
+  import('./pharaoh-combat.js')
+    .then((m) => { phaCombat = m.createPharaohCombat({ socket, getPyr: () => pyr, getNick: () => nick }); })
+    .catch((err) => console.error('파라오 싸움 화면 로드 실패:', err));
   let curPyr = false;        // 지금 피라미드 안(지하 미로)에 있는지
   let pyrWas = 'idle', pyrGateBusy = false;
   const pyrBg = new THREE.Color(0x070402), pyrFog = new THREE.Fog(0x070402, 20, 95);   // 피라미드 안에서 그릴 때 쓰는 배경·안개
@@ -4780,6 +4784,7 @@ body.tw-open .toast{z-index:90}
     }
     if (cave) { try { cave.update(dt, curCave); } catch (err) { console.error('동굴 오류 (동굴만 끕니다):', err); cave = null; curCave = false; } }
     if (golems) { try { golems.update(dt, curCave); } catch (err) { console.error('골렘 오류 (골렘만 끕니다):', err); golems = null; } }
+    if (phaCombat) { try { phaCombat.update(dt); } catch (err) { console.error('파라오 싸움 화면 오류:', err); phaCombat = null; } }
     if (pyr) {
       try {
         pyr.update(dt, me.x, me.z);
