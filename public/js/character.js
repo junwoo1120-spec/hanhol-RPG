@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { updateWeapon } from './weapon.js';
+import { updateWeapon, WS } from './weapon.js';
 
 // ============================================================
 // 사람 모양 캐릭터 (레퍼런스 시트 기반 무채색 마네킹)
@@ -505,7 +505,7 @@ function animateGlb(avatar, dt, speed, grounded, vy) {
   if (rig.state === 'walk') rig.cur.setEffectiveTimeScale(hz * CLIP_DUR.walk);
   else if (rig.state === 'run') {
     const rhz = Math.min(Math.max(sp / GAIT.runStrideLen, GAIT.runMinHz), GAIT.runMaxHz);
-    rig.cur.setEffectiveTimeScale(rhz * CLIP_DUR.run);
+    rig.cur.setEffectiveTimeScale(rhz * CLIP_DUR.run * (avatar.userData.ninja ? NINJA_LEG : 1));   // 도적은 다리가 더 빨라요
   }
   else rig.cur.setEffectiveTimeScale(1);
 
@@ -661,6 +661,7 @@ export function makeHumanoid(color = 0xffffff) {
 export function animateHumanoid(avatar, dt, speed, grounded = true, vy = 0, swim = null) {
   const rig = avatar.userData.rig;
   if (!rig) return;
+  restoreBones(rig);   // 지난 프레임의 도적 자세를 걷어내고 원래 동작부터 다시 계산
   if (rig.kind === 'glb') animateGlb(avatar, dt, speed, grounded, vy);
   else animateProcedural(avatar, dt, speed, grounded, vy);
 
@@ -669,6 +670,73 @@ export function animateHumanoid(avatar, dt, speed, grounded = true, vy = 0, swim
 
   // 수영 중에는 팔을 쓰므로 무기 팔 자세는 건너뜀
   if (rig.wp && !(rig.swimW > 0.5)) updateWeapon(rig, dt, weaponLoco(rig));
+  if (rig.kind === 'glb') rogueLayer(avatar, rig, dt, grounded);
+}
+
+// ============================================================
+// 도적 자세: 나루토 달리기 (상체 숙이고 두 팔을 뒤로) + 팬텀 일섬 마무리 포즈 (한쪽 무릎 꿇고 칼을 옆으로)
+// ============================================================
+const NINJA_LEG = 1.7;   // 달릴 때 다리 속도 배율
+const dirQ = (rest, x, y, z) => new THREE.Quaternion().setFromUnitVectors(rest, new THREE.Vector3(x, y, z).normalize());
+const rotX = (a) => new THREE.Quaternion().setFromAxisAngle(AX, a);
+
+function restoreBones(rig) {
+  const s = rig.rogueSaved;
+  if (!s || !s.length) return;
+  for (const [bone, q, p] of s) { bone.quaternion.copy(q); bone.position.copy(p); }
+  s.length = 0;
+}
+
+function rogueLayer(avatar, rig, dt, grounded) {
+  const u = avatar.userData, b = rig.sw;
+  if (!b || !b.pelvis) return;
+  u.coolT = Math.max(0, (u.coolT || 0) - dt);
+  const posing = u.coolT > 0 && !(rig.swimW > 0.05);
+  const attacking = rig.wp && rig.wp.mode === WS.ATTACKING;
+  const running = !posing && u.ninja && rig.state === 'run' && grounded && !attacking && !(rig.swimW > 0.05);
+  rig.ninjaW = damp(rig.ninjaW || 0, running ? 1 : 0, 14, Math.min(dt, 0.1));
+  rig.poseW = damp(rig.poseW || 0, posing ? 1 : 0, 18, Math.min(dt, 0.1));
+  const saved = rig.rogueSaved || (rig.rogueSaved = []);
+  const set = (name, q, w) => {
+    const bone = b[name];
+    if (!bone) return;
+    saved.push([bone, bone.quaternion.clone(), bone.position.clone()]);
+    bone.quaternion.slerp(q, w);
+  };
+  const apply = (w, lean, arms) => {
+    const spine = rotX(lean), inv = spine.clone().invert();
+    set('spine_01', spine, w);
+    for (const n of ['spine_02', 'chest', 'clavicle_L', 'clavicle_R']) set(n, new THREE.Quaternion(), w);
+    set('neck', rotX(-lean * 0.45), w);
+    set('head', rotX(-lean * 0.35), w);
+    for (const [S, up, fore] of arms) {
+      const side = S === 'L' ? 1 : -1;
+      const qa = dirQ(new THREE.Vector3(R_UA.x * side, R_UA.y, 0), up[0] * side, up[1], up[2]);
+      const qb = dirQ(new THREE.Vector3(R_FA.x * side, R_FA.y, 0), fore[0] * side, fore[1], fore[2]);
+      set('upper_arm_' + S, inv.clone().multiply(qa), w);
+      set('forearm_' + S, qa.clone().invert().multiply(qb), w);
+    }
+  };
+  if (rig.ninjaW > 0.01) {
+    apply(rig.ninjaW, 0.9, [['L', [0.3, -0.2, -1], [0.22, -0.12, -1]], ['R', [0.3, -0.2, -1], [0.22, -0.12, -1]]]);
+  }
+  if (rig.poseW > 0.01) {
+    const w = rig.poseW;
+    // 오른팔(칼)은 옆 뒤로 쭉 뻗고, 왼팔은 앞의 땅을 짚어요. [옆(바깥쪽), 위, 앞]
+    apply(w, 0.38, [['L', [0.15, -0.9, 0.55], [0.05, -0.85, 0.6]], ['R', [1, -0.2, -0.45], [1, -0.05, -0.4]]]);
+    const pel = b.pelvis;
+    saved.push([pel, pel.quaternion.clone(), pel.position.clone()]);
+    pel.quaternion.slerp(new THREE.Quaternion(), w);
+    pel.position.y -= 0.41 * w;
+    const leg = (S, th, sh, foot) => {
+      const qa = dirQ(R_LEG, ...th), qb = dirQ(R_LEG, ...sh);
+      set('thigh_' + S, qa, w);
+      set('shin_' + S, qa.clone().invert().multiply(qb), w);
+      set('foot_' + S, qb.clone().invert().multiply(rotX(foot)), w);
+    };
+    leg('L', [0.2, -0.12, 1], [0.05, -1, 0.08], 0);       // 앞다리: 무릎 세우기
+    leg('R', [-0.15, -1, -0.15], [-0.05, -0.04, -1], 1.2);   // 뒷다리: 무릎 꿇기
+  }
 }
 
 // 무기 팔 포즈가 걷기/달리기 박자에 맞도록 현재 이동 상태를 알려 줌 (객체 재사용)
