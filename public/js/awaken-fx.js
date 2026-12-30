@@ -1,5 +1,6 @@
 // 각성 스킬 연출: 파이널 슬래쉬 · 메테오 드라이브 · 각성 글씨
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 let rockTex = null;
 function rockTextures() {   // 검게 탄 암석 + 갈라진 틈의 용암 (한 번만 그려요)
@@ -26,9 +27,10 @@ function rockTextures() {   // 검게 탄 암석 + 갈라진 틈의 용암 (한 
   return (rockTex = { map: tex(a), glow: tex(b) });
 }
 
-export function createAwakenFx(scene, ground) {
+export function createAwakenFx(scene, ground, inside = null) {
   const acts = [], undo = [], add = new THREE.Vector3();
   let shake = 0, shakeT = 0;
+  const headroom = (x, z) => (inside ? inside.headroom(x, z) : Infinity);
   const glow = (color, opacity = 1, additive = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
   const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.frustumCulled = false; scene.add(m); return m; };
   const kill = (m) => { scene.remove(m); m.geometry.dispose(); m.material.dispose(); };
@@ -83,7 +85,7 @@ export function createAwakenFx(scene, ground) {
     ring(x, y, z, 7, 0xffd27a, 0.5);
     const act = (dt) => {
       t += dt;
-      const H = 24;
+      const H = Math.max(1.5, Math.min(24, headroom(x, z) - 3.4));   // 실내에서는 천장 밑까지만
       act.h = t < 0.8 ? H * (1 - (1 - t / 0.8) ** 3) : t < 1.15 ? H : t < 1.35 ? H * (1 - ((t - 1.15) / 0.2) ** 2) : 0;
       const f = Math.min(1, Math.max(0, (t - 0.65) / 0.45));
       act.flip = f < 1 ? f * f * (3 - 2 * f) * Math.PI * 2 : 0;
@@ -106,14 +108,16 @@ export function createAwakenFx(scene, ground) {
   // 메테오 드라이브: 머리 위 거대한 마법진(1.4초) → 사라지면 메테오가 3초간 낙하
   function meteor(x, y, z, r) {
     area(x, y, z, r, 0xff5a1f, 4.4);
-    const circle = new THREE.Group(); circle.position.set(x, y + 24, z); scene.add(circle);
+    const room = headroom(x, z), sc = room === Infinity ? 1 : 0.28;   // 실내에서는 마법진·메테오를 작게, 천장 아래에서
+    const top = room === Infinity ? 60 : Math.max(2, room - 2.2), ceil = room === Infinity ? 24 : room - 0.4;
+    const circle = new THREE.Group(); circle.position.set(x, y + ceil, z); scene.add(circle);
     const parts = [new THREE.RingGeometry(15, 16, 72), new THREE.RingGeometry(10.5, 11, 72), new THREE.RingGeometry(3.5, 4, 48), new THREE.RingGeometry(14, 14.6, 3), new THREE.RingGeometry(14, 14.6, 3, 1, Math.PI / 3), new THREE.RingGeometry(7, 7.5, 4), new THREE.RingGeometry(7, 7.5, 4, 1, Math.PI / 4)]
       .map((g) => { const m = new THREE.Mesh(g, glow(0xff7a22)); m.rotation.x = Math.PI / 2; circle.add(m); return m; });
     let t = 0;
     acts.push((dt) => {
       t += dt;
       circle.rotation.y += dt * 1.6;
-      circle.scale.setScalar(Math.min(1, t / 0.6) || 0.01);
+      circle.scale.setScalar((Math.min(1, t / 0.6) || 0.01) * sc);
       for (const m of parts) m.material.opacity = Math.min(1, Math.max(0, (1.8 - t) / 0.4));
       if (t < 1.8) return true;
       scene.remove(circle); for (const m of parts) { m.geometry.dispose(); m.material.dispose(); }
@@ -124,19 +128,20 @@ export function createAwakenFx(scene, ground) {
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); v.multiplyScalar(0.92 + 0.1 * Math.sin(v.x * 1.1 + v.y * 0.7) * Math.sin(v.y * 1.3 + v.z) + 0.06 * Math.sin(v.z * 2.9 + v.x * 2.1) + 0.03 * Math.sin(v.x * 6 + v.y * 5 + v.z * 7)); pos.setXYZ(i, v.x, v.y, v.z); }
     g.computeVertexNormals();
     let mt = -1.4, emit = 0;
-    const rock = mesh(g, new THREE.MeshStandardMaterial({ map: tex.map, emissive: 0xffffff, emissiveMap: tex.glow, emissiveIntensity: 1.5, bumpMap: tex.map, bumpScale: 0.6, roughness: 0.95 }), x, y + 60, z);
-    const aura = mesh(new THREE.IcosahedronGeometry(8, 2), glow(0xff5a14, 0.35), x, y + 60, z);
+    const rock = mesh(g, new THREE.MeshStandardMaterial({ map: tex.map, emissive: 0xffffff, emissiveMap: tex.glow, emissiveIntensity: 1.5, bumpMap: tex.map, bumpScale: 0.6, roughness: 0.95 }), x, y + top, z);
+    const aura = mesh(new THREE.IcosahedronGeometry(8, 2), glow(0xff5a14, 0.35), x, y + top, z);
+    rock.scale.setScalar(sc);
     rock.visible = aura.visible = false;
     acts.push((dt) => {
       mt += dt;
       if (mt < 0) return true;
-      const k = Math.min(1, mt / 3), h = 60 * (1 - k * (0.5 + 0.5 * k));
+      const k = Math.min(1, mt / 3), h = top * (1 - k * (0.5 + 0.5 * k));
       rock.visible = aura.visible = true;
       rock.position.set(x, y + h + 2, z); aura.position.copy(rock.position);
       rock.rotation.x += dt * 1.2; rock.rotation.z += dt * 0.7;
-      aura.scale.setScalar(1 + Math.sin(mt * 25) * 0.06);
+      aura.scale.setScalar((1 + Math.sin(mt * 25) * 0.06) * sc);
       for (emit += dt; emit > 0.03; emit -= 0.03) {
-        const s = 2 + Math.random() * 3;
+        const s = (2 + Math.random() * 3) * sc;
         temp(mesh(new THREE.IcosahedronGeometry(s, 0), glow(Math.random() < 0.5 ? 0xff2a0a : 0xffa022, 0.75), x + (Math.random() - 0.5) * 6, rock.position.y + 4, z + (Math.random() - 0.5) * 6), 0.9, (m, q, d) => { m.position.y += 6 * d; m.scale.setScalar(1 - q * 0.9); m.material.opacity = 0.75 * (1 - q); });
       }
       if (k < 1) return true;
@@ -148,8 +153,12 @@ export function createAwakenFx(scene, ground) {
   // 보라색 잔상: 지금 자세를 복사해 남겨요
   const hidden = [];
   function ghost(obj, life = 0.45, burst = false) {
-    const mat = glow(0xa03cff, 0.45), c = obj.clone(true), drop = [];
-    c.traverse((o) => { if (o.isSprite || o.isLine || o.isPoints) drop.push(o); else if (o.isMesh) o.material = mat; });
+    const mat = glow(0xa03cff, 0.45), drop = [], data = [];
+    // 캐릭터의 userData(애니메이션 정보)는 자기 자신을 가리켜서 그대로 복사하면 오류가 나요 → 복사하는 동안만 비워 둬요
+    obj.traverse((o) => { data.push([o, o.userData]); o.userData = {}; });
+    let c;
+    try { c = SkeletonUtils.clone(obj); } finally { for (const [o, u] of data) o.userData = u; }
+    c.traverse((o) => { if (o.isSprite || o.isLine || o.isPoints) drop.push(o); else if (o.isMesh) { o.material = mat; o.frustumCulled = false; } });
     for (const o of drop) o.removeFromParent();
     scene.add(c);
     const base = c.scale.clone();
@@ -161,10 +170,11 @@ export function createAwakenFx(scene, ground) {
       mat.opacity = burst ? 0.55 * (1 - boom * 0.9) : 0.45 * (1 - k);
       if (t < life) return true;
       scene.remove(c); mat.dispose();
+      c.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
       return false;
     });
   }
-  // 팬텀 일섬: 0~1.4초 연속 베기(카메라는 몬스터) → 1.4~3.0초 등 뒤에 적을 둔 포즈 구도 → 터짐
+  // 팬텀 일섬: 0~1.15초 몬스터를 비추며 8연속 베기 → 몬스터 뒤에서 포즈 → 2.15초 터짐
   let cine = null, bladeTex = null;
   function blade() {   // 가운데는 하얗고 끝은 사라지는 칼날 빛
     if (bladeTex) return bladeTex;
@@ -204,21 +214,23 @@ export function createAwakenFx(scene, ground) {
   }
   function phantom(obj, x, y, z, ux, uz, mine) {
     let t = 0, n = 0, posed = false, boomed = false;
-    hidden.push({ obj, t: 1.45 });
-    if (mine) { cine = { obj, t: 0, x, y, z, ux, uz }; letterbox(3000); }
+    hidden.push({ obj, t: 1.15 });
+    if (mine) { cine = { obj, t: 0, x, y, z, ux, uz }; letterbox(2950); }
     ring(x, y, z, 5, 0x9b30ff, 1.4);
     acts.push((dt) => {
       t += dt;
-      while (n < 8 && t >= n * 0.16) {
+      while (n < 8 && t >= n * 0.13) {
         const a = n * 2.4, keep = { p: obj.position.clone(), r: obj.rotation.y, v: obj.visible };
-        obj.position.set(x + Math.sin(a) * 2.4, y, z + Math.cos(a) * 2.4); obj.rotation.y = a + Math.PI; obj.visible = true;
-        ghost(obj, 2.2 - t, true);
+        obj.position.set(x + Math.sin(a) * 1.9, y, z + Math.cos(a) * 1.9); obj.rotation.y = a + Math.PI; obj.visible = true;
+        ghost(obj, 0.5, false);
         obj.position.copy(keep.p); obj.rotation.y = keep.r; obj.visible = keep.v;
-        streak(x, y + 1.3, z, 7, 0.7, Math.random() * 3.14, a, 0.28);
+        const face = cine && cine.obj === obj ? cine.face : a;   // 베는 선은 카메라 쪽을 보게
+        streak(x, y + 1.1, z, 5.5, 0.9, n * 1.25 + 0.4, face, 0.3);
+        streak(x, y + 1.1, z, 3.5, 0.45, n * 1.25 + 1.9, face, 0.22);
         sparks(x, y + 1.3, z, 12);
         n++;
       }
-      if (t >= 1.45 && !posed) { posed = true; streak(x, y + 1.4, z, 16, 0.5, 0.06, Math.atan2(ux, uz), 0.8); }
+      if (t >= 1.15 && !posed) { posed = true; obj.userData.coolT = 1.8; streak(x, y + 1.4, z, 16, 0.5, 0.06, Math.atan2(ux, uz), 0.8); }
       if (t >= 2.15 && !boomed) {
         boomed = true; shake = 0.9; shakeT = 0.6;
         if (mine) flash('rgba(180,110,255,0.75)', 450);
@@ -231,27 +243,41 @@ export function createAwakenFx(scene, ground) {
       return !boomed;
     });
   }
+  function place(camera, tx, ty, tz, cx, cy, cz) {   // 실내에서는 벽·천장 앞까지만 카메라를 뒤로 빼요
+    let k = 1;
+    if (inside && inside.clamp(tx, ty, tz)) {
+      for (k = 0.15; k < 1; k += 0.08) {
+        const nk = k + 0.08, px = tx + (cx - tx) * nk, py = ty + (cy - ty) * nk, pz = tz + (cz - tz) * nk, q = inside.clamp(px, py, pz);
+        if (Math.abs(q.x - px) + Math.abs(q.y - py) + Math.abs(q.z - pz) > 1e-3) break;
+      }
+      k = Math.min(1, k);
+    }
+    camera.position.set(tx + (cx - tx) * k, ty + (cy - ty) * k, tz + (cz - tz) * k);
+    camera.lookAt(tx, ty, tz);
+  }
   function cinema(camera, c) {
     const { x, y, z, ux, uz, t } = c;
-    if (t < 1.45) {   // 베는 동안: 맞는 몬스터를 돌아가며 보기
-      const a = Math.atan2(-ux, -uz) + t * 1.3, d = 7 - t * 1.2;
-      camera.position.set(x + Math.sin(a) * d, y + 2.8, z + Math.cos(a) * d);
-      camera.lookAt(x, y + 1.1, z);
-    } else {          // 마무리: 앞쪽 낮은 곳에서 → 나는 앞, 당한 몬스터는 뒤
-      const p = c.obj.position, push = (t - 1.45) * 0.35;
-      const py = Math.max(p.y, ground(p.x, p.z));
+    if (t < 1.15) {   // 베는 동안: 몬스터를 가까이에서 보기
+      const a = Math.atan2(-ux, -uz) + 0.75 + t * 0.55, d = 6 - t * 1.2;
+      c.face = a;
+      place(camera, x, y + 1.0, z, x + Math.sin(a) * d, y + 2.4, z + Math.cos(a) * d);
+    } else {          // 마무리: 앞쪽 낮은 곳에서 → 포즈 잡은 나는 앞, 당한 몬스터는 뒤
+      const p = c.obj.position, push = Math.min(1, (t - 1.15) / 1.7);
+      const py = ground(p.x, p.z), d = 4.6 - push * 0.9;
       c.obj.rotation.y = Math.atan2(ux, uz);
-      const cx = p.x + ux * (3.6 - push) - uz * 1.7, cz = p.z + uz * (3.6 - push) + ux * 1.7;
-      camera.position.set(cx, Math.max(py + 0.7, ground(cx, cz) + 0.4), cz);
-      camera.lookAt((p.x + x) / 2, py + 1.5, (p.z + z) / 2);
+      place(camera, p.x * 0.7 + x * 0.3, py + 1.1, p.z * 0.7 + z * 0.3, p.x + ux * d - uz * 2.0, py + 1.0, p.z + uz * d + ux * 2.0);
     }
   }
 
   function update(dt) {
-    if (cine && (cine.t += dt) > 3) cine = null;
+    if (cine && (cine.t += dt) > 2.95) cine = null;
     for (let i = hidden.length - 1; i >= 0; i--) if ((hidden[i].t -= dt) <= 0) hidden.splice(i, 1);
     shakeT = Math.max(0, shakeT - dt);
-    for (let i = acts.length - 1; i >= 0; i--) if (!acts[i](dt)) acts.splice(i, 1);
+    for (let i = acts.length - 1; i >= 0; i--) {
+      let keep = false;
+      try { keep = acts[i](dt); } catch (err) { console.error('각성 이펙트 오류:', err); }   // 하나가 고장 나도 게임은 멈추지 않게
+      if (!keep) acts.splice(i, 1);
+    }
   }
   function before(camera, myObj) {
     add.set(0, 0, 0);
