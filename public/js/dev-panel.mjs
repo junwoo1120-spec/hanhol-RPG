@@ -19,7 +19,7 @@ export function createDevPanel({ socket }) {
 
   function build(cur) {
     el = document.createElement('div');
-    el.style.cssText = 'position:fixed;left:8px;top:calc(var(--minimap-h, 0px) + 14px);z-index:30;font:600 12px sans-serif;color:#f6e3a1;background:rgba(20,14,38,.88);border:1px solid rgba(217,178,92,.85);border-radius:10px;padding:6px 8px;min-width:150px;box-shadow:0 2px 8px rgba(0,0,0,.6);user-select:none';
+    el.style.cssText = 'position:fixed;left:8px;top:calc(var(--minimap-h, 0px) + 66px);z-index:30;font:600 12px sans-serif;color:#f6e3a1;background:rgba(20,14,38,.88);border:1px solid rgba(217,178,92,.85);border-radius:10px;padding:6px 8px;min-width:150px;box-shadow:0 2px 8px rgba(0,0,0,.6);user-select:none';
     el.innerHTML =
       '<div data-head style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:10px"><span>🛠 개발자 도구</span><span data-tg>▾</span></div>' +
       '<div data-body style="margin-top:6px;max-height:calc(100vh - var(--minimap-h, 0px) - 90px);max-height:calc(100dvh - var(--minimap-h, 0px) - 90px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding-right:4px">' +
