@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { SAND_VORTEX, SANDSTORM, PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=18';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { SAND_VORTEX, SANDSTORM, PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText , ITEM_RECIPES, QUICK_SLOTS, HEAL_COOLDOWN, EXP_RATE } from './items.mjs?v=19';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -54,6 +54,7 @@ const HELP_KEYBOARD = [
   [['Ctrl'], '달리기 켜기/끄기'],
   [['Shift'], '시점 고정(쉬프트락) 켜기/끄기'],
   [['1'], '칼 꺼내기/넣기'],
+  [['2', '3', '4'], '퀵바 아이템 사용 (오른쪽 위)'],
   [['Enter', '마우스 클릭'], '공격 (칼을 꺼낸 상태)'],
   [['Q'], '대쉬: 이동 방향으로 5m 돌진, 입력 없으면 앞으로 (쿨타임 1초)'],
   [['E'], '문 열기/닫기, 집 들어가기/나가기 (근처에 문이 없으면 E 칸 스킬)'],
@@ -70,6 +71,7 @@ const HELP_TOUCH = [
   [['🔒'], '시점 고정 켜기/끄기'],
   [['화면 톡 터치'], '검 공격 (나무검 장착 후)'],
   [['공격 버튼'], '처음 누르면 나무검 장착, 이후 공격'],
+  [['오른쪽 위 퀵바'], '눌러서 아이템 바로 사용 (빈 칸은 아이템 창 열기)'],
   [['대쉬 버튼'], '조이스틱 방향으로 5m 돌진 (쿨타임 1초). 입력이 없으면 앞으로'],
   [['오른쪽 스킬 칸 E R T'], '스킬 창(스킬 탭)에서 배운 스킬을 E·R·T 중 원하는 칸에 장착해서 써요. 전직하면 직업 기본 스킬을 받아요'],
   [['하단 메뉴 버튼'], '인벤토리·장비·스킬·특성·상태창·퀘스트·거래 (단축키 없음)'],
@@ -110,6 +112,19 @@ body.touch .speedpanel .hint{display:none}
 .kcap{padding:1px 5px;border-radius:3px;background:#3a2e20;border:1px solid #8a6b3a;border-bottom-width:3px;color:#fff3c4;font-size:11px;white-space:nowrap}
 .hd{flex:1}
 body.touch .helppanel{width:210px;font-size:11px}
+.lt-help{position:fixed;left:8px;top:calc(var(--minimap-h, 120px) + 14px);z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.lt-help .helppanel{max-height:calc(100vh - var(--minimap-h, 120px) - 80px)}
+body.touch .lt-help{transform:scale(var(--ui,1));transform-origin:left top}
+body.uw-open .lt-help{display:none!important}
+#hud{top:calc(var(--minimap-h, 120px) + 66px)!important}
+.quickbar{display:flex;gap:6px}
+.qslot{position:relative;width:58px;height:58px;box-sizing:border-box;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px;border:3px solid #8a6b3a;box-shadow:0 0 0 2px #0a0705,0 3px 10px rgba(0,0,0,.5);background:radial-gradient(#2a1f16,#100b08);display:flex;align-items:center;justify-content:center;font-family:'Galmuri11','Galmuri9','Malgun Gothic',sans-serif;font-weight:700;color:#f6e3a1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000}
+.qslot img{width:40px;height:40px;object-fit:contain;pointer-events:none}
+.qslot .k{position:absolute;left:4px;top:2px;font-size:11px}
+.qslot .c{position:absolute;right:4px;bottom:2px;font-size:14px;color:#fff}
+.qslot .p{font-size:22px;opacity:.35}
+.qslot.zero img{opacity:.3}
+.qslot.press,.qslot.cool{filter:brightness(1.5)}
 body.touch .hk{width:76px}
 
 .chips{display:flex;gap:6px;pointer-events:none}
@@ -1319,7 +1334,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   function setHelp(v) {
     helpOpen = v;
     helpPanel.style.display = helpOpen ? 'block' : 'none';
-    stack.style.zIndex = helpOpen ? '1000' : '';   // 열려 있는 동안 모든 창 위로 올림
+    helpStack.style.zIndex = helpOpen ? '1000' : '';   // 열려 있는 동안 모든 창 위로 올림
   }
   function toggleHelp() {
     setHelp(!helpOpen);
@@ -1330,7 +1345,13 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   });
   setHelp(false); // 조작법은 H를 눌러야 열림
 
-  stack.append(helpBtn, helpPanel);
+  const helpStack = document.createElement('div');   // 조작법: 왼쪽 위 (미니맵 아래)
+  helpStack.className = 'lt-help';
+  helpStack.append(helpBtn, helpPanel);
+  document.body.appendChild(helpStack);
+  const quickEl = document.createElement('div');     // 퀵바: 오른쪽 위 (내용은 아래 renderQuick 이 그려요)
+  quickEl.className = 'quickbar';
+  stack.appendChild(quickEl);
   document.body.appendChild(stack);
 
   socket.emit('fast', false);
@@ -1531,6 +1552,9 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
       const rm = ROOMS[curRoom];
       if (rm.type === 'SMITH') {   // 대장간 안: 제작대 가까이에서 "무기 제작"
         const tb = rm.items.find((it) => it.k === 'forgeTable');
+        const ib = rm.items.find((it) => it.k === 'itemTable');
+        const near = (o) => (o ? Math.hypot(me.x - (rm.x + o.x), me.z - (rm.z + o.z)) : Infinity);
+        if (ib && near(ib) < 3.0 && near(ib) < near(tb)) return { text: '아이템 제작', x: rm.x + ib.x, y: ex.y + 2.1, z: rm.z + ib.z, run: openItemCraft };
         if (tb && Math.hypot(me.x - (rm.x + tb.x), me.z - (rm.z + tb.z)) < 3.0) return { text: '무기 제작', x: rm.x + tb.x, y: ex.y + 2.1, z: rm.z + tb.z, run: openCraft };
       }
       const di = nearestDoor(me.x, me.z, me.y);    // 복도 방의 방문들
@@ -1674,6 +1698,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     if (e.code === 'KeyR') useSkill('R');
     if (e.code === 'KeyT') useSkill('T');
     if (e.code === 'Digit1') toggleWeapon();
+    { const qi = ['Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (qi >= 0) useQuick(qi); }   // 퀵바 1~3칸
     if (e.code === 'KeyH') toggleHelp();
 
     if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && RUN_TOGGLE) {
@@ -2083,6 +2108,37 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
+  let invSub = 'loot';                    // 인벤토리 안의 분류: 'loot'(전리품) | 'use'(아이템)
+  let quickSlots = [null, null, null];    // 퀵바에 장착한 아이템 id (서버가 정함)
+  let healReadyAt = 0;
+  const countOf = (id) => invItems.reduce((s, i) => (i.id === id ? s + i.n : s), 0);
+  const isUse = (it) => { const d = it && ITEMS[it.id]; return !!d && d.kind === 'use'; };
+  function renderQuick() {
+    let h = '';
+    for (let i = 0; i < QUICK_SLOTS; i++) {
+      const id = quickSlots[i], d = id && ITEMS[id], n = d ? countOf(id) : 0;
+      h += '<div class="qslot' + (d && !n ? ' zero' : '') + '" data-q="' + i + '"' + (d ? ' title="' + d.name + '"' : '') + '>' +
+        (d ? '<img src="' + d.img.replace(/"/g, '&quot;') + '" alt=""><span class="c">' + n + '</span>' : '<span class="p">+</span>') +
+        (touchMode ? '' : '<span class="k">' + (i + 2) + '</span>') + '</div>';
+    }
+    quickEl.innerHTML = h;
+  }
+  function useQuick(i) {
+    const id = quickSlots[i];
+    if (!id) { openItemTab(); return; }   // 빈 칸을 누르면 아이템 창을 열어요
+    if (!countOf(id)) { toast(ITEMS[id].name + '이(가) 없어요'); return; }
+    useItem(id);
+  }
+  function useItem(id) {
+    if (performance.now() < healReadyAt) return;
+    socket.emit('item:use', { id });
+  }
+  function openItemTab() { invSub = 'use'; winSel.inv = -1; openWin(0); }
+  quickEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const s = e.target instanceof Element && e.target.closest('[data-q]');
+    if (s && !uiOpen) useQuick(Number(s.getAttribute('data-q')));
+  });
   const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', phantom: '🗡️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️', sand_vortex: '🌪', sandstorm: '🏜️' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
@@ -2090,13 +2146,14 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     : '<span style="font-size:' + Math.round(px * 0.85) + 'px;line-height:1">' + def.icon + '</span>';
   const isGear = (it) => { const d = it && ITEMS[it.id]; return !!d && d.kind === 'gear'; };
   // 장비 아이템은 인벤토리에 섞이지 않고 '장비' 탭의 보관 목록으로 바로 들어와요 (인벤토리 탭에는 장비를 뺀 아이템만)
-  const tabList = () => invItems.map((it, i) => ({ it, i })).filter((e) => isGear(e.it) === (winIdx === 1));
+  const tabList = () => invItems.map((it, i) => ({ it, i })).filter((e) => (winIdx === 1 ? isGear(e.it) : !isGear(e.it) && isUse(e.it) === (invSub === 'use')));
   const itemSlot = (e) => {
     const it = e && e.it, def = it && ITEMS[it.id];
     return '<div class="uw-slot' + (e && winSel.inv === e.i ? ' sel' : '') + '"' + (e ? ' data-inv="' + e.i + '"' : '') + '>' +
       (def ? '<div class="ic">' + iconHtml(def, 80) + '<small>' + (def.label || '아이템') + '</small></div>' + (it.n > 1 ? '<span class="cnt">' + it.n + '</span>' : '') : '') + '</div>';
   };
-  const wInv = () => { const list = tabList(), rows = Math.max(7, Math.ceil(list.length / 8)); return wHead(138, 158, winIdx === 1 ? '보관 장비' : '인벤토리') +   // 인벤토리는 무제한: 30칸이 넘으면 줄이 늘어나고 위아래로 스크롤돼요
+  const subBtn = (id, label, x) => '<div class="uwb-btn' + (invSub === id ? '' : ' off') + '" data-sub="' + id + '" style="position:absolute;left:' + x + 'px;top:152px;margin:0;padding:6px 22px;font-size:28px;cursor:pointer">' + label + '</div>';
+  const wInv = () => { const list = tabList(), rows = Math.max(7, Math.ceil(list.length / 8)); return wHead(138, 158, winIdx === 1 ? '보관 장비' : '인벤토리') + (winIdx === 0 ? subBtn('loot', '전리품', 410) + subBtn('use', '🩹 아이템', 560) : '') +   // 인벤토리는 무제한: 30칸이 넘으면 줄이 늘어나고 위아래로 스크롤돼요
     '<div class="uwb-grid dense" style="' + at(147, 249, 581, 551) + ';grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(' + rows + ',70px);overflow-y:auto;overflow-x:hidden;align-content:start;scrollbar-width:thin;scrollbar-color:#8a6a3a transparent">' + Array.from({ length: rows * 8 }, (_, k) => itemSlot(list[k])).join('') + '</div>' +
     '<img src="/ui/icon_bag.png" alt="" style="position:absolute;left:153px;top:831px;width:40px;height:40px;object-fit:contain;filter:sepia(.7) brightness(.45)">' +
     '<div style="position:absolute;left:205px;top:832px;font-size:30px;font-weight:700">' + invItems.length + ' / ∞</div>'; };
@@ -2104,11 +2161,14 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     if (winSel.inv < 0) return '아이템을 선택하면<br>상세 정보가 표시됩니다.';
     const it = invItems[winSel.inv], def = it && ITEMS[it.id];
     if (!def) return '비어 있는 칸이에요';
-    if (isGear(it) !== (winIdx === 1)) return '아이템을 선택하면<br>상세 정보가 표시됩니다.';
+    if (isGear(it) !== (winIdx === 1) || (winIdx === 0 && isUse(it) !== (invSub === 'use'))) return '아이템을 선택하면<br>상세 정보가 표시됩니다.';
     let btn = '';
     if (def.kind === 'skillbook') btn = learnedSk.includes(def.skill)
       ? '<div class="uwb-btn off">이미 배운 스킬</div>'
       : '<div class="uwb-btn" data-act="learn" data-id="' + it.id + '">배우기</div>';
+    if (def.kind === 'use') btn = '<div class="uwb-dsc" style="color:#2a6a2a;font-size:22px">퀵바에 장착할 칸을 고르세요</div><div style="display:flex;gap:10px;justify-content:center">' +
+      [0, 1, 2].map((i) => '<div class="uwb-btn' + (quickSlots[i] === it.id ? ' off' : '') + '" data-act="quick" data-id="' + it.id + '" data-slot="' + i + '" style="padding:8px 24px;font-size:30px">' + (i + 1) + '칸</div>').join('') +
+      '</div><div class="uwb-btn" data-act="use" data-id="' + it.id + '" style="padding:8px 34px;font-size:30px">사용하기</div>';
     if (def.kind === 'gear') {
       const worn = gearEq[def.slot] ? ITEMS[gearEq[def.slot]] : null;
       btn = '<div class="uwb-dsc" style="color:#2a6a2a">' + (def.hp ? '최대 체력 +' + def.hp : (def.note || '')) + '</div>' +
@@ -2201,6 +2261,8 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
     if (t.closest('[data-close]')) { closeWin(); return; }
     const tab = t.closest('[data-tab]');
     if (tab) { winIdx = Number(tab.getAttribute('data-tab')); renderWin(); return; }
+    const sub = t.closest('[data-sub]');
+    if (sub) { invSub = sub.getAttribute('data-sub'); winSel.inv = -1; renderWin(); return; }
     if (t === winEl) { closeWin(); return; }
     const act = t.closest('[data-act]');   // 배우기 / 장착 / 장착 해제 버튼 (결과는 서버가 인벤토리·스킬 정보로 다시 보내줌)
     if (act) {
@@ -2209,6 +2271,8 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       else if (a === 'equip') socket.emit('equip', { skill: act.getAttribute('data-skill'), slot: act.getAttribute('data-slot') });
       else if (a === 'unequip') socket.emit('equip', { skill: null, slot: act.getAttribute('data-slot') });
       else if (a === 'wear') socket.emit('wear', { id: act.getAttribute('data-id') });
+      else if (a === 'quick') { const i = Number(act.getAttribute('data-slot')), id = act.getAttribute('data-id'); socket.emit('quick:set', { slot: i, id: quickSlots[i] === id ? null : id }); }   // 이미 낀 칸을 다시 누르면 해제
+      else if (a === 'use') useItem(act.getAttribute('data-id'));
       return;
     }
     const eqSlot = t.closest('[data-eq]');
@@ -2890,7 +2954,7 @@ body.tw-open .toast{z-index:90}
       QUESTS.push({
         id, title: def.title, status: st, summary: st === 'done' ? '완료했어요' : ready ? '마을 이장에게 가져다주기' : def.summary,
         dist: st === 'done' ? '' : have + ' / ' + need, desc: def.desc, goals,
-        rewards: [{ kind: 'exp', text: '경험치 ' + def.reward.exp }].concat((def.reward.items || []).map((r) => ({ kind: 'item', text: ITEMS[r.id].name + ' ' + r.n + '개' }))),
+        rewards: [{ kind: 'exp', text: '경험치 ' + Math.floor(def.reward.exp * EXP_RATE + 1e-6) }].concat((def.reward.items || []).map((r) => ({ kind: 'item', text: ITEMS[r.id].name + ' ' + r.n + '개' }))),
       });
     }
     for (const [job, jq] of Object.entries(JOB_QUESTS)) {   // 전직 퀘스트도 같은 퀘스트 창에 보여요
@@ -3261,6 +3325,7 @@ body.tw-open .toast{z-index:90}
   craftEl.className = 'cf';
   document.body.appendChild(craftEl);
   let craftOn = false, craftOpenT = 0, craftTimer = 0;
+  let craftMode = 'weapon';  // 'weapon' = 무기 제작대, 'item' = 아이템 제작대
   let craftView = null;      // null = 제작 목록, 아니면 재료를 보고 있는 제작 id
   let craftCat = null;       // 지금 보고 있는 분류 (검·대검·단검·활·지팡이). 내 직업에 맞는 분류만 보여요
   let craftState = null;     // 서버가 알려준 제작 상태 { id, endAt } (내 시계 기준 끝나는 시각). 제작 중이 아니면 null
@@ -3270,13 +3335,14 @@ body.tw-open .toast{z-index:90}
   const haveN = (id) => { const s = invItems.find((i) => i.id === id); return s ? s.n : 0; };
   const craftCats = () => CRAFT_CATEGORIES.filter((c) => c.jobs.includes(myJob || null));   // 내 직업이 만들 수 있는 분류
   const craftActiveCat = () => { const cs = craftCats(); return cs.find((c) => c.id === craftCat) || cs[0] || null; };
-  const craftKey = () => [craftView, craftCat, myJob || '', craftState ? craftState.id : '', craftState ? (craftLeft() > 0 ? 'run' : 'done') : '', invItems.map((i) => i.id + ':' + i.n).join(',')].join('|');
+  const craftKey = () => [craftMode, craftView, craftCat, myJob || '', craftState ? craftState.id : '', craftState ? (craftLeft() > 0 ? 'run' : 'done') : '', invItems.map((i) => i.id + ':' + i.n).join(',')].join('|');
   function craftBar() {   // 진행 막대 + 남은 시간
     const r = craftState && craftRec(craftState.id), total = r && r.time ? r.time * 1000 : 30000, left = craftLeft();
     return '<div class="cf-bar"><i style="width:' + Math.min(100, Math.max(0, 100 * (1 - left / total))) + '%"></i></div><div class="cf-left">남은 시간 ' + Math.ceil(left / 1000) + '초</div>';
   }
   function renderCraft() {
     craftShown = craftKey();
+    if (craftMode === 'item') { renderItemCraft(); return; }
     const running = !!craftState && craftLeft() > 0, ready = !!craftState && !running;
     let head = '<div class="cf-hd"><div class="ic">🔨</div><h2>' + (craftView ? esc(craftRec(craftView).name) + ' 제작' : '무기 제작') + '</h2><div class="cf-x" data-cclose="1">✕</div></div>', body = '';
     if (!craftView) {   // ----- 제작 목록 -----
@@ -3313,10 +3379,21 @@ body.tw-open .toast{z-index:90}
       craftEl.innerHTML = '<div class="cf-box">' + head + '<div><span class="cf-back" data-cf="back">← 제작 목록</span></div><div class="cf-body">' + body + '</div></div>';
     }
   }
+  function renderItemCraft() {
+    const rows = ITEM_RECIPES.map((r) => {
+      const def = ITEMS[r.result], ok = r.mats.every((m) => haveN(m.id) >= m.n);
+      return '<div class="cf-info2"><div style="display:flex;align-items:center;gap:12px"><div class="cf-ic">' + iconHtml(def, 40) + '</div><div class="cf-info"><div class="cf-nm">' + esc(def.name) + ' · 보유 ' + haveN(r.result) + '</div><div class="cf-sub">체력 ' + Math.round(def.heal * 100) + '% 회복</div></div></div>' +
+        r.mats.map((m) => { const d = ITEMS[m.id], n = haveN(m.id); return '<div class="cf-mat"><div class="cf-ic sm">' + iconHtml(d, 34) + '</div><div class="cf-nm">' + esc(d.name) + '</div><div class="cf-cnt ' + (n >= m.n ? 'ok' : 'no') + '">' + n + ' / ' + m.n + '</div></div>'; }).join('') +
+        '<button class="cf-btn" data-cf="item" data-id="' + r.id + '"' + (ok ? '' : ' disabled') + '>' + (ok ? '만들기' : '재료가 부족해요') + '</button></div>';
+    }).join('');
+    const old = craftEl.querySelector('.cf-body'), top = old ? old.scrollTop : 0;
+    craftEl.innerHTML = '<div class="cf-box"><div class="cf-hd"><div class="ic">🩹</div><h2>아이템 제작</h2><div class="cf-x" data-cclose="1">✕</div></div><div class="cf-body list">' + rows + '</div></div>';
+    craftEl.querySelector('.cf-body').scrollTop = top;
+  }
   function tickCraft() {   // 열려 있는 동안: 상태가 바뀌었으면 다시 그리고, 아니면 막대·남은 시간만 갱신
     if (!craftOn) return;
     if (craftKey() !== craftShown) { renderCraft(); return; }
-    if (!craftState || craftLeft() <= 0) return;
+    if (craftMode === 'item' || !craftState || craftLeft() <= 0) return;
     const r = craftRec(craftState.id), total = r && r.time ? r.time * 1000 : 30000, left = craftLeft();
     const bar = craftEl.querySelector('.cf-bar i'), tx = craftEl.querySelector('.cf-left');
     if (bar) bar.style.width = Math.min(100, Math.max(0, 100 * (1 - left / total))) + '%';
@@ -3335,8 +3412,11 @@ body.tw-open .toast{z-index:90}
     else if (a === 'back') { craftView = null; renderCraft(); }
     else if (a === 'start') socket.emit('craft:start', { id });
     else if (a === 'claim') socket.emit('craft:claim');
+    else if (a === 'item') socket.emit('item:craft', { id });
   });
-  function openCraft() {
+  function openItemCraft() { openCraft('item'); }
+  function openCraft(mode) {
+    craftMode = mode === 'item' ? 'item' : 'weapon';
     closeChiefTalk();
     closeTrade();
     closeQuest();
@@ -4335,6 +4415,7 @@ body.tw-open .toast{z-index:90}
   socket.on('inv', (d) => {   // 인벤토리 (서버가 정함)
     invItems = d && Array.isArray(d.items) ? d.items.filter((i) => i && ITEMS[i.id] && Number.isFinite(i.n)) : [];
     if (winSel.inv >= invItems.length) winSel.inv = -1;
+    renderQuick();
     if (winOpenNow()) renderWin();
     if (craftOn) renderCraft();   // 제작 창이 열려 있으면 보유 재료 수도 바로 반영
     if (twOn) renderTW();         // 거래 창이 열려 있으면 내 인벤토리도 바로 반영
@@ -4346,6 +4427,9 @@ body.tw-open .toast{z-index:90}
   });
   socket.on('tally', (d) => { tally = d || tally; });
   socket.on('awaken', (d) => { if (awakenMod && d) awakenMod.awakenMessage(d.name); });
+  socket.on('quick', (d) => { quickSlots = [0, 1, 2].map((i) => { const id = d && d.slots && d.slots[i]; return id && ITEMS[id] ? id : null; }); renderQuick(); if (winOpenNow()) renderWin(); });
+  socket.on('healed', () => { healReadyAt = performance.now() + HEAL_COOLDOWN * 1000; toast('치유붕대를 사용했어요'); });
+  renderQuick();
   socket.on('skills', (d) => {   // 배운 스킬 + R 칸 장착 상태 (서버가 정함)
     learnedSk = d && Array.isArray(d.learned) ? d.learned.filter((id) => SKILL_INFO[id]) : [];
     slotSkills = { E: null, R: null, T: null };
