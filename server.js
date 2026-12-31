@@ -847,7 +847,7 @@ function checkAwaken(p) {
     io.to(p.id).emit('awaken', { name: IM.SKILL_INFO[from].name });
   }
 }
-// 팬텀 일섬: 질주 중에는 지나간 길을 계속 판정하고, 처음 맞은 몬스터에게 연속 베기
+// 팬텀 스트라이크: 질주 중에는 지나간 길을 계속 판정하고, 처음 맞은 몬스터에게 연속 베기
 function phantomSwing(p, cx, cz, ry, half, halfL, mul, delay) {
   const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
   p.skTag = 'phantom';
@@ -859,7 +859,7 @@ setInterval(() => {
   for (const p of players.values()) {
     const h = p.ph;
     if (!h || h.state !== 'dash') continue;
-    if (p.dead || now > h.until) { p.ph = null; p.phUntil = now + 500; continue; }
+    if (p.dead || now > h.until) { p.ph = null; p.phUntil = now + 500; p.invulUntil = 0; continue; }
     const len = Math.hypot(p.x - h.x, p.z - h.z);
     phantomSwing(p, (p.x + h.x) / 2, (p.z + h.z) / 2, Math.atan2(p.x - h.x, p.z - h.z), 1.6, len / 2 + 1.4, ITEMS_MOD.PHANTOM.SLASH_MUL, 0.01);
     h.x = p.x; h.z = p.z;
@@ -1500,7 +1500,7 @@ io.on('connection', (socket) => {
   // 스킬 사용. 배운 스킬을 E·R·T 칸 어디에든 장착해서 써요. 쿨타임은 서버가 다시 검사하고, 피해는 서버가 범위 안의 몬스터 전부에게 확정
   //  - 휩쓸기·강타·내려찍기: 활이 아닌 무기를 들고 있어야 해요 / 다중 발사: 활을 들고 있어야 해요 / 파이어볼: 마나를 써요 / 돌진: 자세를 잡는 동안 서 있고 그 뒤 앞으로 순간 이동
   //  - 지팡이 공격력 보너스는 마나를 쓰는 스킬(파이어볼)에만 붙어요 (withSkillMult)
-  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless', 'final_slash', 'meteor', 'phantom'];
+  const SKILL_IDS = ['sweep', 'slam', 'radiance', 'smash', 'fireball', 'rush', 'multishot', 'desert_bless', 'final_slash', 'meteor', 'phantom', 'sand_vortex', 'sandstorm'];
   socket.on('skill', (d) => {
     const p = players.get(socket.id);
     if (!p || !d || !SKILL_IDS.includes(d.id)) return;
@@ -1512,7 +1512,7 @@ io.on('connection', (socket) => {
   function runSkill(d) {
     const p = players.get(socket.id), IM = ITEMS_MOD;
     if (!p || p.dead || !SKILLS || !IM || !d || !SKILL_IDS.includes(d.id)) return;
-    if (!p.eq && d.id !== 'desert_bless') return;   // 무기를 들고 있어야 쓰는 스킬 (사막의 가호만 맨손이어도 돼요)
+    if (!p.eq && !['desert_bless', 'sand_vortex', 'sandstorm'].includes(d.id)) return;   // 무기를 들고 있어야 쓰는 스킬 (사막의 가호·모래 스킬은 맨손이어도 돼요)
     if (!p.learned.includes(d.id) || !Object.values(p.slots || {}).includes(d.id)) return;   // 배우고 칸에 장착한 스킬만
     if (!IM.skillAllowed(p.job, d.id)) { sendToast(p, skillDenyMsg(p.job, d.id)); return; }   // 직업에 맞지 않는 스킬
     if (d.id === 'desert_bless') {   // 사막의 가호: DURATION 초 동안 받는 피해 -30% · 주는 피해 +30% (마법사 빼고 모두, 무기·활 상관없음)
@@ -1531,6 +1531,27 @@ io.on('connection', (socket) => {
       setTimeout(() => { const q = players.get(pid); if (q && !(q.blessUntil > Date.now())) { q.blessUntil = 0; applyStats(q); } }, DB.DURATION * 1000 + 80);   // 끝나면 공격력을 원래대로
       return;
     }
+    if (d.id === 'sand_vortex' || d.id === 'sandstorm') {   // 모래 스킬: 정해진 간격마다 범위 안의 몬스터에게 피해 (무기·활 상관없음)
+      const storm = d.id === 'sandstorm', C = storm ? IM.SANDSTORM : IM.SAND_VORTEX;
+      const list = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+      const t0 = Date.now();
+      p.skillCd = p.skillCd || {};
+      if (t0 < (p.skillCd[d.id] || 0) - 300) return;
+      p.skillCd[d.id] = t0 + C.COOLDOWN * 1000;
+      const hit = (cx, cz, delay) => { for (const sm of list) sm.playerSquare(p, t0, { cx, cz, ry: 0, r: storm ? C.RADIUS : 0, half: C.RADIUS, dmg: ARROW_BASE * C.MUL, delay }); };
+      withSkillMult(p, false, () => {
+        for (let k = 1; k <= Math.round(C.SEC / C.TICK); k++) {
+          const t = k * C.TICK;
+          if (storm) { hit(p.x, p.z, t); continue; }
+          for (let i = 0; i < C.COUNT; i++) {
+            const a = p.ry + (i - (C.COUNT - 1) / 2) * C.SPREAD, r = C.START + C.SPEED * t;
+            hit(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, t);
+          }
+        }
+      });
+      io.emit('sandfx', { id: p.id, skill: d.id, x: p.x, z: p.z, ry: p.ry });
+      return;
+    }
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
     const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
@@ -1545,13 +1566,14 @@ io.on('connection', (socket) => {
       p.skillCd.phantom = now + PH.COOLDOWN * 1000;
       p.ph = { state: 'dash', until: now + PH.DASH_MAX * 1000, x: p.x, z: p.z };
       p.phUntil = now + (PH.DASH_MAX + 3) * 1000;
-      p.invulUntil = 0;
+      p.invulUntil = now + PH.DASH_MAX * 1000 + 200;   // 팬텀 스트라이크: 질주할 때부터 무적 (몬스터에게 닿으면 마무리까지 이어져요)
       return;
     }
     if (d.id === 'final_slash' || d.id === 'meteor') {
       const met = d.id === 'meteor', C = met ? IM.METEOR : IM.FINAL_SLASH;
       p.skillCd[d.id] = now + C.COOLDOWN * 1000;
       if (met) p.magicUntil = now + C.DELAY * 1000 + 400;
+      else p.invulUntil = Math.max(p.invulUntil || 0, now + 2000);   // 파이널 슬래쉬: 뛰어올라 내려찍고 착지할 때까지 무적
       const sq = { cx: p.x, cz: p.z, ry: 0, r: C.RADIUS, half: C.RADIUS, dmg: ARROW_BASE * C.MUL, delay: C.DELAY };
       withSkillMult(p, met, () => { for (const sm of sims) sm.playerSquare(p, now, sq); });
       socket.broadcast.emit('skillfx', { id: socket.id, skill: d.id, x: p.x, y: p.y, z: p.z, ry: p.ry });
