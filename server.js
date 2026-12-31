@@ -912,6 +912,27 @@ const hitCb = (kind) => (pid, m, dmg, crit, tag) => {
 const ARROW = { DMG: 0.65, RANGE_MUL: 5, RANGE: 14, HALF_W: 0.5, SPEED: 110, BODY: 1.0, LAUNCH: 0.11 };   // 화살: 데미지 = 평타의 0.65배, 사거리 = 평타 사거리(2.8)의 5배 (14)
 // 마법사 기본 공격: 마나 COST 를 써서 파란 마나 구체를 앞으로 쏴요. 데미지는 평타의 절반, 사거리는 평타의 6배
 const MANA_ORB = { COST: 7, DMG: 0.5, RANGE_MUL: 6, RANGE: 16.8, HALF_W: 0.8, SPEED: 32, BODY: 1.0, LAUNCH: 0.2 };   // 마나 구체: 데미지 = 평타의 0.5배, 사거리 = 평타 사거리(2.8)의 6배 (16.8)
+// 모래 폭풍(플레이어 스킬): 범위 안의 몬스터를 가운데로 끌어당겨요 (보스는 무거워서 느리게, 땅에 박힌 식물은 안 움직여요)
+const sandStorms = [];
+setInterval(() => {
+  const C = ITEMS_MOD && ITEMS_MOD.SANDSTORM;
+  if (!C || !sandStorms.length) return;
+  const now = Date.now();
+  for (let i = sandStorms.length - 1; i >= 0; i--) if (now >= sandStorms[i].until) sandStorms.splice(i, 1);
+  if (!sandStorms.length) return;
+  const rooted = new Set([...((rafflesiaSim && rafflesiaSim.plants) || []), ...((flytrapSim && flytrapSim.plants) || [])]);
+  const bosses = new Set([bossSim && bossSim.boss, tribeSim && tribeSim.boss, phaSim && phaSim.boss]);
+  for (const m of arrowTargets()) {
+    if (!m || m.dead || m.mode === 3 || rooted.has(m)) continue;
+    for (const s of sandStorms) {
+      const dx = s.x - m.x, dz = s.z - m.z, d = Math.hypot(dx, dz);
+      if (d > C.RADIUS + 1 || d <= 1.2) continue;
+      const st = Math.min(d - 1.2, C.PULL * 0.05 * (bosses.has(m) ? 0.45 : 1));
+      m.x += dx / d * st; m.z += dz / d * st;
+      break;
+    }
+  }
+}, 50);
 function arrowTargets() {   // 화살이 맞을 수 있는 몬스터 전부 (각 sim 의 몬스터 목록)
   const out = [], add = (arr) => { if (arr) for (const m of arr) out.push(m); };
   if (sim) add(sim.goblins);
@@ -1538,17 +1559,24 @@ io.on('connection', (socket) => {
       p.skillCd = p.skillCd || {};
       if (t0 < (p.skillCd[d.id] || 0) - 300) return;
       p.skillCd[d.id] = t0 + C.COOLDOWN * 1000;
-      const hit = (cx, cz, delay) => { for (const sm of list) sm.playerSquare(p, t0, { cx, cz, ry: 0, r: storm ? C.RADIUS : 0, half: C.RADIUS, dmg: ARROW_BASE * C.MUL, delay }); };
-      withSkillMult(p, false, () => {
-        for (let k = 1; k <= Math.round(C.SEC / C.TICK); k++) {
-          const t = k * C.TICK;
-          if (storm) { hit(p.x, p.z, t); continue; }
-          for (let i = 0; i < C.COUNT; i++) {
-            const a = p.ry + (i - (C.COUNT - 1) / 2) * C.SPREAD, r = C.START + C.SPEED * t;
-            hit(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, t);
-          }
-        }
-      });
+      const hit = (q, cx, cz, delay) => { for (const sm of list) sm.playerSquare(q, Date.now(), { cx, cz, ry: 0, r: storm ? C.RADIUS : 0, half: C.RADIUS, dmg: ARROW_BASE * C.MUL, delay }); };
+      const n = Math.round(C.SEC / C.TICK);
+      if (storm) {   // 폭풍: 쓴 자리에 고정 · 안의 몬스터를 가운데로 빨아들이면서 계속 피해
+        sandStorms.push({ x: p.x, z: p.z, until: t0 + C.SEC * 1000 });
+        withSkillMult(p, false, () => { for (let k = 1; k <= n; k++) hit(p, p.x, p.z, k * C.TICK); });
+      } else {   // 소용돌이: 쓴 사람을 따라다니며 도는 위치를 매번 다시 계산
+        const pid = p.id, ry0 = p.ry;
+        for (let k = 1; k <= n; k++) setTimeout(() => {
+          const q = players.get(pid);
+          if (!q || q.dead) return;
+          withSkillMult(q, false, () => {
+            for (let i = 0; i < C.COUNT; i++) {
+              const a = ry0 + i * Math.PI * 2 / C.COUNT + C.TURN * k * C.TICK;
+              hit(q, q.x + Math.sin(a) * C.ORBIT, q.z + Math.cos(a) * C.ORBIT, 0.01);
+            }
+          });
+        }, k * C.TICK * 1000);
+      }
       io.emit('sandfx', { id: p.id, skill: d.id, x: p.x, z: p.z, ry: p.ry });
       return;
     }
