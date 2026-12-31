@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=16';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { SAND_VORTEX, SANDSTORM, PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=17';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -2083,7 +2083,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
   let slotSkills = { E: null, R: null, T: null };   // E·R·T 칸에 장착한 스킬 (서버가 정함)
   let gearEq = { armor: null, pants: null, weapon: null, head: null };   // 입고 있는 장비 (서버가 정함)
   const winSel = { inv: -1, sk: null };   // 창에서 선택한 칸 (다시 그려도 유지)
-  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', phantom: '🗡️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️' };
+  const SK_ICON = { sweep: '🌀', slam: '💥', radiance: '✨', smash: '⚔️', final_slash: '☄️', meteor: '🌠', phantom: '🗡️', fireball: '🔥', rush: '💨', multishot: '🏹', desert_bless: '🌪️', sand_vortex: '🌪', sandstorm: '🏜️' };
   // 아이템 그림: 그림 파일(img)이 있으면 그림, 없으면 이모지
   const iconHtml = (def, px) => def.img
     ? '<img src="' + def.img + '" alt="" draggable="false" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;pointer-events:none">'
@@ -3600,7 +3600,7 @@ body.tw-open .toast{z-index:90}
   });
 
   // ---------- 직업 기본 스킬 상태 ----------
-  let ph = null;   // 팬텀 일섬 진행 상태
+  let ph = null;   // 팬텀 스트라이크 진행 상태
   let rushWind = 0;                        // 돌진 자세를 잡는 남은 시간(초). 이 동안은 움직일 수 없어요
   let fbCast = null, msCast = null;        // 서버가 사거리를 알려주면 이어서 그리는 파이어볼·다중 발사 (시전 시각·위치를 기억)
   const myMana = () => (Number.isFinite(PLAYER.mp) ? PLAYER.mp : 0);
@@ -3632,6 +3632,13 @@ body.tw-open .toast{z-index:90}
       if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
       skillReadyAt[def.id] = performance.now() + def.cd * 1000;
       socket.emit('skill', { id: 'desert_bless' });
+      return;
+    }
+    if (def.id === 'sand_vortex' || def.id === 'sandstorm') {   // 모래 스킬: 무기 없이도 사용 (이펙트는 서버의 'sandfx' 로)
+      if ((skillReadyAt[def.id] || 0) - performance.now() > 0) return;
+      skillReadyAt[def.id] = performance.now() + def.cd * 1000;
+      if (isWeaponEquipped(myRig) && gearEq.weapon !== 'wooden_bow') startWeaponSkill(myRig, 'cast');
+      socket.emit('skill', { id: def.id });
       return;
     }
     if (!isWeaponEquipped(myRig)) return;   // 무기를 안 들고 있으면 아무 일도 안 함 (안내 메시지 없음)
@@ -3988,6 +3995,16 @@ body.tw-open .toast{z-index:90}
       if (b.left <= 0 && b.aura.level === 0) { b.parent.remove(b.aura.group); b.aura.dispose(); blessAuras.delete(pid); }
     }
   }
+  let sandFx = null;
+  import('./sand-skill-fx.js')
+    .then((m) => { sandFx = m.createSandSkillFx(fxScene, floorY, { VORTEX: SAND_VORTEX, STORM: SANDSTORM }); })
+    .catch((err) => console.error('모래 스킬 이펙트 로드 실패:', err));
+  socket.on('sandfx', (d) => {
+    if (!d || !sandFx || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
+    const remote = remotes.get(d.id);
+    if (remote) startWeaponSkill(remote.g.userData.rig, 'cast', true);
+    try { sandFx.play(d.skill, d.x, d.z, Number(d.ry) || 0); } catch (err) { console.error('모래 스킬 이펙트 오류:', err); }
+  });
   socket.on('blessfx', (d) => {
     if (!d) return;
     const sec = (Number(d.ms) || 5000) / 1000;
@@ -4471,7 +4488,7 @@ body.tw-open .toast{z-index:90}
         const cc2 = pyr.layout.collide(px, pz, CR);   // 피라미드 안: 미로 벽·기둥
         px = cc2.x; pz = cc2.z;
       } else if (!fast) {
-        const cc = ph ? { x: px, z: pz } : nature.collide(px, pz, CR);   // 팬텀 일섬 질주 중엔 바위·나무에 안 걸려요
+        const cc = ph ? { x: px, z: pz } : nature.collide(px, pz, CR);   // 팬텀 스트라이크 질주 중엔 바위·나무에 안 걸려요
         const bc = collideBuildings(cc.x, cc.z, CR, me.y);
         px = bc.x; pz = bc.z;
         if (pyr) { const pc = pyr.collide(px, pz, CR); px = pc.x; pz = pc.z; }   // 솟은 피라미드는 통과 못 해요
@@ -4784,6 +4801,7 @@ body.tw-open .toast{z-index:90}
     }
     if (cave) { try { cave.update(dt, curCave); } catch (err) { console.error('동굴 오류 (동굴만 끕니다):', err); cave = null; curCave = false; } }
     if (golems) { try { golems.update(dt, curCave); } catch (err) { console.error('골렘 오류 (골렘만 끕니다):', err); golems = null; } }
+    if (sandFx) { try { sandFx.update(dt); } catch (err) { console.error('모래 스킬 이펙트 오류:', err); sandFx = null; } }
     if (phaCombat) { try { phaCombat.update(dt); } catch (err) { console.error('파라오 싸움 화면 오류:', err); phaCombat = null; } }
     if (pyr) {
       try {
