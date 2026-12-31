@@ -10,14 +10,16 @@ float hash(float n) { return fract(sin(n) * 43758.5453); }
 void put(vec3 p, float size) {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(size * uPx / max(0.5, -mv.z), 1.0, 220.0);
+  float px = size * uPx / max(0.5, -mv.z);
+  vAlpha *= clamp(px / 2.0, 0.45, 1.0);   // 아주 작게 보이는 알갱이는 옅게 (자글자글해 보이지 않게)
+  gl_PointSize = clamp(px, 1.0, 220.0);
 }`;
 
 // 소용돌이: 0 = 깔때기를 타고 오르는 모래 · 1 = 바닥에서 빨려드는 모래 · 2 = 밖으로 튕겨 나가는 알갱이
 const VORTEX_VS = COMMON + `
 void main() {
   float t = uTime - aTrail * 0.02 + uSeed;
-  float a, r, y, size = 0.05 + aSeed.w * aSeed.w * 0.085, fade = 1.0;
+  float a, r, y, size = 0.022 + aSeed.w * aSeed.w * 0.038, fade = 1.0;
   float strand = floor(aSeed.z * 5.0) * 1.2566 + (fract(aSeed.z * 5.0) - 0.5) * 0.65;   // 다섯 줄기로 뭉쳐서 나선 띠가 보여요
   if (aKind < 0.5) {
     float h = fract(aSeed.x + t * (0.22 + aSeed.y * 0.3));
@@ -54,7 +56,7 @@ void main() {
 const STORM_VS = COMMON + `
 void main() {
   float t = uTime - aTrail * 0.03 + uSeed;
-  float a, r, y, size = 0.07 + aSeed.w * aSeed.w * 0.12, fade = 1.0;
+  float a, r, y, size = 0.03 + aSeed.w * aSeed.w * 0.052, fade = 1.0;
   float arm = floor(aSeed.z * 5.0) * 1.2566 + (fract(aSeed.z * 5.0) - 0.5) * 1.15;
   if (aKind < 0.5) {
     float p = fract(aSeed.x + t * (0.2 + aSeed.y * 0.22));
@@ -87,10 +89,11 @@ void main() {
   vec2 d = gl_PointCoord - 0.5;
   float c = cos(vSpin * 2.0), s = sin(vSpin * 2.0);
   vec2 q = mat2(c, -s, s, c) * d;
-  if (max(abs(q.x) * 1.15 + abs(q.y) * 0.35, length(q)) > 0.5) discard;   // 각진 모래알 모양
-  vec3 col = vTone < 0.45 ? vec3(0.80, 0.60, 0.32) : vTone < 0.75 ? vec3(0.93, 0.76, 0.47) : vTone < 0.93 ? vec3(0.50, 0.33, 0.17) : vec3(1.0, 0.95, 0.76);
-  float light = clamp(0.95 - d.x * 0.5 - d.y * 0.8, 0.5, 1.45);
-  gl_FragColor = vec4(col * light, vAlpha);
+  float e = length(q * vec2(1.0, 1.2));
+  if (e > 0.5) discard;   // 살짝 길쭉한 둥근 모래알
+  vec3 col = mix(vec3(0.62, 0.45, 0.24), vec3(0.93, 0.78, 0.52), vTone);
+  float light = clamp(0.98 - d.x * 0.25 - d.y * 0.4, 0.75, 1.2);
+  gl_FragColor = vec4(col * light, vAlpha * (1.0 - smoothstep(0.3, 0.5, e)));
 }`;
 
 // 뭉게뭉게한 흙먼지
@@ -197,14 +200,14 @@ const uni = (extra) => {
 
 export function makeSandVortex({ height = 7, r0 = 0.55, r1 = 2.6, radius = 2.8 } = {}) {
   return build([
-    [cloud('v', [[0, 1400], [1, 380], [2, 200]], 3), VORTEX_VS, GRAIN_FS, 6],
+    [cloud('v', [[0, 2400], [1, 650], [2, 340]], 3), VORTEX_VS, GRAIN_FS, 6],
     [cloud('vd', [[0, 45]], 1), DUST_VS, DUST_FS, 5],
   ], radius, uni({ uH: height, uR0: r0, uR1: r1 }));
 }
 
 export function makeSandStorm({ radius = 12 } = {}) {
   return build([
-    [cloud('s', [[0, 4600], [1, 1200], [2, 1400]], 3), STORM_VS, GRAIN_FS, 6],
+    [cloud('s', [[0, 7600], [1, 2000], [2, 2300]], 3), STORM_VS, GRAIN_FS, 6],
     [cloud('sd', [[1, 80]], 1), DUST_VS, DUST_FS, 5],
   ], radius, uni({ uR: radius }));
 }
