@@ -23,7 +23,7 @@ import { createManaOrbFx } from './mana-orb-fx.js';
 import { createAuth, clearToken } from './auth.js';
 import { createSeaLife } from './sea-life.js';
 import { createCutscene } from './cutscene.js';
-import { SAND_VORTEX, SANDSTORM, PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=17';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
+import { SAND_VORTEX, SANDSTORM, PHANTOM, FINAL_SLASH, METEOR, ITEMS, SKILL_INFO, INV_CAP, SLAM, RADIANCE, SMASH, FIREBALL, RUSH, MULTISHOT, SKILL_SLOT_KEYS, JOB_FIRST_SKILL, skillAllowed, GEAR_SLOT_NAME, CRAFT_RECIPES, CRAFT_CATEGORIES, WEAPON_IDS, QUEST_DEFS, CHIEF_TALK, lootText } from './items.mjs?v=18';   // ?v= : 브라우저에 남은 예전 items.mjs 를 안 쓰게 (items.mjs 를 고치면 숫자를 올려요)
 
 // HTML 요소 선택 도우미
 const $ = (id) => document.getElementById(id);
@@ -4003,7 +4003,9 @@ body.tw-open .toast{z-index:90}
     if (!d || !sandFx || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
     const remote = remotes.get(d.id);
     if (remote) startWeaponSkill(remote.g.userData.rig, 'cast', true);
-    try { sandFx.play(d.skill, d.x, d.z, Number(d.ry) || 0); } catch (err) { console.error('모래 스킬 이펙트 오류:', err); }
+    const mine = d.id === socket.id;
+    const owner = () => { if (mine) return dead ? null : myAvatar; const r = remotes.get(d.id); return r ? r.g : null; };   // 소용돌이가 따라다닐 사람
+    try { sandFx.play(d.skill, d.x, d.z, Number(d.ry) || 0, owner); } catch (err) { console.error('모래 스킬 이펙트 오류:', err); }
   });
   socket.on('blessfx', (d) => {
     if (!d) return;
