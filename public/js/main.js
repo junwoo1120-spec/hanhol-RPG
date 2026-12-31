@@ -118,8 +118,8 @@ body.touch .lt-help{transform:scale(var(--ui,1));transform-origin:left top}
 body.uw-open .lt-help{display:none!important}
 #hud{top:calc(var(--minimap-h, 120px) + 66px)!important}
 .quickbar{display:flex;gap:6px}
-.qslot{position:relative;width:58px;height:58px;box-sizing:border-box;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px;border:3px solid #8a6b3a;box-shadow:0 0 0 2px #0a0705,0 3px 10px rgba(0,0,0,.5);background:radial-gradient(#2a1f16,#100b08);display:flex;align-items:center;justify-content:center;font-family:'Galmuri11','Galmuri9','Malgun Gothic',sans-serif;font-weight:700;color:#f6e3a1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000}
-.qslot img{width:40px;height:40px;object-fit:contain;pointer-events:none}
+.qslot{position:relative;width:50px;height:50px;box-sizing:border-box;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:8px;border:3px solid #8a6b3a;box-shadow:0 0 0 2px #0a0705,0 3px 10px rgba(0,0,0,.5);background:radial-gradient(#2a1f16,#100b08);display:flex;align-items:center;justify-content:center;font-family:'Galmuri11','Galmuri9','Malgun Gothic',sans-serif;font-weight:700;color:#f6e3a1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000}
+.qslot img{width:34px;height:34px;object-fit:contain;pointer-events:none}
 .qslot .k{position:absolute;left:4px;top:2px;font-size:11px}
 .qslot .c{position:absolute;right:4px;bottom:2px;font-size:14px;color:#fff}
 .qslot .p{font-size:22px;opacity:.35}
@@ -1330,6 +1330,10 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
     helpPanel.appendChild(row);
   });
 
+  const helpStack = document.createElement('div');   // 조작법: 왼쪽 위 (미니맵 아래). setHelp 보다 먼저 만들어야 해요
+  helpStack.className = 'lt-help';
+  helpStack.append(helpBtn, helpPanel);
+  document.body.appendChild(helpStack);
   let helpOpen = false;
   function setHelp(v) {
     helpOpen = v;
@@ -1345,10 +1349,6 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   });
   setHelp(false); // 조작법은 H를 눌러야 열림
 
-  const helpStack = document.createElement('div');   // 조작법: 왼쪽 위 (미니맵 아래)
-  helpStack.className = 'lt-help';
-  helpStack.append(helpBtn, helpPanel);
-  document.body.appendChild(helpStack);
   const quickEl = document.createElement('div');     // 퀵바: 오른쪽 위 (내용은 아래 renderQuick 이 그려요)
   quickEl.className = 'quickbar';
   stack.appendChild(quickEl);
