@@ -398,7 +398,7 @@ function buildAdminPanel(perm) {
   setOpen = (o) => { el.classList.toggle('open', o); btn.classList.toggle('on', o); place(); };
   btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!el.classList.contains('open')); });
   function place() {
-    const help = document.querySelector('.helpbtn'), stack = document.querySelector('.rt-stack');
+    const help = document.querySelector('.quickbar'), stack = document.querySelector('.rt-stack');
     const W = window.innerWidth, H = window.innerHeight;
     const hr = help ? help.getBoundingClientRect() : null;
     if (hr && hr.width > 0) { btn.style.top = hr.top + 'px'; btn.style.right = (W - hr.left + 8) + 'px'; }
