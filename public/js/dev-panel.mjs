@@ -35,6 +35,7 @@ export function createDevPanel({ socket }) {
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-g1 style="flex:1">🦺 갑옷</button><button data-g2 style="flex:1">👖 바지</button><button data-g3 style="flex:1">💠 마정석</button></div>' +
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-g4 style="flex:1">🪓 오크 도끼</button><button data-lr style="flex:1">🔄 레벨 초기화</button></div>' +
         '<button data-g5 style="width:100%;margin-top:4px">📒 스킬북(사막의 가호) 받기</button>' +
+        '<button data-g6 style="width:100%;margin-top:4px">📕📗 스킬북(모래 폭풍·소용돌이) 받기</button>' +
         '<div style="display:flex;gap:4px;margin-top:4px"><button data-mq style="flex:1">🦟 모기 물림</button><button data-bl style="flex:1">🩸 출혈</button></div>' +
         '<div style="margin-top:6px;border-top:1px solid rgba(217,178,92,.4);padding-top:5px">' +
           '<button data-iw style="width:100%;padding:8px;font-size:14px;cursor:pointer">🎒 아이템 창 열기</button>' +
@@ -90,6 +91,7 @@ export function createDevPanel({ socket }) {
     q('[data-bl]').addEventListener('click', () => socket.emit('dev:bleed'));   // 출혈: 5% 를 기다리지 않고 바로
     q('[data-g4]').addEventListener('click', () => socket.emit('dev:give', { id: 'orc_axe' }));   // 오크 도끼: 10% 드랍을 기다리지 않고 바로 받아서 장착 시험
     q('[data-g5]').addEventListener('click', () => socket.emit('dev:give', { id: 'book_desert_bless' }));   // 미라 1% 드랍을 기다리지 않고 사막의 가호 스킬북을 바로 받아 시험
+    q('[data-g6]').addEventListener('click', () => { socket.emit('dev:give', { id: 'book_sandstorm' }); socket.emit('dev:give', { id: 'book_sand_vortex' }); });
     q('[data-lr]').addEventListener('click', () => {   // 레벨 1 · 경험치 0 으로 (서버 dev:exp 가 처리, 스탯 포인트는 서버가 알아서 초기화)
       if (confirm('레벨을 1, 경험치를 0으로 초기화할까요?\n(찍어 둔 스탯 포인트도 초기화돼요)')) socket.emit('dev:exp', { level: 1, exp: 0 });
     });
