@@ -942,6 +942,18 @@ const FURN = {
     b.box('fire', 0.4, 0.02, 0.3, -0.85, h + 0.19, -0.15);
     for (const [x, z] of [[0.95, 0.25], [0.85, 0.05], [1.0, -0.1]]) b.box('stone', 0.12, 0.09, 0.1, x, h + 0.145, z, x * 3);   // 돌 조각
   },
+  itemTable(b, it) {   // 아이템 제작대: 나무 작업대 + 흰 천 + 붕대 두루마리 + 마정석 + 약절구
+    const { w, d } = it, h = 0.95;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box('timber', 0.18, h - 0.08, 0.18, sx * (w / 2 - 0.18), (h - 0.08) / 2, sz * (d / 2 - 0.18));
+    b.box('timber', w - 0.3, 0.08, d - 0.3, 0, 0.3, 0);                  // 아래 선반
+    b.box('timberLight', w, 0.12, d, 0, h, 0);                           // 상판
+    b.box('plaster', w * 0.55, 0.02, d - 0.15, -0.25, h + 0.07, 0);      // 흰 천
+    for (const [x, z, y] of [[-0.65, -0.2, 0], [-0.35, -0.2, 0], [-0.5, -0.2, 0.2]]) b.geo('plaster', cyl(0.13, 0.13, 0.28, 12), x, h + 0.2 + y, z, 0, Math.PI / 2);   // 붕대 두루마리
+    for (const [x, z, r] of [[0.3, -0.25, 0.12], [0.5, -0.1, 0.09], [0.22, 0.0, 0.07]]) b.geo('water', new THREE.OctahedronGeometry(r), x, h + 0.06 + r, z);   // 마정석
+    b.geo('stone', cyl(0.2, 0.14, 0.18, 12), 0.7, h + 0.15, 0.15);       // 약절구
+    b.box('timber', 0.05, 0.3, 0.05, 0.76, h + 0.32, 0.15, 0, 0, -0.5);  // 절굿공이
+    b.box('leather', 0.4, 0.05, 0.3, -0.05, h + 0.09, 0.3);              // 제작법 책
+  },
   weaponRack(b, it) { // 무기 걸이: 칼·도끼·창을 세워 둠
     const { w, d } = it, H = 2.7;
     for (const sx of [-1, 1]) b.box('timber', 0.14, H, d - 0.1, sx * (w / 2 - 0.07), H / 2, 0);
