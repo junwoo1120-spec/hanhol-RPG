@@ -2,6 +2,11 @@
 // 인벤토리 창·스킬 창의 설명 글, 스킬북 드랍 확률, 플레이어 '내려찍기' 수치가 전부 여기 있어요.
 
 export const INV_CAP = Infinity;              // 인벤토리 칸 수: 무제한 (숫자로 바꾸면 그 칸 수까지만 가질 수 있어요. 서로 다른 아이템 종류 기준, 같은 아이템은 겹쳐 쌓임)
+export const EXP_RATE = 1.15;                 // 받는 모든 경험치 배율 (몬스터·퀘스트)
+export const HEAL_COOLDOWN = 1;               // 치유붕대를 다시 쓸 수 있을 때까지(초)
+export const QUICK_SLOTS = 3;                 // 퀵바 칸 수
+// 치유붕대 그림 (파일 없이 코드로 그려요). 띠 색으로 등급 구분
+const bandageImg = (c) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="rotate(-18 32 32)"><rect x="10" y="16" width="40" height="32" rx="12" fill="#efe3c4" stroke="#5a4328" stroke-width="3"/><ellipse cx="46" cy="32" rx="9" ry="15" fill="#d9c79e" stroke="#5a4328" stroke-width="3"/><ellipse cx="46" cy="32" rx="3" ry="6" fill="#8a7450"/><rect x="18" y="17" width="12" height="30" fill="' + c + '"/><path d="M24 26v12M18 32h12" stroke="#fff" stroke-width="4"/></g></svg>');
 export const BOSS_BOOK_CHANCE = 0.01;         // 보스를 잡을 때 스킬북이 나올 확률 (보스에게 피해를 준 사람마다 따로 굴려요)
 
 import { PLAYER_ATK } from './goblin-ai.mjs';
@@ -199,6 +204,10 @@ export const ITEMS = {
   scorpion_claw: { name: '전갈 집게', kind: 'material', icon: '🦀', label: '재료', desc: '전갈의 커다란 집게입니다.<br>끝이 날카롭게 휘어 있어요.' },
   jackal_necklace: { name: '자칼 목걸이', kind: 'gear', slot: 'head', con: 10, stack: false, icon: '📿', label: '투구', note: '투구 칸에 끼는 목걸이예요.<br>체력(CON) 스탯 +10을 줘요.', desc: '자칼이 목에 걸고 있던 황금과 비취 목걸이입니다.<br>묵직한 금테 사이로 초록빛이 흘러요.<br><br><b>· 착용 시 체력(CON) 스탯 +10</b>' },
   tribe_mask: { name: '족장의 해골 가면', kind: 'gear', slot: 'head', hpPct: 0.25, stack: false, icon: '💀', label: '가면', note: '쓰면 얼굴에 해골 가면이 보여요.<br>최대 체력이 25% 늘어나요.', desc: '붉은 줄이 그어진 족장의 해골 가면입니다.<br>눈구멍 너머로 세상이 새하얗게 보여요.<br><br><b>· 착용 시 최대 체력 +25%</b>' },
+  // ----- 치유붕대 (대장간 '아이템 제작대'에서 만들어요). heal = 최대 체력에서 회복하는 비율 -----
+  heal_bandage_low: { name: '조잡한 치유붕대', kind: 'use', heal: 0.02, icon: '🩹', img: bandageImg('#8a8a7a'), label: '회복 2%', desc: '붕대에 마정석 가루를 대충 묻혔습니다.<br>사용하면 <b>최대 체력의 2%</b>를 회복해요.' },
+  heal_bandage_mid: { name: '평범한 치유붕대', kind: 'use', heal: 0.05, icon: '🩹', img: bandageImg('#3f8f4a'), label: '회복 5%', desc: '마정석의 힘이 고르게 스며든 붕대입니다.<br>사용하면 <b>최대 체력의 5%</b>를 회복해요.' },
+  heal_bandage_high: { name: '상급 붕대', kind: 'use', heal: 0.08, icon: '🩹', img: bandageImg('#b8323a'), label: '회복 8%', desc: '마정석을 듬뿍 먹여 은은하게 빛나는 붕대입니다.<br>사용하면 <b>최대 체력의 8%</b>를 회복해요.' },
   // ----- 사막 미라 드랍 (LOOT.mummy) -----
   bandage: { name: '붕대', kind: 'material', icon: '🩹', img: '/ui/items/bandage.png', label: '재료', desc: '미라의 몸을 칭칭 감고 있던 낡은 붕대입니다.<br>모래먼지가 잔뜩 묻어 있어요.' },
   mummy_head: { name: '미라 머리', kind: 'material', icon: '🧟', img: '/ui/items/mummy_head.png', label: '재료', desc: '붕대로 칭칭 감긴 미라의 머리입니다.<br>사막 한가운데 꽂힌 불 없는 횃불 막대기에 올릴 수 있을 것 같아요...' },
@@ -247,6 +256,9 @@ export const CRAFT_RECIPES = [
   { id: 'wooden_staff', cat: 'staff', name: '나무 지팡이', icon: '🪄', craftable: false, tag: '보상', note: '마법사 전직 퀘스트 보상으로 받아요' },
   { id: 'mana_staff', cat: 'staff', name: '마정석 지팡이', result: 'mana_staff', time: 120, craftable: true, mats: [{ id: 'golem_core', n: 1 }, { id: 'mana_low', n: 50 }, { id: 'iron', n: 10 }, { id: 'slime_goo', n: 100 }] },   // 나무 지팡이 다음 단계
 ];
+// ---------- 아이템 제작대 (대장간): 바로 만들어져요 ----------
+export const ITEM_RECIPES = [['heal_bandage_low', 10], ['heal_bandage_mid', 50], ['heal_bandage_high', 150]]
+  .map(([id, mana]) => ({ id, result: id, mats: [{ id: 'bandage', n: 1 }, { id: 'mana_low', n: mana }] }));
 // ---------- 퀘스트 (마을 이장이 줘요) ----------
 // 메인퀘스트는 main_1 → main_2 → main_3 순서로 이어져요 (prev = 먼저 끝내야 하는 퀘스트).
 // goal = 모아야 하는 아이템. 이장에게 줘도 인벤토리에서 빠지지 않아요 (가진 걸 확인만 해요. 입고 있는 장비도 가진 걸로 쳐요).
