@@ -218,7 +218,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { quick: [...(p.quick || [null, null, null])], inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -228,8 +228,6 @@ function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하�
   if (s) { s.emit('kicked'); s.disconnect(true); }
 }
 const sendInv = (p) => io.to(p.id).emit('inv', { items: p.inv });
-const sendQuick = (p) => io.to(p.id).emit('quick', { slots: p.quick || [null, null, null] });
-const cleanQuick = (raw) => [0, 1, 2].map((i) => { const id = Array.isArray(raw) ? raw[i] : null, d = id && ITEMS_MOD && ITEMS_MOD.ITEMS[id]; return d && d.kind === 'use' ? id : null; });
 const sendSkills = (p) => io.to(p.id).emit('skills', { learned: p.learned, slots: p.slots });
 const sendJob = (p) => io.to(p.id).emit('job', { job: p.job || null });   // 현재 직업 (null = 초보자)
 // ---------- 전직 퀘스트 (설정: jobs.mjs 의 JOB_QUESTS) ----------
@@ -267,8 +265,7 @@ function jqKill(p, kind) {   // 몬스터를 처치했을 때 (giveExp 에서 �
 }
 const sendExp = (p) => { io.to(p.id).emit('exp', { level: p.level, exp: p.exp, expMax: expNeed(p.level), gold: p.gold }); sendStats(p); };   // 레벨업으로 늘어난 스탯 포인트도 같이   // 경험치를 얻었을 때 이걸 부르면 화면 경험치 바가 차올라요
 // 경험치 주기: addExp(p, 숫자) → 다 차면 자동으로 레벨업하고 화면에 알려줘요 (몬스터 처치 등에서 이걸 부르면 돼요)
-const expBoost = (n) => Math.floor(n * ((ITEMS_MOD && ITEMS_MOD.EXP_RATE) || 1.15) + 1e-6);   // 받는 모든 경험치 1.15배 (items.mjs EXP_RATE)
-const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; n = expBoost(n); p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
+const addExp = (p, n) => { if (!p || !Number.isFinite(n) || n <= 0) return; p.exp = cleanNum(p.exp + n, EXP_MAX); settleExp(p); sendExp(p); };   // 저장은 30초마다·접속 끊길 때 자동으로 돼요
 // ---- 몬스터 레벨 · 처치 경험치 ----
 const BOSS_REWARD_FRAC = 0.07;   // 보스 체력의 7% 이상 깎아야 보상
 const MOB_LV = { rabbit: 1, goblin: 3, slime: 7, golem: 15, boss: 27, gorilla: 35, rafflesia: 42, flytrap: 42, tribem: 42, tribe: 50, jackal: 58, scorpion: 70, mummy: 80, pharaoh: 90 };   // boss = 오크 대전사, gorilla = 정글 고릴라, rafflesia = 정글 라플레시아
@@ -284,15 +281,12 @@ const MOB_TIERS = ['rabbit', 'goblin', 'slime', 'golem', 'boss', 'gorilla', 'raf
 const playerTier = (plv) => { let k = 0; for (let i = 0; i < MOB_TIERS.length; i++) if (MOB_LV[MOB_TIERS[i]] <= plv) k = i; return k; };
 const MOB_TIER_OF = { flytrap: 'rafflesia', tribem: 'rafflesia', tribe: 'rafflesia' };   // 레벨이 같은 몬스터는 같은 단계로 (파리지옥 = 라플레시아 단계)
 const canReward = (plv, type) => !MOB_LV[type] || MOB_TIERS.indexOf(MOB_TIER_OF[type] || type) - playerTier(plv) < 2;   // 두 단계 이상 강하면 보상 없음 (보스 포함)
-const EXP_FLOOR = 0.3;   // 레벨 차이가 커도 그 몬스터에게서 받을 수 있는 최대 경험치의 30%는 보장
 const expReward = (plv, type) => {
   const mlv = MOB_LV[type];
-  if (!mlv) return 0;
-  const floor = Math.floor(mobBaseExp(type) * 1.25 * EXP_FLOOR);   // 최대 = 기본값 × 1.25 (5레벨 이상 높은 몬스터)
-  if (!canReward(plv, type)) return floor;
+  if (!mlv || !canReward(plv, type)) return 0;
   const d = mlv - plv;
-  if (d <= -6) return floor;
-  return Math.max(floor, Math.floor(mobBaseExp(type) * (d >= 0 ? 1 + 0.05 * Math.min(d, 5) : 1 + 0.15 * d)));
+  if (d <= -6) return 0;
+  return Math.floor(mobBaseExp(type) * (d >= 0 ? 1 + 0.05 * Math.min(d, 5) : 1 + 0.15 * d));
 };
 const giveExp = (pid, type) => { const p = players.get(pid); if (p) { addExp(p, expReward(p.level, type)); jqKill(p, type); const t = tallyOf(p); t.kill[type] = (t.kill[type] || 0) + 1; sendTally(p); } };   // 안내 문구 없이 경험치 바만 올라가요
 const sendToast = (p, msg) => io.to(p.id).emit('toast', { msg });
@@ -1149,7 +1143,6 @@ io.on('connection', (socket) => {
     const me = players.get(socket.id), sv = acc.getProfile(auth.key);   // 이 계정의 저장된 인벤토리·스킬·장비 복원
     me.inv = sv ? sv.inv.map((i) => ({ ...i })) : [];
     me.learned = sv ? [...sv.learned] : [];
-    me.quick = cleanQuick(sv && sv.quick);   // 퀵바에 장착한 아이템
     me.slots = { E: null, R: null, T: null };   // 스킬 칸 (E·R·T 아무 칸에나 아무 스킬이나 장착). 예전 저장 데이터(R 칸만 있던 때)는 R 칸으로 옮겨요
     if (sv && sv.slots && typeof sv.slots === 'object') { for (const k of ['E', 'R', 'T']) me.slots[k] = typeof sv.slots[k] === 'string' ? sv.slots[k] : null; }
     else if (sv && typeof sv.slotR === 'string') me.slots.R = sv.slotR;
@@ -1182,7 +1175,7 @@ io.on('connection', (socket) => {
     socket.emit('init', { id: socket.id, seed: SEED, spawn, level: me.level, exp: me.exp, expMax: expNeed(me.level), gold: me.gold });
     if (gorillaSim) socket.emit('gorzone', gorillaSim.zone);   // 지도에 칠할 고릴라 구역
     socket.emit('hp', { hp: me.hp, max: me.hpMax });
-    sendInv(me); sendQuick(me); sendSkills(me); sendJob(me); sendGear(me); sendStats(me); sendCraft(me); sendQuests(me);
+    sendInv(me); sendSkills(me); sendJob(me); sendGear(me); sendStats(me); sendCraft(me); sendQuests(me);
     if (pyrSite) socket.emit('pyr', pyrPayload());
     if (caveEnt) socket.emit('cave', caveEnt);   // 동굴 입구 위치 (아직 계산 전이면 계산이 끝났을 때 전체에게 보냄)
   });
@@ -1226,7 +1219,7 @@ io.on('connection', (socket) => {
   // 화면이 준비되면 인벤토리·스킬 정보를 한 번 더 요청 (접속 직후에 보낸 것을 놓쳤을 때 대비)
   socket.on('sync', () => {
     const p = players.get(socket.id);
-    if (p && p.inv) { sendInv(p); sendQuick(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); sendTally(p); }
+    if (p && p.inv) { sendInv(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); sendTally(p); }
   });
   // 장비 장착: 인벤토리의 갑옷/신발을 해당 칸에 입음 (이미 입은 게 있으면 서로 바뀜)
   socket.on('wear', (d) => {
@@ -1282,51 +1275,8 @@ io.on('connection', (socket) => {
     if (q.reward.exp) addExp(p, q.reward.exp);
     saveProfile(p); sendInv(p); sendQuests(p);
     if (q.reward.items && q.reward.items.length) io.to(p.id).emit('loot', { items: q.reward.items.map((r) => ({ id: r.id, n: r.n })) });
-    sendToast(p, '퀘스트를 완료했습니다! 경험치 +' + expBoost(q.reward.exp || 0));
+    sendToast(p, '퀘스트를 완료했습니다! 경험치 +' + (q.reward.exp || 0));
     questResult(p, q.id, 'complete', true);
-  });
-  // 아이템 제작대: 재료가 다 있으면 바로 1개 만들어요
-  socket.on('item:craft', (d) => {
-    const p = players.get(socket.id);
-    if (!p || !p.inv || !ITEMS_MOD || !d) return;
-    const r = ITEMS_MOD.ITEM_RECIPES.find((x) => x.id === d.id);
-    if (!r) return;
-    if (!r.mats.every((m) => invCount(p.inv, m.id) >= m.n)) { sendToast(p, '재료가 부족해요'); sendInv(p); return; }
-    for (const m of r.mats) { const st = p.inv.find((i) => i.id === m.id); st.n -= m.n; if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1); }
-    addItem(p, r.result, 1);   // 저장까지 해줘요
-    sendInv(p);
-    sendToast(p, ITEMS_MOD.ITEMS[r.result].name + '를 만들었어요!');
-  });
-  // 퀵바 장착: { slot: 0~2, id: 아이템 id 또는 null }. 같은 아이템은 한 칸에만
-  socket.on('quick:set', (d) => {
-    const p = players.get(socket.id);
-    if (!p || !p.inv || !ITEMS_MOD || !d || ![0, 1, 2].includes(d.slot)) return;
-    p.quick = p.quick || [null, null, null];
-    if (d.id === null) p.quick[d.slot] = null;
-    else {
-      const def = ITEMS_MOD.ITEMS[d.id];
-      if (!def || def.kind !== 'use' || invCount(p.inv, d.id) < 1) return;
-      p.quick = p.quick.map((q) => (q === d.id ? null : q));
-      p.quick[d.slot] = d.id;
-    }
-    saveProfile(p); sendQuick(p);
-  });
-  // 아이템 사용 (치유붕대). 체력이 가득이면 아끼고 안 써요
-  socket.on('item:use', (d) => {
-    const p = players.get(socket.id);
-    if (!p || !p.inv || !ITEMS_MOD || !d || p.dead || p.hp <= 0) return;
-    const def = ITEMS_MOD.ITEMS[d.id], st = p.inv.find((i) => i.id === d.id);
-    if (!def || def.kind !== 'use' || !st || st.n < 1) return;
-    if (p.hp >= p.hpMax) { sendToast(p, '체력이 이미 가득해요'); return; }
-    const now = Date.now();
-    if (p.healAt > now) return;
-    p.healAt = now + ITEMS_MOD.HEAL_COOLDOWN * 1000;
-    st.n -= 1;
-    if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1);
-    p.hp = Math.min(p.hpMax, p.hp + Math.max(1, Math.round(p.hpMax * def.heal)));
-    io.to(p.id).emit('hp', { hp: p.hp, max: p.hpMax });
-    io.to(p.id).emit('healed', { id: d.id });
-    saveProfile(p); sendInv(p);
   });
   // 무기 제작 시작: 재료가 다 있고 제작 중인 게 없을 때만. 재료는 바로 빠지고 시간이 지나면 수령할 수 있어요
   socket.on('craft:start', (d) => {
@@ -2043,7 +1993,7 @@ setInterval(() => {
             if (!hp) continue;
             io.to(hid).emit('kill', { msg: '파라오를 처치했습니다!' });
             if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;
-            if (!canReward(hp.level, 'pharaoh')) { giveExp(hid, 'pharaoh'); continue; }   // 전리품은 없고 기본 경험치만
+            if (!canReward(hp.level, 'pharaoh')) continue;
             giveLoot(hid, 'pharaoh');
             giveExp(hid, 'pharaoh');
           }
@@ -2153,7 +2103,7 @@ setInterval(() => {
             if (!hp) continue;
             io.to(hid).emit('kill', { msg: '오크 대전사를 처치했습니다!' });
             if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;   // 7% 미만이면 보상 없음
-            if (!canReward(hp.level, 'boss')) { giveExp(hid, 'boss'); continue; }   // 전리품(스킬북 포함)은 없고 기본 경험치만
+            if (!canReward(hp.level, 'boss')) continue;                       // 두 단계 이상 강한 보스면 전리품(스킬북 포함)·경험치 모두 없음
             giveLoot(hid, 'boss');   // 하급 마정석 10~15개 (피해를 준 사람마다)
             giveExp(hid, 'boss');    // 경험치도 피해를 준 사람마다
             if (ITEMS_MOD && Math.random() < (Number(process.env.BOSS_BOOK_CHANCE) || ITEMS_MOD.BOSS_BOOK_CHANCE) * (hp.dropMul || 1)) {   // 환경변수 BOSS_BOOK_CHANCE 로 확률을 바꿔 시험할 수 있어요 (예: 1 = 100%)
@@ -2200,7 +2150,7 @@ setInterval(() => {
             if (!hp) continue;
             io.to(hid).emit('kill', { msg: TRIBE_CFG.NAME + '을(를) 처치했습니다!' });
             if (dmgMap && (dmgMap.get(hid) || 0) < need - 1e-9) continue;
-            if (!canReward(hp.level, 'tribe')) { giveExp(hid, 'tribe'); continue; }   // 전리품은 없고 기본 경험치만
+            if (!canReward(hp.level, 'tribe')) continue;
             giveLoot(hid, 'tribe');   // 해골 지팡이 3% · 광휘 스킬북 2% · 족장 가면 (items.mjs LOOT.tribe)
             giveExp(hid, 'tribe');
           }
