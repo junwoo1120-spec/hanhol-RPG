@@ -52,6 +52,9 @@ export const DESERT_BLESS = {   // 모든 직업이 쓰는 버프 스킬 '사막
   TAKEN_MUL: 0.7,    // 버프 중 받는 피해 배율 (-30%)
   DEALT_MUL: 1.3,    // 버프 중 주는 피해 배율 (+30%)
 };
+// 파라오의 스킬북으로 배우는 스킬 (모든 직업). MUL = 한 번 맞을 때 '평타 몇 배', TICK = 피해 간격(초)
+export const SAND_VORTEX = { COOLDOWN: 20, SEC: 5, TICK: 0.5, MUL: 1, COUNT: 3, RADIUS: 2.8, START: 2, SPEED: 4, SPREAD: 0.45 };
+export const SANDSTORM = { COOLDOWN: 30, SEC: 6, TICK: 0.5, MUL: 1.2, RADIUS: 12 };
 export const SKILL_SLOT_KEYS = ['E', 'R', 'T'];   // 스킬을 장착하는 칸 (어떤 스킬이든 어느 칸에나 끼울 수 있어요)
 export const STAFF_WEAPONS = ['wooden_staff', 'mana_staff', 'skull_staff'];   // 지팡이: 공격력 배율은 '마나를 쓰는 스킬'(마나 구체·파이어볼 등)에만 적용돼요
 export const isStaff = (w) => STAFF_WEAPONS.includes(w);
@@ -79,8 +82,10 @@ export function skillAllowed(job, id) {
 
 // 스킬 목록. 어떤 스킬이든 E·R·T 중 원하는 칸에 장착할 수 있어요. cd = 쿨타임(초), mana = 쓰는 마나(마나를 쓰는 스킬만 지팡이 공격력 보너스를 받아요)
 export const SKILL_INFO = {
-  phantom: { name: '팬텀 일섬', cd: 18, desc: '보는 방향으로 질주하다 몬스터에게 닿으면 <b>평타 4배</b> 8연속 베기 후 잔상이 터져 <b>평타 8배</b> 피해. 연격 중 무적.<br>쿨타임 18초' },
-  final_slash: { name: '파이널 슬래쉬', cd: 18, desc: '하늘 높이 뛰어올라 덤블링 후 내려찍어, 주변의 적에게 <b>평타 30배</b> 피해.<br>쿨타임 18초' },
+  sand_vortex: { name: '모래 소용돌이', cd: SAND_VORTEX.COOLDOWN, desc: '앞으로 소용돌이 ' + SAND_VORTEX.COUNT + '개를 날려 보냅니다. ' + SAND_VORTEX.SEC + '초 동안 닿은 몬스터에게 ' + SAND_VORTEX.TICK + '초마다 <b>평타 ' + SAND_VORTEX.MUL + '배</b> 피해.<br>무기를 들지 않아도 쓸 수 있어요 · 쿨타임 ' + SAND_VORTEX.COOLDOWN + '초' },
+  sandstorm: { name: '모래 폭풍', cd: SANDSTORM.COOLDOWN, desc: '내가 쓴 자리에 반지름 ' + SANDSTORM.RADIUS + 'm의 모래 폭풍을 일으킵니다. ' + SANDSTORM.SEC + '초 동안 ' + SANDSTORM.TICK + '초마다 <b>평타 ' + SANDSTORM.MUL + '배</b> 피해.<br>무기를 들지 않아도 쓸 수 있어요 · 쿨타임 ' + SANDSTORM.COOLDOWN + '초' },
+  phantom: { name: '팬텀 스트라이크', cd: 18, desc: '보는 방향으로 질주하다 몬스터에게 닿으면 <b>평타 4배</b> 8연속 베기 후 잔상이 터져 <b>평타 8배</b> 피해. 시전 중(질주부터 마무리까지) 무적.<br>쿨타임 18초' },
+  final_slash: { name: '파이널 슬래쉬', cd: 18, desc: '하늘 높이 뛰어올라 덤블링 후 내려찍어, 주변의 적에게 <b>평타 30배</b> 피해. 시전 중 무적.<br>쿨타임 18초' },
   meteor: { name: '메테오 드라이브', cd: 18, desc: '거대한 마법진에서 메테오를 떨어뜨려, 주변의 적에게 <b>평타 40배</b> 피해.<br>쿨타임 18초' },
   sweep: {
     name: '휩쓸기', cd: 10,
@@ -201,9 +206,8 @@ export const ITEMS = {
   // ----- 피라미드 파라오 드랍 (LOOT.pharaoh) -----
   pharaoh_mask: { name: '파라오 가면', kind: 'gear', slot: 'head', hpPct: 0.4, stack: false, icon: '🎭', label: '가면', note: '쓰면 얼굴에 황금 파라오 가면이 보여요.<br>최대 체력이 40% 늘어나요.', desc: '파랑·금 줄무늬 두건이 달린 황금 파라오 가면입니다.<br>붉은 보석 눈이 어둠 속에서도 빛나요.<br><br><b>· 착용 시 최대 체력 +40%</b>' },   // 능력치(체력 +40%)는 정해 주신 값이 없어서 임의로 잡았어요 — hpPct 만 고치면 돼요
   sand: { name: '모래', kind: 'material', icon: '⏳', label: '재료', desc: '피라미드 깊은 곳에서 얻은 고운 금빛 모래입니다.<br>손에 쥐면 스르르 흘러내려요.' },
-  // 아래 두 스킬북은 드랍만 만들어 둔 상태예요: 모래 폭풍·모래 소용돌이 스킬 자체(플레이어가 쓰는 효과)는 아직 없어서 '배우기'는 안 돼요 (스킬을 만들면 kind 를 'skillbook' 으로 바꾸고 skill: 'id' 를 넣어요)
-  book_sandstorm: { name: '스킬북: 모래 폭풍', kind: 'material', icon: '📕', label: '스킬북', desc: '파라오의 기술 \'모래 폭풍\'가 적힌 스킬북입니다.<br>아직 읽을 수 없는 낡은 문자로 쓰여 있어요.<br><span style=\"color:#7a5a30\">(아직 배울 수 없어요)</span>' },
-  book_sand_vortex: { name: '스킬북: 모래 소용돌이', kind: 'material', icon: '📗', label: '스킬북', desc: '파라오의 기술 \'모래 소용돌이\'가 적힌 스킬북입니다.<br>페이지를 넘기면 모래가 흘러나와요.<br><span style=\"color:#7a5a30\">(아직 배울 수 없어요)</span>' },
+  book_sandstorm: { name: '스킬북: 모래 폭풍', kind: 'skillbook', skill: 'sandstorm', icon: '📕', label: '스킬북', desc: '파라오의 기술 \'모래 폭풍\'이 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.' },
+  book_sand_vortex: { name: '스킬북: 모래 소용돌이', kind: 'skillbook', skill: 'sand_vortex', icon: '📗', label: '스킬북', desc: '파라오의 기술 \'모래 소용돌이\'가 적힌 스킬북입니다.<br>배우기를 누르면 책이 사라지고, 스킬 창에서 E·R·T 중 원하는 칸에 장착할 수 있어요.' },
 };
 export const GEAR_SLOT_NAME = { armor: '갑옷', pants: '바지', weapon: '무기', head: '투구' };
 // 무기 아이템 목록 (순서 = 다른 플레이어에게 "이 무기를 들었다"고 알릴 때 쓰는 번호). 무기를 추가할 땐 위 ITEMS 의 끝쪽에 넣어서 번호가 안 바뀌게 해요
