@@ -65,7 +65,7 @@ function tex() {
   return TEX;
 }
 
-export function createSandAura({ height = 2.6, radius = 1.2, particles = 70 } = {}) {
+export function createSandAura({ height = 2.6, radius = 1.2, particles = 120 } = {}) {
   const T = tex();
   const group = new THREE.Group();
   const mats = [], geos = [];
@@ -102,7 +102,7 @@ export function createSandAura({ height = 2.6, radius = 1.2, particles = 70 } = 
   const pGeo = regG(new THREE.BufferGeometry());
   pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   pGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pMat = reg(new THREE.PointsMaterial({ size: 0.2, map: T.dot, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  const pMat = reg(new THREE.PointsMaterial({ size: 0.11, map: T.dot, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
   const points = new THREE.Points(pGeo, pMat);
   points.frustumCulled = false;
   group.add(points);
