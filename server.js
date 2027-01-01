@@ -218,7 +218,7 @@ const saveProfile = (p) => {
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
   const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 3000 && Math.abs(p.z) < 3000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { quick: [...(p.quick || [null, null, null])], inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, pk: !!p.pk, red: !!p.red, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { quick: [...(p.quick || [null, null, null])], inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, pk: !!p.pk, red: !!p.red, pkSafeUntil: p.pkSafeUntil || 0, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -389,7 +389,12 @@ const cleanStats = (raw) => { const s = zeroStats(); if (raw && typeof raw === '
 const statSum = (p) => STAT_KEYS.reduce((a, k) => a + p.stats[k], 0);
 const statPts = (p) => STAT.PER_LEVEL * (p.level - 1) - statSum(p);   // 아직 안 쓴 포인트
 // 레벨보다 많이 쓴 상태(저장 데이터가 이상하거나 개발자 도구로 레벨을 내림)면 전부 초기화
-const fitStats = (p) => { if (!p.stats) p.stats = zeroStats(); if (statPts(p) < 0) p.stats = zeroStats(); };
+const fitStats = (p) => { if (!p.stats) p.stats = zeroStats(); let over = -statPts(p);   // 레벨이 내려가 포인트가 모자라면 가장 높은 스탯에서 빼요
+  while (over > 0) {
+    const k = STAT_KEYS.reduce((m, x) => (p.stats[x] > p.stats[m] ? x : m)), n = Math.min(over, p.stats[k]);
+    if (n <= 0) break;
+    p.stats[k] -= n; over -= n;
+  } };
 // 스탯 → 실제 능력치 (몬스터 sim 은 p.dmgMult·critChance·critDmg 를 읽어요)
 const weaponMul = (p) => (ITEMS_MOD && ITEMS_MOD.weaponDmg ? ITEMS_MOD.weaponDmg(p.gear) : 1);   // 장착한 무기의 공격력 배율 (안 끼면 나무검 = 1)
 // 공격력에 쓰는 스탯: 마법사는 마나(INT) 스탯만, 나머지 직업은 힘(STR) 스탯
@@ -423,7 +428,7 @@ const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
   dmg: (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
 });
-const COL_HP_MUL = 3, COL_DMG_MUL = 0.1, PK_REWARD = 100;   const pubNick = (p) => (p.red ? '▓▒░▒▓' : p.nick);   // 빨간 닉(PK)은 다른 사람에게 진짜 이름을 보내지 않아요
+const COL_HP_MUL = 3, COL_DMG_MUL = 0.1, PK_REWARD = 100;   const pubNick = (p) => (p.red ? '▦▦▦▦' : p.nick);   // 빨간 닉(PK)은 다른 사람에게 진짜 이름을 보내지 않아요
 // 콜로세움 체력 3배 · 피해 1/10, PK 처치 보상(마정석)
 const calcHpMax = (p) => (p.x > 3000 ? COL_HP_MUL : 1) * Math.max(1, Math.round((Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * (p.stats.con + (ITEMS_MOD && ITEMS_MOD.gearCon ? ITEMS_MOD.gearCon(p.gear) : 0)) : 0)) * (1 + (ITEMS_MOD && ITEMS_MOD.gearHpPct ? ITEMS_MOD.gearHpPct(p.gear) : 0))));   // 가면 +25% 같은 비율 증가는 마지막에 곱해요
 // 스탯이 바뀐 뒤: 능력치·최대 체력을 다시 계산하고 화면에 알려줘요 (최대 체력이 늘면 현재 체력도 같이 늘어요)
@@ -489,16 +494,17 @@ function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시�
   const h = p.hitBy, duel = !!(h && h.duel), killer = h && players.get(h.id);
   p.toColosseum = duel;
   if (killer) {
+    if (!duel) p.pkSafeUntil = Date.now() + 5 * 60000;   // PK 당한 사람은 5분 동안 다시 공격받지 않아요
     const t = tallyOf(killer), k = duel ? 'duelWin' : 'pkKill';
     t[k] = (t[k] || 0) + 1; sendTally(killer);
     if (!duel) {
       if (addItem(killer, 'mana_low', PK_REWARD)) { sendInv(killer); io.to(killer.id).emit('loot', { items: [{ id: 'mana_low', n: PK_REWARD }] }); }
       else sendToast(killer, '인벤토리가 가득 차서 마정석을 받지 못했어요');
-      killer.exp = cleanNum(killer.exp + Math.round(expNeed(killer.level) / 3), EXP_MAX);   // 지금 레벨에 필요한 경험치의 1/3
+      killer.exp = cleanNum(killer.exp + Math.round(expNeed(killer.level) / 2), EXP_MAX);   // 지금 레벨에 필요한 경험치의 1/2
       settleExp(killer); sendExp(killer);
     }
     if (!duel) { killer.red = true; killer.pk = true; sendPk(killer); sendToast(killer, '플레이어를 처치해서 닉네임이 빨간색이 됐어요'); }
-    saveProfile(killer);
+    saveProfile(killer); saveProfile(p);
   }
   if (!duel && p.red) {
     p.red = false;
@@ -1246,7 +1252,7 @@ io.on('connection', (socket) => {
     switchJobSkills(me, me.job);   // 이미 마법사인데 검 스킬을 가지고 있으면(예전 데이터) 지금 맡겨 둬요 — 검사로 다시 전직하면 돌려줘요
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
-    me.pk = !!(sv && sv.pk); me.red = !!(sv && sv.red);
+    me.pk = !!(sv && sv.pk); me.red = !!(sv && sv.red); me.pkSafeUntil = (sv && sv.pkSafeUntil) || 0;
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
     if (!me.fixes.sweepBook && ITEMS_MOD && ITEMS_MOD.ITEMS.book_sweep) { if (addItem(me, 'book_sweep', 1)) me.fixes.sweepBook = true; }   // 휩쓸기는 더 이상 기본 스킬이 아니라서, 모두에게 스킬북으로 한 번 돌려줘요
     me.qprog = cleanProg(sv && sv.qprog);
