@@ -7,7 +7,7 @@ module.exports = function createPvp({ players, COL, ai, onHit, notice, name }) {
   const inTown = (p) => Math.hypot(p.x, p.z) < 150;   // 프론트 마을(terrain.js VILLAGE.r)에서는 PK 피해 없음
   const duelPair = (a, b) => !!(duel && duel.fight && ((duel.a === a && duel.b === b) || (duel.a === b && duel.b === a)));
   const canHit = (a, b) => a !== b && alive(a) && alive(b) && Math.abs(a.y - b.y) < 6
-    && (inCol(a) || inCol(b) ? duelPair(a, b) : !api.pkOff && !!(a.pk && b.pk) && !inTown(a) && !inTown(b));
+    && (inCol(a) || inCol(b) ? duelPair(a, b) : !api.pkOff && !!(a.pk && b.pk) && !(b.pkSafeUntil > Date.now()) && !inTown(a) && !inTown(b));
   const mul = (p) => p.dmgMult || 1;
   const push = (pl, nowMs, delay, dmg, extra) => swings.push({ pid: pl.id, tag: pl.skTag, at: nowMs + delay * 1000, dmg: dmg * mul(pl), ...extra });
 
