@@ -275,23 +275,17 @@ function computeUiScale() {
 const CHAR_SCALE = 1.4;   // 캐릭터 크기 (모델·이름표·시선 높이)
 const CAM_SCALE = 1;    // 카메라 거리 배율 (CHAR_SCALE보다 작게 두면 화면에서 더 크게 보임)
 
-function crumpleLabel(label) {   // PK 닉네임: 누구인지 알 수 없게 구겨진 빨간 글자
-    const tex = label.material.map, cv = tex.image, c = cv.getContext('2d');
-    c.clearRect(0, 0, cv.width, cv.height);
-    c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineWidth = 5; c.strokeStyle = '#200'; c.fillStyle = '#ff2b2b';
-    const glyphs = '▓▒░▞▚#@&%?';
-    for (let i = 0; i < 7; i++) {
-      const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
-      c.save();
-      c.translate(cv.width / 2 + (i - 3) * 20, cv.height / 2 + (Math.random() - 0.5) * 18);
-      c.rotate((Math.random() - 0.5) * 1.2); c.transform(1, Math.random() * 0.4 - 0.2, Math.random() * 0.6 - 0.3, 0.7 + Math.random() * 0.6, 0, 0);
-      c.strokeText(ch, 0, 0); c.fillText(ch, 0, 0);
-      c.restore();
-    }
-    tex.needsUpdate = true;
+function crumpleLabel(label) {   // PK 닉네임: 빨간 모자이크 (누구인지 안 보여요)
+  const tex = label.material.map, cv = tex.image, c = cv.getContext('2d');
+  c.clearRect(0, 0, cv.width, cv.height);
+  const size = 14, cols = 10, rows = 3, x0 = (cv.width - size * cols) / 2, y0 = (cv.height - size * rows) / 2;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    c.fillStyle = `hsl(0,85%,${22 + Math.random() * 40}%)`;
+    c.fillRect(x0 + i * size, y0 + j * size, size, size);
   }
-  function makeLabel(text, color = '#fff') {
+  tex.needsUpdate = true;
+}
+function makeLabel(text, color = '#fff') {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
