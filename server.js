@@ -423,7 +423,8 @@ const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
   dmg: (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
 });
-const COL_HP_MUL = 3, COL_DMG_MUL = 0.1, PK_REWARD = 3000;   // 콜로세움 체력 3배 · 피해 1/10, PK 처치 보상(마정석)
+const COL_HP_MUL = 3, COL_DMG_MUL = 0.1, PK_REWARD = 100;   const pubNick = (p) => (p.red ? '▓▒░▒▓' : p.nick);   // 빨간 닉(PK)은 다른 사람에게 진짜 이름을 보내지 않아요
+// 콜로세움 체력 3배 · 피해 1/10, PK 처치 보상(마정석)
 const calcHpMax = (p) => (p.x > 3000 ? COL_HP_MUL : 1) * Math.max(1, Math.round((Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * (p.stats.con + (ITEMS_MOD && ITEMS_MOD.gearCon ? ITEMS_MOD.gearCon(p.gear) : 0)) : 0)) * (1 + (ITEMS_MOD && ITEMS_MOD.gearHpPct ? ITEMS_MOD.gearHpPct(p.gear) : 0))));   // 가면 +25% 같은 비율 증가는 마지막에 곱해요
 // 스탯이 바뀐 뒤: 능력치·최대 체력을 다시 계산하고 화면에 알려줘요 (최대 체력이 늘면 현재 체력도 같이 늘어요)
 function refreshStats(p) {
@@ -493,6 +494,8 @@ function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시�
     if (!duel) {
       if (addItem(killer, 'mana_low', PK_REWARD)) { sendInv(killer); io.to(killer.id).emit('loot', { items: [{ id: 'mana_low', n: PK_REWARD }] }); }
       else sendToast(killer, '인벤토리가 가득 차서 마정석을 받지 못했어요');
+      killer.exp = cleanNum(killer.exp + Math.round(expNeed(killer.level) / 3), EXP_MAX);   // 지금 레벨에 필요한 경험치의 1/3
+      settleExp(killer); sendExp(killer);
     }
     if (!duel) { killer.red = true; killer.pk = true; sendPk(killer); sendToast(killer, '플레이어를 처치해서 닉네임이 빨간색이 됐어요'); }
     saveProfile(killer);
@@ -515,7 +518,7 @@ function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시�
     const C = await import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(__dirname, 'public/js/colosseum.js'), 'utf8')).toString('base64'));
     PORTALS.push(C.COL_PORTAL);
     const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/goblin-ai.mjs')).href);
-    pvp = require('./pvp.js')({ players, COL: C.COL, ai, notice: sendToast, onHit: (a, b, dmg, duel) => {
+    pvp = require('./pvp.js')({ players, COL: C.COL, ai, notice: sendToast, name: pubNick, onHit: (a, b, dmg, duel) => {
       if (duel) { b.colFrac = (b.colFrac || 0) + dmg * COL_DMG_MUL; dmg = Math.floor(b.colFrac + 1e-9); b.colFrac -= dmg; if (dmg < 1) return; }   // 1 미만은 모아뒀다가 깎아요
       else dmg = Math.max(1, Math.round(dmg));
       b.hitBy = { id: a.id, duel }; hurtPlayer(b.id, dmg); b.hitBy = null;
@@ -1113,7 +1116,7 @@ function clearReq(targetId, expired) {
   clearTimeout(r.timer);
   tradeReqs.delete(targetId);
   io.to(targetId).emit('trade:incoming:end', { from: r.from });
-  if (expired) { const f = players.get(r.from), q = players.get(targetId); if (f) sendToast(f, (q ? q.nick + '님이 ' : '') + '응답하지 않아 거래 요청이 취소되었어요'); }
+  if (expired) { const f = players.get(r.from), q = players.get(targetId); if (f) sendToast(f, (q ? pubNick(q) + '님이 ' : '') + '응답하지 않아 거래 요청이 취소되었어요'); }
 }
 function dropTradeFor(id) {   // 접속이 끊기거나 쫓겨날 때: 진행 중인 거래·요청 정리
   const p = players.get(id), t = tradeOf(p);
@@ -1135,8 +1138,8 @@ function finishTrade(t) {
   const newA = simulateInv(A.inv, oa, ob), newB = simulateInv(B.inv, ob, oa);
   if (!newA || !newB) {
     resetTradeOk(t); sendTrade(t);
-    if (!newA) { sendToast(A, '인벤토리가 가득 차서 거래를 마칠 수 없어요'); sendToast(B, A.nick + '님의 인벤토리가 가득 차서 거래를 마칠 수 없어요'); }
-    if (!newB) { sendToast(B, '인벤토리가 가득 차서 거래를 마칠 수 없어요'); sendToast(A, B.nick + '님의 인벤토리가 가득 차서 거래를 마칠 수 없어요'); }
+    if (!newA) { sendToast(A, '인벤토리가 가득 차서 거래를 마칠 수 없어요'); sendToast(B, pubNick(A) + '님의 인벤토리가 가득 차서 거래를 마칠 수 없어요'); }
+    if (!newB) { sendToast(B, '인벤토리가 가득 차서 거래를 마칠 수 없어요'); sendToast(A, pubNick(B) + '님의 인벤토리가 가득 차서 거래를 마칠 수 없어요'); }
     return;
   }
   A.inv = newA; B.inv = newB;
@@ -1558,7 +1561,7 @@ io.on('connection', (socket) => {
     const st = p.inv.find((i) => i.id === PYR_L.PYRAMID.HEAD_ITEM);
     if (!st || st.n < 1) { sendToast(p, '미라 머리가 없어요'); return; }
     st.n -= 1; if (st.n <= 0) p.inv.splice(p.inv.indexOf(st), 1);
-    pyr.slots[d.i] = p.nick;
+    pyr.slots[d.i] = pubNick(p);
     saveProfile(p); sendInv(p);
     const n = pyr.slots.filter(Boolean).length;
     if (n >= pyr.slots.length) {
@@ -1567,7 +1570,7 @@ io.on('connection', (socket) => {
       pyrSave();
     }
     pyrBroadcast();
-    io.emit('toast', { msg: p.nick + ' 님이 미라 머리를 올렸습니다 (' + n + '/' + pyr.slots.length + ')' });
+    io.emit('toast', { msg: pubNick(p) + ' 님이 미라 머리를 올렸습니다 (' + n + '/' + pyr.slots.length + ')' });
   });
   // 파라오: 관에서 가까운 곳(사정거리)에 처음 온 사람이 있으면 깨어나요 (모두에게 알림 → 가까운 사람은 컷씬)
   socket.on('pha:wake', () => {
@@ -1578,7 +1581,7 @@ io.on('connection', (socket) => {
     pha.state = 'awake'; pha.at = Date.now();
     if (phaSim) phaSim.start(pha.at);   // 컷씬(12.2초)이 끝나면 싸우기 시작
     pyrBroadcast();
-    io.emit('pha', { state: 'awake', by: p.nick });
+    io.emit('pha', { state: 'awake', by: pubNick(p) });
   });
   // 개발자 도구: 미라 머리 12개 받기 / 피라미드 처음으로
   socket.on('dev:pyr', (d) => {
@@ -1946,27 +1949,27 @@ io.on('connection', (socket) => {
     const q = players.get(d.to);
     if (!q || q === p || !q.spawned || !q.inv) { sendToast(p, '거래할 수 없는 상대예요'); return; }
     if (tradeOf(p)) { sendToast(p, '이미 거래 중이에요'); return; }
-    if (tradeOf(q)) { sendToast(p, q.nick + '님은 지금 거래 중이에요'); return; }
+    if (tradeOf(q)) { sendToast(p, pubNick(q) + '님은 지금 거래 중이에요'); return; }
     if (p.dead || q.dead) { sendToast(p, '지금은 거래할 수 없어요'); return; }
     const old = tradeReqs.get(q.id);
-    if (old) { sendToast(p, old.from === p.id ? '이미 거래를 요청했어요' : q.nick + '님은 다른 거래 요청에 응답 중이에요'); return; }
+    if (old) { sendToast(p, old.from === p.id ? '이미 거래를 요청했어요' : pubNick(q) + '님은 다른 거래 요청에 응답 중이에요'); return; }
     for (const [target, r] of [...tradeReqs]) if (r.from === p.id) clearReq(target, false);   // 내가 보낸 이전 요청은 취소
     tradeReqs.set(q.id, { from: p.id, timer: setTimeout(() => clearReq(q.id, true), TRADE_REQ_MS) });
-    io.to(q.id).emit('trade:incoming', { from: p.id, nick: p.nick, ms: TRADE_REQ_MS });
-    sendToast(p, q.nick + '님에게 거래를 요청했어요');
+    io.to(q.id).emit('trade:incoming', { from: p.id, nick: pubNick(p), ms: TRADE_REQ_MS });
+    sendToast(p, pubNick(q) + '님에게 거래를 요청했어요');
   });
   socket.on('trade:respond', (d) => {
     const p = players.get(socket.id), r = tradeReqs.get(socket.id);
     if (!p || !r || !d || r.from !== d.from) return;
     const f = players.get(r.from);
     clearReq(socket.id, false);
-    if (!d.accept) { if (f) sendToast(f, p.nick + '님이 거래를 거절했어요'); return; }
+    if (!d.accept) { if (f) sendToast(f, pubNick(p) + '님이 거래를 거절했어요'); return; }
     if (!f || !f.inv || !p.inv || tradeOf(f) || tradeOf(p)) { sendToast(p, '거래를 시작할 수 없어요'); return; }
     const t = { id: ++tradeSeq, ids: [f.id, p.id], offer: { [f.id]: [], [p.id]: [] }, ok: { [f.id]: false, [p.id]: false }, timer: null, endAt: 0 };
     trades.set(t.id, t);
     f.tradeId = t.id; p.tradeId = t.id;
-    io.to(f.id).emit('trade:open', { partner: { id: p.id, nick: p.nick, level: p.level } });
-    io.to(p.id).emit('trade:open', { partner: { id: f.id, nick: f.nick, level: f.level } });
+    io.to(f.id).emit('trade:open', { partner: { id: p.id, nick: pubNick(p), level: p.level } });
+    io.to(p.id).emit('trade:open', { partner: { id: f.id, nick: pubNick(f), level: f.level } });
     sendTrade(t);
   });
   socket.on('trade:offer', (d) => {
@@ -1993,7 +1996,7 @@ io.on('connection', (socket) => {
   socket.on('trade:cancel', () => {
     const p = players.get(socket.id), t = tradeOf(p);
     if (!t) return;
-    closeTrade(t, false, (id) => (id === p.id ? '거래를 취소했어요' : p.nick + '님이 거래를 취소했어요'));
+    closeTrade(t, false, (id) => (id === p.id ? '거래를 취소했어요' : pubNick(p) + '님이 거래를 취소했어요'));
   });
 
   socket.on('disconnect', () => { dropTradeFor(socket.id); const p = players.get(socket.id); if (p && p.inv) saveProfile(p); players.delete(socket.id); });
@@ -2119,7 +2122,7 @@ setInterval(() => {
       });
       // 파라오 체력바 오른쪽 아래: [[닉네임, 체력을 깎은 %], ...] (많이 깎은 순 최대 8명). 바뀔 때만 보내요
       const phRows = [...phaSim.boss.hitters.entries()]
-        .map(([hid, d]) => { const q = players.get(hid); return q ? [q.nick, Math.round(d / phaSim.hpMax * 1000) / 10] : null; })
+        .map(([hid, d]) => { const q = players.get(hid); return q ? [pubNick(q), Math.round(d / phaSim.hpMax * 1000) / 10] : null; })
         .filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const phSig = JSON.stringify(phRows);
       for (const p of players.values()) {
@@ -2233,7 +2236,7 @@ setInterval(() => {
       });
       // 보스 체력바 오른쪽 아래에 띄울 '누가 보스 체력을 몇 % 깎았나' (많이 깎은 순 최대 8명). 바뀔 때만 보내요
       const dmgRows = [...bossSim.boss.hitters.entries()]
-        .map(([hid, d]) => { const q = players.get(hid); return q ? [q.nick, Math.round(d / bossSim.hpMax * 1000) / 10] : null; })
+        .map(([hid, d]) => { const q = players.get(hid); return q ? [pubNick(q), Math.round(d / bossSim.hpMax * 1000) / 10] : null; })
         .filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 8);
       const dmgSig = JSON.stringify(dmgRows);
       for (const p of players.values()) {
@@ -2274,13 +2277,13 @@ setInterval(() => {
           }
         }
       });
-      const tDmgRows = tribeSim.damageRows((hid) => { const q = players.get(hid); return q ? q.nick : null; });   // 보스 체력바 오른쪽 아래 '누가 몇 % 깎았나'
+      const tDmgRows = tribeSim.damageRows((hid) => { const q = players.get(hid); return q ? pubNick(q) : null; });   // 보스 체력바 오른쪽 아래 '누가 몇 % 깎았나'
       const tDmgSig = JSON.stringify(tDmgRows);
       for (const p of players.values()) {
         if (!p.spawned || p.y < UNDER_Y) continue;
         const snap = tribeSim.snapshot(p.x, p.z, p.id);
         if (snap || p.tribeOn) io.to(p.id).emit('tribe', snap);   // 멀어지면 null 을 한 번만 보내서 화면에서 지움
-        if (snap && snap.i && p.tribeDmgSig !== tDmgSig) { p.tribeDmgSig = tDmgSig; io.to(p.id).emit('tribedmg', { rows: tDmgRows, me: p.nick }); }
+        if (snap && snap.i && p.tribeDmgSig !== tDmgSig) { p.tribeDmgSig = tDmgSig; io.to(p.id).emit('tribedmg', { rows: tDmgRows, me: pubNick(p) }); }
         if (!snap || !snap.i) p.tribeDmgSig = null;   // 참여자가 아니면 목록을 보내지 않고, 다시 참여하면 새로 보내요
         p.tribeOn = !!snap;
       }
@@ -2309,7 +2312,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0) | (p.job === 'rogue' ? 16384 : 0) | (p.red ? 32768 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, pubNick(p), p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0) | (p.job === 'rogue' ? 16384 : 0) | (p.red ? 32768 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
