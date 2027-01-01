@@ -521,7 +521,9 @@ function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시�
     pvp = require('./pvp.js')({ players, COL: C.COL, ai, notice: sendToast, name: pubNick, onHit: (a, b, dmg, duel) => {
       if (duel) { b.colFrac = (b.colFrac || 0) + dmg * COL_DMG_MUL; dmg = Math.floor(b.colFrac + 1e-9); b.colFrac -= dmg; if (dmg < 1) return; }   // 1 미만은 모아뒀다가 깎아요
       else dmg = Math.max(1, Math.round(dmg));
+      if (!duel) b.pkHitT = Date.now();
       b.hitBy = { id: a.id, duel }; hurtPlayer(b.id, dmg); b.hitBy = null;
+      if (!b.dead) sendToast(a, '⚔️ 명중 -' + dmg + ' · 상대 체력 ' + Math.ceil(b.hp) + '/' + b.hpMax);   // 때린 쪽에서도 맞은 걸 알 수 있게
     } });
     COL_SPOT = C.COL_PORTAL.arrive;
     console.log('포탈 배치 완료: ' + PORTALS.map((q) => q.name + '(' + q.x + ', ' + q.z + ')').join(' · '));
@@ -661,7 +663,7 @@ function regenPlayers(dt) {
       p.mpT = (p.mpT || 0) + dt;
       if (p.mpT >= 0.5 || p.mp >= p.mpMax) { p.mpT = 0; sendMp(p); }
     }
-    if (!p.spawned || p.dead || p.hp >= p.hpMax || (pvp && pvp.fighting(p))) { p.regenT = 0; continue; }   // 결투 중에는 자연 회복 없음
+    if (!p.spawned || p.dead || p.hp >= p.hpMax || (pvp && pvp.fighting(p)) || Date.now() - (p.pkHitT || 0) < 5000) { p.regenT = 0; continue; }   // 결투 중에는 자연 회복 없음
     p.regenT = (p.regenT || 0) + dt;
     if (p.regenT < HP_REGEN_SEC) continue;
     p.regenT -= HP_REGEN_SEC;
