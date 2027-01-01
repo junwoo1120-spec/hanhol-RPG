@@ -523,7 +523,6 @@ function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시�
       else dmg = Math.max(1, Math.round(dmg));
       if (!duel) b.pkHitT = Date.now();
       b.hitBy = { id: a.id, duel }; hurtPlayer(b.id, dmg); b.hitBy = null;
-      if (!b.dead) sendToast(a, '⚔️ 명중 -' + dmg + ' · 상대 체력 ' + Math.ceil(b.hp) + '/' + b.hpMax);   // 때린 쪽에서도 맞은 걸 알 수 있게
     } });
     COL_SPOT = C.COL_PORTAL.arrive;
     console.log('포탈 배치 완료: ' + PORTALS.map((q) => q.name + '(' + q.x + ', ' + q.z + ')').join(' · '));
