@@ -275,7 +275,7 @@ function computeUiScale() {
 const CHAR_SCALE = 1.4;   // 캐릭터 크기 (모델·이름표·시선 높이)
 const CAM_SCALE = 1;    // 카메라 거리 배율 (CHAR_SCALE보다 작게 두면 화면에서 더 크게 보임)
 
-function makeLabel(text) {
+function makeLabel(text, color = '#fff') {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -286,7 +286,7 @@ function makeLabel(text) {
   ctx.lineWidth = 6;
   ctx.strokeStyle = '#000';
   ctx.strokeText(text, 128, 44);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = color;
   ctx.fillText(text, 128, 44);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -1166,7 +1166,12 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   let jqFreePass = false;  // true 면 전직 퀘스트 없이 바로 전직 (jobs.mjs 의 JOB_QUEST_BYPASS_NICKS 닉네임)
   let myJq = {};           // 전직 퀘스트 진행 { 직업id: { st: 'active'|'done', n } } (서버가 알려줘요)
   let myJob = null;        // 전직한 직업 id ('warrior' | 'archer' | 'mage' | 'rogue' | null = 초보자)
-  let talkJob = null;      // 지금 대화 중인 전직 NPC 의 직업 (이장과 대화 중이면 null)
+  let talkJob = null;
+  let myPk = false, myRed = false, COLM = null;   // PK 설정 · 빨간 닉 · 콜로세움 모듈
+  const inCol = (x) => x > 3000 && !!COLM;
+  const groundY = (x, z) => (inCol(x) ? COLM.COL.Y : Math.max(T.height(x, z), pyr ? pyr.surface(x, z) : -Infinity));
+  const colClamp = (x, z) => { const C = COLM.COL, d = Math.hypot(x - C.X, z - C.Z), m = C.R - 1; return d > m ? { x: C.X + (x - C.X) * m / d, z: C.Z + (z - C.Z) * m / d } : { x, z }; };
+  const redBlock = () => { if (myRed) toast('빨간 닉네임은 NPC와 대장간을 이용할 수 없어요'); return myRed; };      // 지금 대화 중인 전직 NPC 의 직업 (이장과 대화 중이면 null)
   let jobMsg = '';         // 서버가 알려준 전직 결과 메시지
   let pinching = false;    // 두 손가락 확대/축소 중인지
   let zoomRaw = 1;         // 카메라 거리 배율 (작을수록 확대)
@@ -1605,7 +1610,7 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   import('./portals.mjs')
     .then((pm) => {
       PORTALS = pm.computePortals({ T, VILLAGE, LANDMARKS, WATER_LEVEL, coneRatio });
-      return import('./portal-gates.js').then((m) => { portalGates = m.createPortalGates(scene, PORTALS); });
+      return import('./colosseum.js').then((C) => { COLM = C; PORTALS.push(C.COL_PORTAL); C.createColosseum(THREE, scene); return import('./portal-gates.js'); }).then((m) => { portalGates = m.createPortalGates(scene, PORTALS); });
     })
     .catch((err) => console.error('포탈 로드 실패 (포탈 없이 계속):', err));
   function nearestPortal() {
@@ -2484,14 +2489,15 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       '<div class="scr-in"><div class="scr-col">' + left + '</div><div class="scr-col">' + right + '</div></div></div>' +
       '<div class="scr-r bot"><i class="cl"></i><i class="bd"></i><i class="cr"></i></div></div>';
     const nk = scrEl.querySelector('.scr-nick');
-    if (nk) nk.textContent = nick;
+    if (nk) { nk.textContent = nick; nk.style.color = myRed ? '#ff3b3b' : ''; }
   }
 
   function statCard() {
     const M = { rabbit: '토끼', goblin: '고블린', slime: '슬라임', golem: '골렘', boss: '오크 대전사', gorilla: '고릴라', rafflesia: '라플레시아', flytrap: '파리지옥', tribem: '부족원', tribe: '부족장', jackal: '자칼', scorpion: '전갈', mummy: '미라', pharaoh: '파라오' };
     const row = (n, v) => scrRow('/ui/orn_diamond.png', n, v), t = tally, k = t.kill || {}, u = t.use || {}, n = (v, max) => Math.min(v || 0, max) + ' / ' + max;
     const card = (title, rows) => '<div class="scr-card"><div class="scr-h">' + title + '</div>' + (rows || '<div class="scr-note">아직 기록이 없어요</div>') + '</div>';
-    return card('몬스터 처치', Object.keys(k).map((id) => row(M[id] || id, k[id] + '마리')).join('')) +
+    const pkCard = card('PK 설정', '<button class="scr-btn" data-pk="1" style="width:100%;padding:9px;' + (myPk ? 'background:#a8232b;color:#fff' : '') + '">PK ' + (myPk ? 'ON' : 'OFF') + '</button><div class="scr-note">둘 다 ON 이면 어디서나 전투' + (myRed ? ' · <b style="color:#e33">빨간 닉네임</b>' : '') + '</div>');
+    return pkCard + card('플레이어 처치', row('PK 처치', (t.pkKill || 0) + '명') + row('콜로세움 승리', (t.duelWin || 0) + '번')) + card('몬스터 처치', Object.keys(k).map((id) => row(M[id] || id, k[id] + '마리')).join('')) +
       card('스킬 사용', Object.keys(u).map((id) => row(SKILL_INFO[id] ? SKILL_INFO[id].name : id, u[id] + '번')).join('')) +
       (myJob === 'warrior' ? card('강타 각성', row('강타 사용', n(u.smash, 300)) + row('한 번에 1500 피해', t.smashBig ? '달성' : '미달성') + row('강타 처치', n(t.smashKill, 50))) : '') +
       (myJob === 'mage' ? card('파이어볼 각성', row('파이어볼 사용', n(u.fireball, 300)) + row('실명한 적 맞히기', n(t.blindHit, 30)) + row('파이어볼 처치', n(t.fbKill, 50))) : '') +
@@ -2513,6 +2519,7 @@ body.uw-open .bottom-wrap,body.uw-open .rt-stack,body.uw-open .joy-base,body.uw-
       socket.emit('stat', { k: key, n: (up ? 1 : -1) * Math.max(1, n) });
       return;
     }
+    if (t.closest('[data-pk]')) { socket.emit('pk:set', !myPk); return; }
     const rb = t.closest('[data-streset]');
     if (rb && !rb.disabled) socket.emit('stat:reset');
   });
@@ -3162,6 +3169,7 @@ body.tw-open .toast{z-index:90}
     if (a === 'jtake') { if (talkPending) return; talkPending = 'job'; socket.emit('job:change', { job: talkJob }); }   // 레벨·거리는 서버가 확인하고 job:result 로 답해요
   }
   function openJobTalk(kind) {
+    if (redBlock()) return;
     closeTrade();
     closeQuest();
     closeCraft();
@@ -3187,6 +3195,7 @@ body.tw-open .toast{z-index:90}
     if (talkOn && talkJob) { talkMode = 'jmsg'; renderTalk(); } else toast(jobMsg);
   });
   function openChiefTalk() {
+    if (redBlock()) return;
     talkJob = null;
     closeTrade();
     closeQuest();
@@ -3416,6 +3425,7 @@ body.tw-open .toast{z-index:90}
   });
   function openItemCraft() { openCraft('item'); }
   function openCraft(mode) {
+    if (redBlock()) return;
     craftMode = mode === 'item' ? 'item' : 'weapon';
     closeChiefTalk();
     closeTrade();
@@ -3521,6 +3531,14 @@ body.tw-open .toast{z-index:90}
       if (p.dead && !remote.dead) remote.side = Math.random() < 0.5 ? -1 : 1;   // 쓰러지는 쪽
       remote.dead = !!p.dead;
       remote.nick = p.nick || '플레이어';
+      const red = !!(p.gm & 32768);
+      if (red !== !!remote.red) {
+        remote.red = red;
+        const old = remote.g.children[1];
+        remote.g.remove(old); old.material.map.dispose(); old.material.dispose();
+        const label = makeLabel(remote.nick, red ? '#ff3b3b' : '#fff');
+        remote.g.add(label); remote.g.children.splice(remote.g.children.indexOf(label), 1); remote.g.children.splice(1, 0, label);
+      }
       remote.level = p.level || 1;
       remote.t = { x, y, z, ry };
     }
@@ -3589,7 +3607,7 @@ body.tw-open .toast{z-index:90}
     if (refreshSkillBar) refreshSkillBar();
   }
   // 지금 있는 곳의 바닥 높이 (피라미드·동굴 안에서는 그 안쪽 바닥)
-  const floorY = (x, z) => (curPyr && pyr) ? pyr.layout.Y : (curCave && cave) ? cave.layout.floorAt(x, z) : T.height(x, z);
+  const floorY = (x, z) => (curPyr && pyr) ? pyr.layout.Y : (curCave && cave) ? cave.layout.floorAt(x, z) : groundY(x, z);
   const fxT = Object.assign(Object.create(T), { height: floorY });
   const fxInside = {
     headroom: (x, z) => {   // 천장까지 남은 높이 (밖이면 무한)
@@ -4426,6 +4444,7 @@ body.tw-open .toast{z-index:90}
     if (craftOn) renderCraft();
   });
   socket.on('tally', (d) => { tally = d || tally; });
+  socket.on('pk', (d) => { myPk = !!(d && d.on); myRed = !!(d && d.red); if (scrEl.classList.contains('open')) renderScr(); });
   socket.on('awaken', (d) => { if (awakenMod && d) awakenMod.awakenMessage(d.name); });
   socket.on('quick', (d) => { quickSlots = [0, 1, 2].map((i) => { const id = d && d.slots && d.slots[i]; return id && ITEMS[id] ? id : null; }); renderQuick(); if (winOpenNow()) renderWin(); });
   socket.on('healed', () => { healReadyAt = performance.now() + HEAL_COOLDOWN * 1000; toast('치유붕대를 사용했어요'); });
@@ -4478,7 +4497,7 @@ body.tw-open .toast{z-index:90}
 
     // 물속: 허리~가슴 깊이까지는 걸어 들어가고, 머리까지 잠기면 수영 시작
     {
-      const inWorld = curRoom < 0 && !(curCave && cave) && !(curPyr && pyr) && innFloor(me.x, me.z, me.y) === null;
+      const inWorld = !inCol(me.x) && curRoom < 0 && !(curCave && cave) && !(curPyr && pyr) && innFloor(me.x, me.z, me.y) === null;
       waterDepth = inWorld ? Math.max(0, WATER_LEVEL - T.height(me.x, me.z)) : 0;
       if (!swimming) {
         if (waterDepth > 2.0 && me.y < WATER_LEVEL - 0.9) { swimming = true; swimVy = vy * 0.35; grounded = false; }
@@ -4509,8 +4528,11 @@ body.tw-open .toast{z-index:90}
       for (let i = 0; i < nSub; i++) {
         let nx = px + dashDX * sd, nz = pz + dashDZ * sd;
         const pr = Math.hypot(nx, nz);
-        if (pr > PLAY_RADIUS) { nx *= PLAY_RADIUS / pr; nz *= PLAY_RADIUS / pr; }
-        if (curRoom >= 0) {
+        if (inCol(me.x)) ({ x: nx, z: nz } = colClamp(nx, nz));
+        else if (pr > PLAY_RADIUS) { nx *= PLAY_RADIUS / pr; nz *= PLAY_RADIUS / pr; }
+        if (inCol(me.x)) {
+          // 콜로세움 안: 장애물 없음
+        } else if (curRoom >= 0) {
           const rc = collideRoom(curRoom, nx, nz, CRd);
           nx = rc.x; nz = rc.z;
         } else if (curCave && cave) {
@@ -4523,7 +4545,7 @@ body.tw-open .toast{z-index:90}
           const cc = rushWind > 0 ? { x: nx, z: nz } : nature.collide(nx, nz, CRd);
           const bc = collideBuildings(cc.x, cc.z, CRd, me.y);
           nx = bc.x; nz = bc.z;
-          if (pyr) { const pc = pyr.collide(nx, nz, CRd); nx = pc.x; nz = pc.z; }   // 솟은 피라미드는 통과 못 해요
+          if (pyr) { const pc = pyr.collide(nx, nz, CRd, me.y); nx = pc.x; nz = pc.z; }   // 솟은 피라미드는 통과 못 해요
         }
         px = nx; pz = nz;
       }
@@ -4557,14 +4579,17 @@ body.tw-open .toast{z-index:90}
 
       // 원형 활동 범위 제한
       const pr = Math.hypot(px, pz);
-      if (pr > PLAY_RADIUS) {
+      if (inCol(me.x)) ({ x: px, z: pz } = colClamp(px, pz));
+      else if (pr > PLAY_RADIUS) {
         px *= PLAY_RADIUS / pr;
         pz *= PLAY_RADIUS / pr;
       }
 
       // 충돌: 방 안은 벽/가구, 땅 위는 나무/큰 바위/건물 (속도 배율 켠 개발용 이동 중 땅 위에서는 무시)
       const CR = 0.4 * CHAR_SCALE;
-      if (curRoom >= 0) {
+      if (inCol(me.x)) {
+        // 콜로세움 안: 장애물 없음
+      } else if (curRoom >= 0) {
         const rc = collideRoom(curRoom, px, pz, CR);
         px = rc.x; pz = rc.z;
       } else if (curCave && cave) {
@@ -4577,7 +4602,7 @@ body.tw-open .toast{z-index:90}
         const cc = ph ? { x: px, z: pz } : nature.collide(px, pz, CR);   // 팬텀 스트라이크 질주 중엔 바위·나무에 안 걸려요
         const bc = collideBuildings(cc.x, cc.z, CR, me.y);
         px = bc.x; pz = bc.z;
-        if (pyr) { const pc = pyr.collide(px, pz, CR); px = pc.x; pz = pc.z; }   // 솟은 피라미드는 통과 못 해요
+        if (pyr) { const pc = pyr.collide(px, pz, CR, me.y); px = pc.x; pz = pc.z; }   // 솟은 피라미드는 통과 못 해요
       }
       }
 
@@ -4608,7 +4633,7 @@ body.tw-open .toast{z-index:90}
     else if (curPyr && pyr) ground = pyr.layout.floorAt(me.x, me.z);
     else {
       const fl = innFloor(me.x, me.z, me.y);
-      ground = fl !== null ? fl : T.height(me.x, me.z);   // 바다는 해저까지 내려감
+      ground = fl !== null ? fl : groundY(me.x, me.z);   // 바다는 해저까지 내려감
     }
     const stepTol = 0.6 + moved * 2.0;
 
@@ -4663,7 +4688,7 @@ body.tw-open .toast{z-index:90}
       vy = 0; grounded = false; dashT = 0;
     }
     const inHouse = updateHouses(dt, me.x, me.y, me.z, curRoom);   // 문 열림 애니메이션 + 방 보이기 + 실내 조명
-    zoneBanner.update(me.x, me.z, (curPyr && pyr) ? 'pyramid' : curCave && !!cave, curRoom >= 0);   // 지형 이름 알림
+    if (!inCol(me.x)) zoneBanner.update(me.x, me.z, (curPyr && pyr) ? 'pyramid' : curCave && !!cave, curRoom >= 0);   // 지형 이름 알림
     myAvatar.position.set(me.x, me.y, me.z);
     myAvatar.rotation.y = me.ry;
     // 대쉬 모션: 달리기 동작을 빠르게 + 몸을 이동 방향으로 기울임 (끝나면 부드럽게 원래대로)
@@ -4710,7 +4735,7 @@ body.tw-open .toast{z-index:90}
     const eyeH = swimming ? 0.95 * CHAR_SCALE : 1.5 * CHAR_SCALE;   // 수영 중엔 엎드린 몸(엉덩이 높이)을 바라봄
     let cy = Math.max(
       me.y + Math.sin(me.pitch) * dist + eyeH,
-      T.height(cx, cz) + (swimming ? 0.8 : 1.5 * CHAR_SCALE)
+      groundY(cx, cz) + (swimming ? 0.8 : 1.5 * CHAR_SCALE)
     );
     if (swimming) {   // 몸이 물속으로 들어가면 카메라도 같이 물속으로 (수면에 가려 안 보이지 않게)
       const sub = Math.min(1, Math.max(0, (WATER_LEVEL - 1.5 - me.y) / 1.2));
