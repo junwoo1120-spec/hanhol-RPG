@@ -507,11 +507,24 @@ export function createPyramid({ scene, T, seed, site, WATER_LEVEL }) {
     return best ? { i: best.i, x: best.x, y: best.y + P.TORCH_H + 1.3, z: best.z, filled: !!slotsNow[best.i], by: slotsNow[best.i] } : null;
   }
   const solid = () => state !== 'idle';
-  const collide = (x, z, r) => (solid() ? pyramidCollide(site, x, z, r) : { x, z });
+  // 다 솟은 뒤에는 겉 비탈을 걸어 올라갈 수 있어요. 낮은 곳의 문간 건물만 막혀요
+  const collide = (x, z, r, y = 0) => {
+    if (!solid()) return { x, z };
+    if (state !== 'risen') return pyramidCollide(site, x, z, r);
+    const P = PYRAMID, gw = P.GATE_HALF_W + r, x0 = site.x - P.HALF - P.GATE_FRONT - r, x1 = site.x - P.HALF + P.GATE_DEPTH, dz = z - site.z;
+    if (y > site.baseY + P.GATE_H - 1 || x <= x0 || x >= x1 || Math.abs(dz) >= gw) return { x, z };
+    if (x - x0 < gw - Math.abs(dz)) return { x: x0, z };
+    return { x, z: site.z + (dz < 0 ? -gw : gw) };
+  };
+  const surface = (x, z) => {
+    if (state !== 'risen') return -Infinity;
+    const d = Math.max(Math.abs(x - site.x), Math.abs(z - site.z));
+    return d >= PYRAMID.HALF ? -Infinity : site.baseY + PYRAMID.HEIGHT * (1 - Math.max(d, 1.5) / PYRAMID.HALF);
+  };
   const gateOpen = () => state === 'risen' && curPhase.done;
 
   return {
-    site, layout, gate, torches, outside, eject: (x, z) => pyramidEjectPoint(site, x, z), setState, update, setInside, shakeOffset, nearestTorch, collide, filled,
+    site, layout, gate, torches, outside, eject: (x, z) => pyramidEjectPoint(site, x, z), setState, update, setInside, shakeOffset, nearestTorch, collide, surface, filled,
     get state() { return state; }, get phase() { return curPhase; }, gateOpen,
     riseShot, RISE_CUT_DUR, setPharaohState, playPharaoh, pharaohShot, pharaohWakeReady, nearCoffin, PHARAOH_DUR: PHARAOH_SEQ.DUR,
     setPharaohCombat(a) { lastCombat = a; },   // 서버 파라오 스냅샷 (빈 배열 = 싸움 없음)
