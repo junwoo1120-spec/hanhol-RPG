@@ -1,12 +1,13 @@
 // 플레이어끼리 싸우기 (PK · 콜로세움 결투). 몬스터 sim 과 같은 함수(playerAttack/Skill/Square)를 가져서 모든 공격·스킬이 그대로 적용돼요.
-module.exports = function createPvp({ players, COL, ai, onHit, notice }) {
+module.exports = function createPvp({ players, COL, ai, onHit, notice, name }) {
   const swings = [], last = new Map();
   let duel = null;   // { a, b, fight, at }
   const inCol = (p) => p.x > 3000;
   const alive = (p) => !!(p && p.spawned && !p.dead && players.get(p.id) === p);
+  const inTown = (p) => Math.hypot(p.x, p.z) < 150;   // 프론트 마을(terrain.js VILLAGE.r)에서는 PK 피해 없음
   const duelPair = (a, b) => !!(duel && duel.fight && ((duel.a === a && duel.b === b) || (duel.a === b && duel.b === a)));
   const canHit = (a, b) => a !== b && alive(a) && alive(b) && Math.abs(a.y - b.y) < 6
-    && (inCol(a) || inCol(b) ? duelPair(a, b) : !!(a.pk && b.pk));
+    && (inCol(a) || inCol(b) ? duelPair(a, b) : !!(a.pk && b.pk) && !inTown(a) && !inTown(b));
   const mul = (p) => p.dmgMult || 1;
   const push = (pl, nowMs, delay, dmg, extra) => swings.push({ pid: pl.id, tag: pl.skTag, at: nowMs + delay * 1000, dmg: dmg * mul(pl), ...extra });
 
@@ -47,7 +48,7 @@ module.exports = function createPvp({ players, COL, ai, onHit, notice }) {
       const { a, b } = duel, aIn = alive(a) && inCol(a), bIn = alive(b) && inCol(b);
       if (aIn && bIn && now - duel.at < 1800000) return;
       const winner = aIn && !bIn ? a : bIn && !aIn ? b : null;
-      tell(all, winner ? '⚔️ ' + winner.nick + ' 승리!' : '⚔️ 결투가 무승부로 끝났어요');
+      tell(all, winner ? '⚔️ ' + name(winner) + ' 승리!' : '⚔️ 결투가 무승부로 끝났어요');
       for (const p of [a, b]) if (alive(p)) heal(p);
       duel = null;
       return;
@@ -60,7 +61,7 @@ module.exports = function createPvp({ players, COL, ai, onHit, notice }) {
     }
     const left = Math.ceil((duel.at - now) / 1000);
     if (left > 0 && left < duel.n) { duel.n = left; tell([duel.a, duel.b], '⚔️ ' + left); }
-    if (now >= duel.at) { duel.fight = true; duel.at = now; heal(duel.a); heal(duel.b); tell(all, '⚔️ ' + duel.a.nick + ' VS ' + duel.b.nick + ' — 전투 시작!'); }
+    if (now >= duel.at) { duel.fight = true; duel.at = now; heal(duel.a); heal(duel.b); tell(all, '⚔️ ' + name(duel.a) + ' VS ' + name(duel.b) + ' — 전투 시작!'); }
   }
 
   return {
