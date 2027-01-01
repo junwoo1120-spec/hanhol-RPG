@@ -4211,6 +4211,7 @@ body.tw-open .toast{z-index:90}
     .catch((err) => console.error('지도 로드 실패:', err));
 
   // ---------- 개발자 도구 (닉네임이 서버에 등록된 개발자 이름일 때만 화면 위에 패널이 떠요) ----------
+  import('./chat.js').then((m) => m.createChat({ socket })).catch((err) => console.error('채팅 로드 실패:', err));
   import('./dev-panel.mjs')
     .then((m) => m.createDevPanel({ socket }))
     .catch((err) => console.error('개발자 도구 로드 실패:', err));
