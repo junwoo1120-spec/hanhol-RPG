@@ -216,9 +216,9 @@ const saveProfile = (p) => {
   if (!p || !p.acct || !p.inv) return;
   const old = acc.getProfile(p.acct);
   // 땅 위에 있을 때만 위치를 새로 저장 (동굴·집 안이면 마지막 땅 위 위치를 그대로 둠)
-  const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000;
+  const above = p.spawned && [p.x, p.z].every(Number.isFinite) && p.y >= UNDER_Y && Math.abs(p.x) < 3000 && Math.abs(p.z) < 3000;
   const pos = above ? { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10 } : (old && old.pos) || null;
-  acc.setProfile(p.acct, { quick: [...(p.quick || [null, null, null])], inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
+  acc.setProfile(p.acct, { quick: [...(p.quick || [null, null, null])], inv: p.inv.map((i) => ({ ...i })), learned: [...p.learned], slots: { ...p.slots }, job: p.job || null, pk: !!p.pk, red: !!p.red, gear: { ...p.gear }, tally: JSON.parse(JSON.stringify(p.tally || {})), craft: p.craft ? { id: p.craft.id, end: p.craft.end } : null, quests: { ...p.quests }, qprog: { ...(p.qprog || {}) }, jq: JSON.parse(JSON.stringify(p.jq || {})), level: p.level, exp: cleanNum(p.exp, EXP_MAX), gold: cleanNum(p.gold, GOLD_MAX), stats: { ...p.stats }, fixes: { ...(p.fixes || {}) }, jobStash: JSON.parse(JSON.stringify(p.jobStash || {})), skillStash: JSON.parse(JSON.stringify(p.skillStash || {})), hp: p.dead ? p.hpMax : Math.max(1, Math.round(Number.isFinite(p.hp) ? p.hp : p.hpMax)), pos });   // hp: 페이지를 새로 고쳐도 체력이 그대로 (죽어 있던 중이면 가득 채워서 저장)
 };
 function kickPlayer(o) {   // 같은 계정으로 다른 곳에서 로그인하면 먼저 있던 접속을 끊어요
   dropTradeFor(o.id);
@@ -423,7 +423,8 @@ const sendStats = (p) => io.to(p.id).emit('stats', {
   pts: statPts(p), stats: { ...p.stats }, mpMax: p.mpMax, mp: Math.round((p.mp || 0) * 10) / 10,
   dmg: (1 + STAT.STR_DMG * atkStat(p)) * weaponMul(p) - 1, crit: p.critChance, critDmg: p.critDmg, drop: p.dropMul - 1, aspd: p.atkSpd, move: p.moveSpd
 });
-const calcHpMax = (p) => Math.max(1, Math.round((Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * (p.stats.con + (ITEMS_MOD && ITEMS_MOD.gearCon ? ITEMS_MOD.gearCon(p.gear) : 0)) : 0)) * (1 + (ITEMS_MOD && ITEMS_MOD.gearHpPct ? ITEMS_MOD.gearHpPct(p.gear) : 0))));   // 가면 +25% 같은 비율 증가는 마지막에 곱해요
+const COL_HP_MUL = 3, COL_DMG_MUL = 0.1, PK_REWARD = 3000;   // 콜로세움 체력 3배 · 피해 1/10, PK 처치 보상(마정석)
+const calcHpMax = (p) => (p.x > 3000 ? COL_HP_MUL : 1) * Math.max(1, Math.round((Math.max(1, Math.round(PLAYER_HP_MAX * (p.hpMult || 1))) + (ITEMS_MOD ? ITEMS_MOD.gearHp(p.gear) : 0) + (p.stats ? STAT.CON_HP * (p.stats.con + (ITEMS_MOD && ITEMS_MOD.gearCon ? ITEMS_MOD.gearCon(p.gear) : 0)) : 0)) * (1 + (ITEMS_MOD && ITEMS_MOD.gearHpPct ? ITEMS_MOD.gearHpPct(p.gear) : 0))));   // 가면 +25% 같은 비율 증가는 마지막에 곱해요
 // 스탯이 바뀐 뒤: 능력치·최대 체력을 다시 계산하고 화면에 알려줘요 (최대 체력이 늘면 현재 체력도 같이 늘어요)
 function refreshStats(p) {
   applyStats(p);
@@ -466,12 +467,60 @@ let bossSim = null;
 
 // ---------- 포탈: 마을의 큰 푸른 포탈 + 지형(정글·화산·설원·사막)마다 포탈 하나. 자리는 public/js/portals.mjs (브라우저도 같은 계산) ----------
 let PORTALS = [];
+let pvp = null, COL_SPOT = null;
+const sendPk = (p) => io.to(p.id).emit('pk', { on: !!p.pk, red: !!p.red });
+const healFull = (p) => { p.hp = p.hpMax; io.to(p.id).emit('hp', { hp: p.hp, max: p.hpMax }); };
+function syncColHp() {   // 콜로세움에 들어가고 나갈 때 최대 체력을 바꿔요 (남은 비율은 그대로)
+  for (const p of players.values()) {
+    const inside = p.x > 3000;
+    if (!p.spawned || p.dead || inside === !!p.colBoost) continue;
+    p.colBoost = inside;
+    const ratio = p.hp / p.hpMax;
+    p.hpMax = calcHpMax(p);
+    p.hp = Math.max(1, Math.min(p.hpMax, Math.round(ratio * p.hpMax)));
+    p.colFrac = 0;
+    io.to(p.id).emit('hp', { hp: p.hp, max: p.hpMax });
+  }
+}
+setInterval(() => { if (pvp) { syncColHp(); pvp.update(Date.now(), healFull); } }, 50);
+const RED_BLOCKED = new Set(['quest:accept', 'quest:complete', 'jq:accept', 'jq:complete', 'job:change', 'job:skill', 'item:craft', 'craft:start', 'craft:claim']);
+function onPlayerDeath(p) {   // 결투 패배 → 대기실 / 그 밖 → 시작 마을. 빨간 닉으로 죽으면 색이 풀리고 레벨 -2
+  const h = p.hitBy, duel = !!(h && h.duel), killer = h && players.get(h.id);
+  p.toColosseum = duel;
+  if (killer) {
+    const t = tallyOf(killer), k = duel ? 'duelWin' : 'pkKill';
+    t[k] = (t[k] || 0) + 1; sendTally(killer);
+    if (!duel) {
+      if (addItem(killer, 'mana_low', PK_REWARD)) { sendInv(killer); io.to(killer.id).emit('loot', { items: [{ id: 'mana_low', n: PK_REWARD }] }); }
+      else sendToast(killer, '인벤토리가 가득 차서 마정석을 받지 못했어요');
+    }
+    if (!duel) { killer.red = true; killer.pk = true; sendPk(killer); sendToast(killer, '플레이어를 처치해서 닉네임이 빨간색이 됐어요'); }
+    saveProfile(killer);
+  }
+  if (!duel && p.red) {
+    p.red = false;
+    p.level = Math.max(1, p.level - 2);
+    p.exp = Math.min(p.exp, expNeed(p.level) - 1);
+    fitStats(p); applyStats(p); p.hpMax = calcHpMax(p);
+    sendExp(p); sendPk(p); saveProfile(p);
+    sendToast(p, '빨간 닉네임으로 쓰러져서 레벨이 2 내려갔어요');
+  }
+}
 (async () => {
   try {
     const src = fs.readFileSync(path.join(__dirname, 'public/js/terrain.js'), 'utf8');
     const terr = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
     const pm = await import(pathToFileURL(path.join(__dirname, 'public/js/portals.mjs')).href);
     PORTALS = pm.computePortals({ T: terr.makeTerrain(SEED), VILLAGE: terr.VILLAGE, LANDMARKS: terr.LANDMARKS, WATER_LEVEL: terr.WATER_LEVEL, coneRatio: terr.coneRatio });
+    const C = await import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(__dirname, 'public/js/colosseum.js'), 'utf8')).toString('base64'));
+    PORTALS.push(C.COL_PORTAL);
+    const ai = await import(pathToFileURL(path.join(__dirname, 'public/js/goblin-ai.mjs')).href);
+    pvp = require('./pvp.js')({ players, COL: C.COL, ai, notice: sendToast, onHit: (a, b, dmg, duel) => {
+      if (duel) { b.colFrac = (b.colFrac || 0) + dmg * COL_DMG_MUL; dmg = Math.floor(b.colFrac + 1e-9); b.colFrac -= dmg; if (dmg < 1) return; }   // 1 미만은 모아뒀다가 깎아요
+      else dmg = Math.max(1, Math.round(dmg));
+      b.hitBy = { id: a.id, duel }; hurtPlayer(b.id, dmg); b.hitBy = null;
+    } });
+    COL_SPOT = C.COL_PORTAL.arrive;
     console.log('포탈 배치 완료: ' + PORTALS.map((q) => q.name + '(' + q.x + ', ' + q.z + ')').join(' · '));
   } catch (e) {
     console.error('포탈 로드 실패 (포탈 없이 계속 진행):', e);
@@ -609,7 +658,7 @@ function regenPlayers(dt) {
       p.mpT = (p.mpT || 0) + dt;
       if (p.mpT >= 0.5 || p.mp >= p.mpMax) { p.mpT = 0; sendMp(p); }
     }
-    if (!p.spawned || p.dead || p.hp >= p.hpMax) { p.regenT = 0; continue; }
+    if (!p.spawned || p.dead || p.hp >= p.hpMax || (pvp && pvp.fighting(p))) { p.regenT = 0; continue; }   // 결투 중에는 자연 회복 없음
     p.regenT = (p.regenT || 0) + dt;
     if (p.regenT < HP_REGEN_SEC) continue;
     p.regenT -= HP_REGEN_SEC;
@@ -631,6 +680,7 @@ function hurtPlayer(pid, dmg, quiet) {   // quiet = true 면 화면이 붉게 �
   io.to(pid).emit('hp', { hp: p.hp, max: p.hpMax, q: quiet ? 1 : 0 });
   if (p.hp > 0) return;
   p.dead = true;
+  onPlayerDeath(p);
   clearStatus(p);   // 죽으면 출혈·모기 물기도 끝   // 누워 있는 동안 체력 0 → 몬스터가 노리지 않고, 이동·공격·스킬도 못 해요
   if (sim) sim.dropTarget(pid);
   if (rabSim) rabSim.dropTarget(pid);
@@ -724,10 +774,14 @@ function respawnPlayer(p) {
   p.dead = false;
   p.hp = p.hpMax;
   const underground = p.y < UNDER_Y;   // 동굴 안에서 쓰러졌으면 땅 위 시작 마을로 올려 보냄
-  Object.assign(p, { x: 0, z: 0, t: Date.now() });
+  const toCol = p.toColosseum && COL_SPOT;
+  p.toColosseum = false;
+  const rx = toCol ? COL_SPOT.x : 0, rz = toCol ? COL_SPOT.z : 0;
+  Object.assign(p, { x: rx, z: rz, t: Date.now() });
+  if (toCol) p.y = COL_SPOT.y;
   if (underground) p.y = 10;
   if (underground) io.to(p.id).emit('surface', { x: 0, y: 10, z: 0 });
-  else io.to(p.id).emit('correct', { x: 0, y: p.y, z: 0 });
+  else io.to(p.id).emit('correct', { x: rx, y: p.y, z: rz });
   io.to(p.id).emit('hp', { hp: p.hp, max: p.hpMax });
   io.to(p.id).emit('alive');
 }
@@ -855,7 +909,7 @@ function checkAwaken(p) {
 }
 // 팬텀 스트라이크: 질주 중에는 지나간 길을 계속 판정하고, 처음 맞은 몬스터에게 연속 베기
 function phantomSwing(p, cx, cz, ry, half, halfL, mul, delay) {
-  const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+  const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim, pvp].filter(Boolean);
   p.skTag = 'phantom';
   for (const sm of sims) sm.playerSquare(p, Date.now(), { cx, cz, ry, half, halfL, dmg: ARROW_BASE * mul, delay });
   p.skTag = null;
@@ -961,14 +1015,14 @@ function resolveArrow(p, now, cfg = ARROW, opt = {}) {   // cfg: 화살(ARROW) �
   const ry = opt.ry !== undefined ? opt.ry : p.ry;
   const sn = Math.sin(ry), cs = Math.cos(ry);
   let near = cfg.RANGE;   // 가장 가까운 목표까지 거리 (없으면 끝까지)
-  for (const m of arrowTargets()) {
+  for (const m of [...arrowTargets(), ...(pvp ? pvp.targets(p) : [])]) {
     if (!m || m.dead || !Number.isFinite(m.x) || !Number.isFinite(m.z)) continue;
     const dx = m.x - p.x, dz = m.z - p.z, fwd = dx * sn + dz * cs, lat = Math.abs(dx * cs - dz * sn);
     if (fwd > 0 && fwd < near && lat <= cfg.HALF_W + cfg.BODY) near = fwd;
   }
   const len = Math.min(cfg.RANGE, near + 1.2);   // 가장 가까운 목표를 포함하고 그 뒤는 자름
   const sq = { cx: p.x + sn * len / 2, cz: p.z + cs * len / 2, ry, half: cfg.HALF_W, halfL: len / 2, dmg: opt.dmg !== undefined ? opt.dmg : ARROW_BASE * cfg.DMG, delay: cfg.LAUNCH + Math.max(0.03, near / cfg.SPEED) };
-  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim]) if (s) s.playerSquare(p, now, sq);
+  for (const s of [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim, pvp]) if (s) s.playerSquare(p, now, sq);
   return near;
 }
 function resolveAttack(attacker, now) {
@@ -984,6 +1038,7 @@ function resolveAttack(attacker, now) {
   if (mummySim) mummySim.playerAttack(attacker, now);
   if (tombSim) tombSim.playerAttack(attacker, now);
   if (phaSim) phaSim.playerAttack(attacker, now);
+  if (pvp) pvp.playerAttack(attacker, now);
   if (rafflesiaSim) rafflesiaSim.playerAttack(attacker, now);
   if (flytrapSim) flytrapSim.playerAttack(attacker, now);
 }
@@ -1126,6 +1181,18 @@ function applyOneTimeFixes(p) {
 }
 
 io.on('connection', (socket) => {
+  socket.use(([ev], next) => {   // 빨간 닉네임: NPC·대장간 이용 불가
+    const p = players.get(socket.id);
+    if (p && p.red && RED_BLOCKED.has(ev)) return sendToast(p, '빨간 닉네임은 NPC와 대장간을 이용할 수 없어요');
+    next();
+  });
+  socket.on('pk:set', (on) => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    if (!on && p.red) sendToast(p, '빨간 닉네임인 동안에는 PK를 끌 수 없어요');
+    else p.pk = !!on;
+    sendPk(p); saveProfile(p);
+  });
   socket.on('join', (d) => {
     if (players.has(socket.id)) return;
     const auth = acc.verify(d && d.token);   // 로그인한 계정만 입장 (닉네임은 계정 닉네임으로 고정)
@@ -1161,6 +1228,7 @@ io.on('connection', (socket) => {
     switchJobSkills(me, me.job);   // 이미 마법사인데 검 스킬을 가지고 있으면(예전 데이터) 지금 맡겨 둬요 — 검사로 다시 전직하면 돌려줘요
     me.craft = sv && sv.craft && craftOf(sv.craft.id) && Number.isFinite(sv.craft.end) ? { id: sv.craft.id, end: sv.craft.end } : null;   // 제작 중이던 무기
     me.craftNotified = false;
+    me.pk = !!(sv && sv.pk); me.red = !!(sv && sv.red);
     me.fixes = sv && sv.fixes && typeof sv.fixes === 'object' ? { ...sv.fixes } : {};
     if (!me.fixes.sweepBook && ITEMS_MOD && ITEMS_MOD.ITEMS.book_sweep) { if (addItem(me, 'book_sweep', 1)) me.fixes.sweepBook = true; }   // 휩쓸기는 더 이상 기본 스킬이 아니라서, 모두에게 스킬북으로 한 번 돌려줘요
     me.qprog = cleanProg(sv && sv.qprog);
@@ -1226,7 +1294,7 @@ io.on('connection', (socket) => {
   // 화면이 준비되면 인벤토리·스킬 정보를 한 번 더 요청 (접속 직후에 보낸 것을 놓쳤을 때 대비)
   socket.on('sync', () => {
     const p = players.get(socket.id);
-    if (p && p.inv) { sendInv(p); sendQuick(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); sendTally(p); }
+    if (p && p.inv) { sendInv(p); sendQuick(p); sendSkills(p); sendJob(p); sendGear(p); sendStats(p); sendCraft(p); sendQuests(p); sendJq(p); sendTally(p); sendPk(p); }
   });
   // 장비 장착: 인벤토리의 갑옷/신발을 해당 칸에 입음 (이미 입은 게 있으면 서로 바뀜)
   socket.on('wear', (d) => {
@@ -1604,7 +1672,7 @@ io.on('connection', (socket) => {
     }
     if (d.id === 'sand_vortex' || d.id === 'sandstorm') {   // 모래 스킬: 정해진 간격마다 범위 안의 몬스터에게 피해 (무기·활 상관없음)
       const storm = d.id === 'sandstorm', C = storm ? IM.SANDSTORM : IM.SAND_VORTEX;
-      const list = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+      const list = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim, pvp].filter(Boolean);
       const t0 = Date.now();
       p.skillCd = p.skillCd || {};
       if (t0 < (p.skillCd[d.id] || 0) - 300) return;
@@ -1632,7 +1700,7 @@ io.on('connection', (socket) => {
     }
     const bow = p.gear && p.gear.weapon === 'wooden_bow';
     if (d.id === 'multishot' ? !bow : bow) return;   // 활로는 다중 발사만, 다중 발사는 활로만
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim, pvp].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -1838,7 +1906,7 @@ io.on('connection', (socket) => {
     if (!JOBS_MOD.JOB_SKILLS_ENABLED) return;   // 직업 전용 스킬 끔 (jobs.mjs 의 JOB_SKILLS_ENABLED)
     const J = JOBS_MOD.JOBS[p.job] && JOBS_MOD.JOBS[p.job].skill;
     if (!J || J.id !== d.id) return;
-    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim].filter(Boolean);
+    const sims = [sim, rabSim, sliSim, bossSim, tribeSim, golSim, gorillaSim, jackalSim, scorpionSim, mummySim, tombSim, rafflesiaSim, flytrapSim, phaSim, pvp].filter(Boolean);
     if (!sims.length) return;
     const now = Date.now();
     p.skillCd = p.skillCd || {};
@@ -2241,7 +2309,7 @@ setInterval(() => {
   const list = [];
   for (const p of players.values()) {
     // 마지막 값 = 입은 옷 (1 = 갑옷, 2 = 바지, 3 = 둘 다) → 다른 플레이어 화면에도 입은 모습이 보임
-    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0) | (p.job === 'rogue' ? 16384 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
+    if (p.spawned) list.push([p.id, p.nick, p.x, p.y, p.z, p.ry, p.eq ? 1 : 0, p.level, (p.gear && p.gear.armor ? 1 : 0) | (p.gear && p.gear.pants ? 2 : 0) | ((p.gear && p.gear.weapon && ITEMS_MOD && ITEMS_MOD.WEAPON_IDS ? ITEMS_MOD.WEAPON_IDS.indexOf(p.gear.weapon) + 1 : 0) << 2) | (p.gear && p.gear.head === 'tribe_mask' ? 4096 : 0) | (p.gear && p.gear.head === 'pharaoh_mask' ? 8192 : 0) | (p.job === 'rogue' ? 16384 : 0) | (p.red ? 32768 : 0), p.dead ? 1 : 0]);   // 마지막 값 = 쓰러져 있는지 (다른 플레이어 화면에도 쓰러진 모습이 보임)
   }
   io.emit('state', list);
 }, 1000 / 15);
