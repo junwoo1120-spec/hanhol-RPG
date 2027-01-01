@@ -23,14 +23,6 @@ module.exports = function createPvp({ players, COL, ai, onHit, notice, name }) {
     return d < 0.6 || (dx * Math.sin(a.ry) + dz * Math.cos(a.ry)) / d >= Math.cos((s.arc / 2) * Math.PI / 180);
   }
 
-  // PK를 켠 사람이 휘둘렀는데 안 맞으면 이유를 알려줘요
-  function why(a, b) {
-    if (!alive(a) || !alive(b) || inCol(a) || inCol(b) || !a.pk) return '';
-    if (api.pkOff) return '서버 PK가 꺼져 있어요 (개발자 도구)';
-    if (!b.pk) return '상대의 PK가 꺼져 있어요';
-    if (inTown(a) || inTown(b)) return '프론트 마을 범위(중심에서 150m) 안이라 PK 피해가 없어요';
-    return '';
-  }
   function tickSwings(now) {
     for (let i = swings.length - 1; i >= 0; i--) {
       const s = swings[i];
@@ -38,29 +30,13 @@ module.exports = function createPvp({ players, COL, ai, onHit, notice, name }) {
       swings.splice(i, 1);
       const a = players.get(s.pid);
       if (!a) continue;
-      let touched = false;
       for (const b of players.values()) {
         if (a === b || !inShape(b, a, s)) continue;
-        touched = true;
-        if (!canHit(a, b)) {
-          const text = why(a, b);
-          if (text && now - (a.whyT || 0) > 3000) { a.whyT = now; notice(a, text); }
-          continue;
-        }
+        if (!canHit(a, b)) continue;
         const key = a.id + b.id;
         if (s.tag === 'phantom' && now - (last.get(key) || 0) < 300) continue;   // 질주 공격이 한 번에 여러 번 겹치지 않게
         last.set(key, now);
         onHit(a, b, s.dmg, duelPair(a, b));
-      }
-      // 평타가 가까운 플레이어를 못 맞혔으면 거리·방향·높이를 알려줘요 (원인 확인용)
-      if (!touched && !s.sq && a.pk && now - (a.whyT || 0) > 3000) {
-        let near = null, best = 15;
-        for (const b of players.values()) { const d = Math.hypot(b.x - a.x, b.z - a.z); if (b !== a && alive(b) && d < best) { near = b; best = d; } }
-        if (near) {
-          a.whyT = now;
-          const dy = Math.abs(near.y - a.y);
-          notice(a, best > s.reach ? '빗나감 · 상대까지 ' + best.toFixed(1) + 'm (사거리 ' + s.reach + 'm)' : dy >= 6 ? '빗나감 · 높이 차이 ' + dy.toFixed(1) + 'm' : '빗나감 · 상대가 정면에 없어요');
-        }
       }
     }
   }
