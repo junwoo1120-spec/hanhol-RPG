@@ -1189,6 +1189,20 @@ io.on('connection', (socket) => {
     if (p && p.red && RED_BLOCKED.has(ev)) return sendToast(p, '빨간 닉네임은 NPC와 대장간을 이용할 수 없어요');
     next();
   });
+  socket.on('chat', (text) => {
+    const p = players.get(socket.id), now = Date.now();
+    if (!p || !p.spawned || typeof text !== 'string' || now - (p.chatT || 0) < 700) return;
+    const t = text.replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!t) return;
+    p.chatT = now;
+    io.emit('chat', { nick: pubNick(p), red: !!p.red, text: t });   // 빨간 닉은 여기서도 이름이 안 보여요
+  });
+  socket.on('dev:pk', (d) => {   // 개발자 도구: 내 PK 끄기(빨간 닉 해제) / 서버 전체 PK 끄기·켜기
+    const p = players.get(socket.id);
+    if (!p || p.nick !== DEV_NICK || !pvp || !d) return;
+    if (d.act === 'self') { p.pk = false; p.red = false; sendPk(p); saveProfile(p); sendToast(p, '내 PK를 끄고 빨간 닉네임을 지웠어요'); }
+    if (d.act === 'server') { pvp.pkOff = !pvp.pkOff; io.emit('toast', { msg: pvp.pkOff ? '서버 PK가 꺼졌어요' : '서버 PK가 켜졌어요' }); }
+  });
   socket.on('pk:set', (on) => {
     const p = players.get(socket.id);
     if (!p) return;
