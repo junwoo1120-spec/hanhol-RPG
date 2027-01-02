@@ -1,6 +1,8 @@
 // 바닷속 해초·산호의 "계산만 하는" 부분 (three.js·브라우저 없이도 돌아가서 노드에서 시험 가능)
 //  1) 산호 표면 텍스처 (뇌산호 / 벌집산호 / 관스펀지 / 털뭉치 손가락산호 / 부채산호 그물 / 해초 잎)
 //  2) 어디에 무엇을 심을지 (흩어진 것 + 산호 군락)
+import { TRENCH } from './terrain.js';
+const inTrench = (x, z) => Math.abs(x - TRENCH.x) < TRENCH.half && Math.abs(z - (TRENCH.z + 30 * Math.sin(x * 0.014) + 12 * Math.sin(x * 0.037 + 1.3))) < TRENCH.w + 6;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -297,7 +299,7 @@ export function makeLayout({ T, WATER_LEVEL, seed }) {
     const out = [];
     scatter(ix, iz, out);
     colonyItems(ix, iz, out);
-    return out;
+    return out.filter((o) => o.t < 2 || !inTrench(o.x, o.z));   // 해구에는 산호 없음
   }
   return { genCell };
 }
