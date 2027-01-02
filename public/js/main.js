@@ -699,6 +699,9 @@ function boot(socket, { id, seed, spawn, level: initLevel, exp: initExp, expMax:
   const uwEl = document.createElement('div');
   uwEl.style.cssText = 'position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 45%,rgba(60,170,210,.10) 25%,rgba(4,58,98,.58) 100%)';
   document.body.appendChild(uwEl);
+  const deepEl = document.createElement('div');
+  deepEl.style.cssText = 'position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,3,12,.72) 8%,#00030a 85%)';
+  document.body.appendChild(deepEl);
   const ceilMat = new THREE.MeshBasicMaterial({ color: 0x2b9bc4, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false });
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), ceilMat);
   ceil.visible = false;
@@ -3950,6 +3953,12 @@ body.tw-open .toast{z-index:90}
 
   // ---------- 토끼 (평원 초반부, 먼저 건드리기 전엔 공격하지 않음) ----------
   // rabbit.mjs 를 못 불러와도 게임 자체는 그대로 돌아가요.
+  let marlins = null, lastMar = [];
+  import('./marlin.mjs')
+    .then((m) => { marlins = m.createMarlinWorld({ scene }); marlins.onSnapshot(lastMar); })
+    .catch((err) => console.error('청새치 로드 실패:', err));
+  socket.on('mar', (list) => { lastMar = Array.isArray(list) ? list : []; if (marlins) marlins.onSnapshot(lastMar); });
+
   let rabbits = null;
   let lastRab = [];
   import('./rabbit.mjs')
@@ -4512,7 +4521,7 @@ body.tw-open .toast{z-index:90}
       const inWorld = !inCol(me.x) && curRoom < 0 && !(curCave && cave) && !(curPyr && pyr) && innFloor(me.x, me.z, me.y) === null;
       waterDepth = inWorld ? Math.max(0, WATER_LEVEL - T.height(me.x, me.z)) : 0;
       if (!swimming) {
-        if (waterDepth > 2.0 && me.y < WATER_LEVEL - 0.9) { swimming = true; swimVy = vy * 0.35; grounded = false; }
+        if (waterDepth > 2.0 && me.y < WATER_LEVEL - 0.9 && (keys.Space || jumpHeld || jumpBuffer > 0)) { swimming = true; swimVy = 4; grounded = false; jumpBuffer = 0; }
       } else if (!inWorld || waterDepth < 1.6) { swimming = false; vy = 0; }
     }
 
@@ -4664,6 +4673,7 @@ body.tw-open .toast{z-index:90}
       const floorY = Math.max(T.height(me.x, me.z), T.height(me.x + hx, me.z + hz), T.height(me.x - hx, me.z - hz)) - 0.9;
       if (me.y < floorY) { me.y = floorY; if (swimVy < 0) swimVy = 0; }
       vy = swimVy;
+      if (up <= 0 && me.y <= T.height(me.x, me.z) + 0.15) { swimming = false; grounded = true; me.y = T.height(me.x, me.z); vy = 0; }   // 바닥에 닿으면 걷기
     }
 
     if (!swimming && grounded) {
@@ -4801,6 +4811,8 @@ body.tw-open .toast{z-index:90}
       if (!want && uwK < 0.004) uwK = 0;
       window.__uw = uwK;   // sky.js 가 안개·배경색을 물빛으로 바꿈
       uwEl.style.opacity = uwK.toFixed(3);
+      const deepK = Math.min(1, Math.max(0, (WATER_LEVEL - camera.position.y - 22) / 65));   // 해구로 내려갈수록 어두워짐
+      deepEl.style.opacity = (deepK * uwK * 0.96).toFixed(3);
       scene.fog.near = fog0.near + (1.5 - fog0.near) * uwK;
       scene.fog.far = fog0.far + (70 - fog0.far) * uwK;
       if (cut.wide && !uwK) {   // 멀리서 피라미드 전체를 보여 주는 컷씬: 안개를 걷고 멀리까지 그려요
@@ -4823,6 +4835,7 @@ body.tw-open .toast{z-index:90}
     waterUniforms.uTime.value += dt;
 
     updateChunks(me.x, me.z);
+    if (marlins) marlins.update(dt);
     seaLife.update(me.x, me.z, dt, curRoom < 0 && !(curCave && cave) && !(curPyr && pyr));   // 해초·산호
 
     // 나침반 (0.1초마다)
@@ -4864,7 +4877,7 @@ body.tw-open .toast{z-index:90}
       remote.vy = (remote.vy ?? 0) + ((remote.g.position.y - oy) / idt - (remote.vy ?? 0)) * kk;
 
       const rGround = T.height(remote.g.position.x, remote.g.position.z);
-      const rSwim = WATER_LEVEL - rGround > 1.8 && remote.g.position.y < WATER_LEVEL - 0.6 && remote.g.position.y > rGround - 1.2;   // 헤엄치는 다른 플레이어
+      const rSwim = WATER_LEVEL - rGround > 1.8 && remote.g.position.y < WATER_LEVEL - 0.6 && remote.g.position.y > rGround + 0.6;   // 헤엄치는 다른 플레이어
       const rAir = remote.g.position.y - rGround > 0.5;
       if (remote.dead) animateHumanoid(remote.g, dt, 0, true, 0, null);
       else animateHumanoid(remote.g, dt, remote.sp, rSwim ? true : !rAir, rSwim ? 0 : remote.vy, rSwim ? { sp: remote.sp, vy: remote.vy } : null);
